@@ -2,14 +2,16 @@
  * kipitchat's markdown: a small subset, parsed into nodes the app renders as React elements, never as HTML. Bold
  * (**), italic (* or _), strikethrough (~~), inline code (`), code blocks (```), links ([text](url) and bare URLs, only
  * http, https and mailto), mentions (@name, @everyone). A backslash makes the next mark plain text. Anything else is
- * text. Linear time: each mark looks for its closer once, through a cache that only moves forward, and every other scan
+ * text. Bidi controls are dropped, so a link can't read backwards; a link whose text isn't its URL shows its host.
+ * Linear time: each mark looks for its closer once, through a cache that only moves forward, and every other scan
  * only moves forward too (markdown.test.tsx holds hostile inputs to a time bound).
  */
 export type Node =
   | { t: "text"; v: string }
   | { t: "b" | "i" | "s"; c: Node[] }
   | { t: "code" | "pre"; v: string }
-  | { t: "link"; href: string; c: Node[] }
+  /** host: where a link whose text isn't its URL goes, shown beside it. */
+  | { t: "link"; href: string; c: Node[]; host?: string }
   | { t: "mention"; v: string };
 
 /** How deep marks nest; deeper ones stay text. */
@@ -28,8 +30,12 @@ export function safeHref(raw: string): string | undefined {
   }
 }
 
+/** Bidi controls (embeddings, overrides, isolates, marks), which could make a link's text or a URL read backwards. */
+const bidi = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 /** The nodes of src. */
 export function parse(src: string): Node[] {
+  src = src.replace(bidi, "");
   const out: Node[] = [];
   let at = 0;
   while (at < src.length) {
@@ -126,7 +132,11 @@ function inline(s: string, depth: number, links: boolean): Node[] {
       const nl = find("\n", i + 1);
       const href = end < 0 ? undefined : checked.href;
       if (href && mid > i + 1 && (nl < 0 || nl > mid)) {
-        i = emit(i, { t: "link", href, c: inline(s.slice(i + 1, mid), depth + 1, false) }, end + 1);
+        const c = inline(s.slice(i + 1, mid), depth + 1, false);
+        const text = plain(c).trim();
+        const url = s.slice(mid + 2, end).trim();
+        const host = text === url || text === href ? undefined : new URL(href).host || href.replace(/^mailto:/, "");
+        i = emit(i, { t: "link", href, c, ...(host && { host }) }, end + 1);
         continue;
       }
     }
