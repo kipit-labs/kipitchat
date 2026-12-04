@@ -115,8 +115,8 @@ type wired struct {
 // Nothing when the provider isn't kipitid, or there is none; an error when it can't be told (waiting for the issuer
 // first), or when kipitid's sync wrote the database, so the app doesn't run on a copy of kipitid's people that no
 // longer follows it.
-func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func()) (*kipitidclient.Puller, error) {
-	people := watched{st.People(cfg.OIDCIssuer), ended}
+func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func([]string)) (*kipitidclient.Puller, error) {
+	people := watch(st.People(cfg.OIDCIssuer), ended)
 	// A database kipitid's sync wrote holds its people: their bans and deletions would no longer reach it.
 	disconnected := func() (*kipitidclient.Puller, error) {
 		if cur, err := people.Cursor(ctx); err != nil {
@@ -147,36 +147,6 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	puller.Log = log
 	log.Info("connected to kipitid: its bans, sign-outs and deletions reach kipitchat")
 	return puller, nil
-}
-
-// watched is kipitid's people, calling ended after each change that may end sessions: a ban, a sign-out, a deletion.
-type watched struct {
-	kipitidclient.People
-	ended func()
-}
-
-func (w watched) UpsertUser(ctx context.Context, u kipitidclient.User) error {
-	err := w.People.UpsertUser(ctx, u)
-	if err == nil && u.Banned {
-		w.ended()
-	}
-	return err
-}
-
-func (w watched) RevokeSessions(ctx context.Context, subject, sid string, before time.Time) error {
-	err := w.People.RevokeSessions(ctx, subject, sid, before)
-	if err == nil {
-		w.ended()
-	}
-	return err
-}
-
-func (w watched) DeleteUser(ctx context.Context, subject string) error {
-	err := w.People.DeleteUser(ctx, subject)
-	if err == nil {
-		w.ended()
-	}
-	return err
 }
 
 // deviceKeySetting holds the key signing the known-device cookies, hex, made on first start: a restart doesn't forget
@@ -231,7 +201,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	}
 	// The sockets of people whose sessions kipitid ended close at once (the hub is made below, before any sync runs).
 	var hub *ws.Hub
-	puller, err := connect(ctx, cfg, st, log, func() { hub.Recheck(ctx) })
+	puller, err := connect(ctx, cfg, st, log, func(ids []string) { hub.Recheck(ctx, ids) })
 	if err != nil {
 		return wired{}, err
 	}
@@ -242,7 +212,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	if puller != nil {
 		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
 	}
-	acc := accounts.New[domain.User](users.Repo{AccountRepository: st, Connected: puller != nil}, opts)
+	acc := accounts.New[domain.User](users.Repo{AccountRepository: untouched{st}, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}
@@ -250,7 +220,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	ms := messages.NewService(st, st, cs)
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
-			u, _, err := acc.Authenticate(ctx, token)
+			u, _, err := acc.Authenticate(quietly(ctx), token)
 			return u.ID, err
 		},
 		Audience: cs.Audience,

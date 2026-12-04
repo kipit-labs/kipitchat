@@ -228,11 +228,20 @@ func TestHeartbeatAndSessions(t *testing.T) {
 		t.Errorf("bob closed with %v", code)
 	}
 	h2, srv2 := testHub(t, Options{Authenticate: auth})
-	carol := dial(t, srv2, "carol")
+	carol, dave := dial(t, srv2, "carol"), dial(t, srv2, "dave")
+	checked := 0
 	signedOut.Store("tok-carol")
-	h2.Recheck(t.Context())
+	h2.o.Authenticate = func(ctx context.Context, token string) (string, error) { checked++; return auth(ctx, token) }
+	h2.Recheck(t.Context(), []string{"carol"})
 	if code := closed(t, carol); code != StatusSignedOut {
 		t.Errorf("carol closed with %v", code)
+	}
+	if checked != 1 { // dave's socket isn't checked
+		t.Errorf("%d sockets checked", checked)
+	}
+	h2.ToUser("dave", MessageNew, nil)
+	if f := next(t, dave); f.T != MessageNew {
+		t.Errorf("dave got %+v", f)
 	}
 	h.Publish(t.Context(), "c", MessageNew, nil, "")
 	if f := next(t, alice); f.T != MessageNew {
