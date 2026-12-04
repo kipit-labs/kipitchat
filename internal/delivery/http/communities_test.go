@@ -72,3 +72,31 @@ func userOf(t *testing.T, a *API, session string) string {
 	_ = json.Unmarshal(do(a, "GET", "/api/me", "", session, "").Body.Bytes(), &me)
 	return me.ID
 }
+
+// Looking invite codes up is limited per network: past previewFails codes that don't exist, even a real one is refused.
+func TestInvitePreviewLimit(t *testing.T) {
+	a := newAPI(t)
+	ana := member(t, a, "ana@b.c", "Ana")
+	var c struct{ ID string }
+	_ = json.Unmarshal(do(a, "POST", "/api/communities", `{"name":"Club"}`, ana, "").Body.Bytes(), &c)
+	var i struct{ Code string }
+	_ = json.Unmarshal(do(a, "POST", "/api/communities/"+c.ID+"/invites", `{}`, ana, "").Body.Bytes(), &i)
+
+	if w := do(a, "GET", "/api/invites/"+i.Code, "", "", ""); w.Code != http.StatusOK {
+		t.Fatalf("preview: %d %s", w.Code, w.Body)
+	}
+	for range previewFails {
+		if w := do(a, "GET", "/api/invites/NOSUCHCODE", "", "", ""); w.Code != http.StatusNotFound {
+			t.Fatalf("guess: %d %s", w.Code, w.Body)
+		}
+	}
+	if w := do(a, "GET", "/api/invites/"+i.Code, "", "", ""); w.Code != http.StatusTooManyRequests || code(t, w) != "too_many_attempts" {
+		t.Fatalf("after the guesses: %d %s", w.Code, w.Body)
+	}
+	r := httptest.NewRequest("GET", "/api/invites/"+i.Code, nil)
+	r.RemoteAddr = "198.51.100.7:1234"
+	w := httptest.NewRecorder()
+	if a.ServeHTTP(w, r); w.Code != http.StatusOK {
+		t.Fatalf("another network: %d %s", w.Code, w.Body)
+	}
+}

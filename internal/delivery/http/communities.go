@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 )
+
+// previewFails is how many invite codes that don't exist a network may look up in 15 minutes.
+const previewFails = 30
 
 // mountCommunities serves the communities, their members, bans, invites and channels. Who may do what is the use
 // cases' to tell: a community someone isn't in is not found for them.
@@ -92,9 +96,19 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 	mux.HandleFunc("DELETE /api/communities/{id}/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
 		a.reply(w, http.StatusNoContent, nil, c.RevokeInvite(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("code")))
 	})
-	// Signed out too (publicRoutes): the code is the credential.
+	// Signed out too (publicRoutes): the code is the credential, so codes that don't exist count against the network.
+	previews := accountshttp.NewLimiter(previewFails, 15*time.Minute)
 	mux.HandleFunc("GET /api/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
+		if !previews.Allow(r) {
+			a.reply(w, 0, nil, accountshttp.ErrTooMany)
+			return
+		}
 		out, err := c.Preview(r.Context(), r.PathValue("code"))
+		if domain.IsKind(err, domain.ErrNotFound) {
+			previews.Fail(r)
+		} else {
+			previews.Pass(r)
+		}
 		a.reply(w, http.StatusOK, out, err)
 	})
 	mux.HandleFunc("POST /api/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
