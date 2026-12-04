@@ -9,7 +9,7 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
-    // Keep the browser's Host: the API refuses mutations whose Origin differs.
-    proxy: { "/api": { target: "http://localhost:8080", changeOrigin: false } },
+    // Keep the browser's Host: the API refuses mutations, and the socket, whose Origin differs. ws: the socket too.
+    proxy: { "/api": { target: "http://localhost:8080", changeOrigin: false, ws: true } },
   },
 });
