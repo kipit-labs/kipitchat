@@ -167,6 +167,9 @@
     "rate_limited": "Too many tries. Wait {{retry_after}} seconds and try again.",
     "invalid_channel_name": "A channel's name is 1 to 100 characters.",
     "invalid_channel_kind": "A channel is a text or a voice channel.",
-    "invalid_channel_order": "The channels changed meanwhile: reload and try again."
+    "invalid_channel_order": "The channels changed meanwhile: reload and try again.",
+    "invalid_message": "A message is 1 to 4000 characters long.",
+    "too_many_sockets": "Too many kipitchat tabs are open. Close one and try again.",
+    "invalid_frame": "The app sent something the server doesn't understand. Reload the page."
   }
 }

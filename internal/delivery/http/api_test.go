@@ -20,6 +20,7 @@ import (
 	"github.com/kipit-labs/kipitid/accounts/accountstest"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
+	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
@@ -27,6 +28,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
 
@@ -70,7 +72,18 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	}
 	t.Cleanup(acc.Wait)
 	cs := communities.NewService(st)
-	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs)}, cfg, log)
+	ms := messages.NewService(st, st, cs)
+	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
+		Authenticate: func(ctx context.Context, token string) (string, error) {
+			u, _, err := acc.Authenticate(ctx, token)
+			return u.ID, err
+		},
+		Typing: func(ctx context.Context, me, channelID string) (string, error) {
+			c, err := ms.Typing(ctx, me, channelID)
+			return c.CommunityID, err
+		}})
+	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs),
+		Messages: ms, Hub: hub}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }

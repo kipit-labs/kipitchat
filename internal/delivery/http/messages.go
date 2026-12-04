@@ -1,0 +1,69 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
+	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
+)
+
+// mountMessages serves a channel's messages and the socket. Each write goes to the community's members online, the
+// writer's other tabs included; the use cases tell who may do what.
+func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub) {
+	// publish sends an event even when the client that caused it went away.
+	publish := func(r *http.Request, community, t string, d any) {
+		hub.Publish(context.WithoutCancel(r.Context()), community, t, d, "")
+	}
+	mux.HandleFunc("GET /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		out, err := m.History(r.Context(), a.me(r), r.PathValue("id"), q.Get("before"), q.Get("after"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("POST /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		var in messages.Draft
+		if !a.decode(w, r, &in) {
+			return
+		}
+		out, created, err := m.Send(r.Context(), a.me(r), r.PathValue("id"), in)
+		status := http.StatusOK // sent before, with this nonce
+		if err == nil && created {
+			status = http.StatusCreated
+			publish(r, out.CommunityID, ws.MessageNew, out)
+		}
+		a.reply(w, status, out, err)
+	})
+	mux.HandleFunc("PATCH /api/channels/{id}/messages/{msg}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Body string }
+		if !a.decode(w, r, &in) {
+			return
+		}
+		out, err := m.Edit(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"), in.Body)
+		if err == nil {
+			publish(r, out.CommunityID, ws.MessageEdit, out)
+		}
+		a.reply(w, http.StatusOK, out, err)
+	})
+	mux.HandleFunc("DELETE /api/channels/{id}/messages/{msg}", func(w http.ResponseWriter, r *http.Request) {
+		out, err := m.Delete(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
+		if err == nil {
+			publish(r, out.CommunityID, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
+				"community_id": out.CommunityID})
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
+	})
+	mux.HandleFunc("GET /api/ws", func(w http.ResponseWriter, r *http.Request) {
+		u, _, _ := a.acc.User(r)
+		if err := hub.Serve(w, r, u.ID, u.Name, a.acc.SessionToken(r)); err != nil {
+			a.fail(w, err)
+		}
+	})
+}
+
+// removed tells the community's members, and the one who left, was kicked or banned, that they are out: their app
+// leaves the community at once, and the hub sends them nothing more of it.
+func (a *API) removed(r *http.Request, community, user string) {
+	d := map[string]string{"community_id": community, "user_id": user}
+	a.hub.Publish(context.WithoutCancel(r.Context()), community, ws.MemberRemove, d, "")
+	a.hub.ToUser(user, ws.MemberRemove, d)
+}

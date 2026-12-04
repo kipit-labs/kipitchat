@@ -89,11 +89,18 @@ var ownRoutes = map[string]access{
 	"POST /api/channels":                          member,
 	"PATCH /api/channels/{id}":                    member,
 	"DELETE /api/channels/{id}":                   member,
+	// Messages and the socket: members of the channel's community, the others get not found
+	// (journey_messages_test.go, journey_socket_test.go).
+	"GET /api/channels/{id}/messages":          member,
+	"POST /api/channels/{id}/messages":         member,
+	"PATCH /api/channels/{id}/messages/{msg}":  member,
+	"DELETE /api/channels/{id}/messages/{msg}": member,
+	"GET /api/ws": member,
 }
 
 func path(pattern string) string {
 	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
-		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE").Replace(pattern)
+		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes. Connected to kipitid and

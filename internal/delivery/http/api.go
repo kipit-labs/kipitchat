@@ -14,9 +14,11 @@ import (
 	"github.com/kipit-labs/kipitid/client"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
+	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
 
@@ -32,6 +34,9 @@ type Services struct {
 	// Communities and Channels are kipitchat's communities and their channels.
 	Communities *communities.Service
 	Channels    *channels.Service
+	// Messages are the channels' messages; Hub sends what changes to the members online.
+	Messages *messages.Service
+	Hub      *ws.Hub
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
@@ -47,11 +52,12 @@ type API struct {
 	limiter accountshttp.Limiter // forged sign-in callbacks, per network
 	oidc    *client.Client       // nil: no provider
 	kipitid bool
+	hub     *ws.Hub
 	handler http.Handler
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid, hub: s.Hub}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {
@@ -64,6 +70,7 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	}
 	a.mountAccounts(mux, s)
 	a.mountCommunities(mux, s.Communities, s.Channels)
+	a.mountMessages(mux, s.Messages, s.Hub)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, accountshttp.CodeNotFound, "no such endpoint", nil)
 	})
