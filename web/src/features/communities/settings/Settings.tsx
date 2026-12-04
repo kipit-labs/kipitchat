@@ -13,6 +13,7 @@ import { Section } from "@kipit-labs/kipitidy/section";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { useHeadingFocus } from "@/lib/focus";
 import { Page } from "@/features/layout/Layout";
 
 import { communitiesApi, keys, manages, useCommunity, type CommunityWithChannels } from "../api";
@@ -29,6 +30,7 @@ export function CommunitySettings() {
   const { t } = useTranslation();
   const { community: id = "" } = useParams();
   const q = useCommunity(id);
+  useHeadingFocus(!q.isPending);
   if (q.isPending) return <Loading className="flex-1 items-center" />;
   if (q.isError) return <CommunityGone />;
   const c = q.data;

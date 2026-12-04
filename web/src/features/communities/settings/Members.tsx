@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -41,6 +41,14 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const members = useMembers(c.id);
+  // Where the focus goes as the confirmation closes: the row's menu button when cancelled, the list when done (the row
+  // or its menu goes).
+  const list = useRef<HTMLUListElement>(null);
+  const back = useRef<HTMLElement | null>(null);
+  const ask = (next: Confirm) => {
+    back.current = list.current?.querySelector<HTMLElement>(`[data-actions="${next.member.user_id}"]`) ?? null;
+    setConfirm(next);
+  };
   // Roles, membership and bans all show elsewhere in the community: refresh all of it.
   const refresh = () => qc.invalidateQueries({ queryKey: keys.community(c.id) });
   const act = useMutation({
@@ -57,7 +65,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
     act.mutate(action === "owner" ? { action: "role", member, role: "owner" } : { action, member });
   return (
     <Section title={t("home.members")}>
-      <ul aria-label={t("home.members")} className="divide-y">
+      <ul ref={list} tabIndex={-1} aria-label={t("home.members")} className="divide-y outline-none">
         {members.data?.map((m) => (
           <li key={m.user_id} className="py-2 first:pt-0 last:pb-0">
             <PersonRow
@@ -69,7 +77,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
                   {m.user_id !== me.id && outranks(c.role, m.role) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button size="icon-sm" variant="ghost" aria-label={t("members.actions", { name: m.name })}>
+                        <Button size="icon-sm" variant="ghost" data-actions={m.user_id} aria-label={t("members.actions", { name: m.name })}>
                           <MoreHorizontal />
                         </Button>
                       </DropdownMenuTrigger>
@@ -82,15 +90,15 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
                             </DropdownMenuItem>
                           ))}
                         {c.role === "owner" && (
-                          <DropdownMenuItem onSelect={() => setConfirm({ action: "owner", member: m })}>
+                          <DropdownMenuItem onSelect={() => ask({ action: "owner", member: m })}>
                             {t("members.make.owner")}
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({ action: "kick", member: m })}>
+                        <DropdownMenuItem variant="destructive" onSelect={() => ask({ action: "kick", member: m })}>
                           {t("members.kick")}
                         </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({ action: "ban", member: m })}>
+                        <DropdownMenuItem variant="destructive" onSelect={() => ask({ action: "ban", member: m })}>
                           {t("members.ban")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -103,7 +111,12 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
         ))}
       </ul>
       <AlertDialog open={!!confirm} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            back.current?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{confirm && t(`members.confirm.${confirm.action}.title`, { name: confirm.member.name })}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -116,6 +129,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
               variant={confirm?.action === "owner" ? "default" : "destructive"}
               onClick={() => {
                 if (confirm) run(confirm);
+                back.current = list.current;
                 setConfirm(null);
               }}
             >

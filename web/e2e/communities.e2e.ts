@@ -29,13 +29,30 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   if (phone) {
     // The channel opens full screen, its way back first; the members are behind a button.
     await expect(channels).toBeHidden();
-    await page.getByRole("button", { name: "Members" }).click();
+    const toggle = page.getByRole("button", { name: "Members" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
     await expect(page.getByRole("dialog", { name: "Members" }).getByText("Owner")).toBeVisible();
+    // Behind the open sheet, out of the accessibility tree.
+    const behind = page.getByRole("button", { name: "Members", includeHidden: true, exact: true });
+    await expect(behind).toHaveAttribute("aria-controls", "members-sheet");
+    await expect(behind).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await page.getByRole("link", { name: "Back to channels" }).click();
     await expect(channels).toBeVisible();
   } else {
-    await expect(page.getByRole("complementary", { name: "Members" }).getByText("Owner")).toBeVisible();
+    const aside = page.getByRole("complementary", { name: "Members" });
+    await expect(aside.getByText("Owner")).toBeVisible();
+    const toggle = page.getByRole("button", { name: "Members" });
+    await expect(toggle).toHaveAttribute("aria-controls", "members");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(aside).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(aside).toBeVisible();
   }
 
   await openSettings(page);
@@ -49,6 +66,8 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
   await page.getByRole("button", { name: "Move Lounge up" }).click();
   await expect(list.getByRole("listitem")).toHaveText(["Lounge", "general"]);
+  // At the top, "up" is disabled: the focus moves to "down", not off the page.
+  await expect(page.getByRole("button", { name: "Move Lounge down" })).toBeFocused();
 
   await page.getByRole("button", { name: "Rename general" }).click();
   const rename = page.getByRole("dialog", { name: "Rename general" });
@@ -84,6 +103,7 @@ test("people join through an invite link, and the owner manages them", async ({ 
   };
   await joinAs(bo);
   await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
+  await expect(bo.getByRole("heading", { name: "Chess", level: 1 })).toBeFocused();
   // A member's settings hold only leaving.
   await openSettings(bo);
   await expect(bo.getByRole("button", { name: "Leave community" })).toBeVisible();
@@ -112,10 +132,17 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
 
   await page.reload();
-  await page.getByRole("button", { name: "Actions for Bo" }).click();
+  // Cancelled, the focus goes back to Bo's menu button; done, to the list Bo left.
+  const actions = page.getByRole("button", { name: "Actions for Bo" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Kick" }).click();
+  await page.getByRole("alertdialog", { name: "Kick Bo?" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(actions).toBeFocused();
+  await actions.click();
   await page.getByRole("menuitem", { name: "Kick" }).click();
   await page.getByRole("alertdialog", { name: "Kick Bo?" }).getByRole("button", { name: "Kick" }).click();
   await expect(members.getByRole("listitem").filter({ hasText: "Bo" })).toHaveCount(0);
+  await expect(members).toBeFocused();
   await joinAs(bo);
   await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
 });
