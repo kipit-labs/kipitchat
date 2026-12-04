@@ -162,10 +162,11 @@ type limiter struct {
 	window time.Duration
 	now    func() time.Time
 	tries  map[string][]time.Time
+	sweep  int // past this many users, a new one first drops the users with no try in the window
 }
 
 func newLimiter(maxTries int, window time.Duration) *limiter {
-	return &limiter{max: maxTries, window: window, now: time.Now, tries: map[string][]time.Time{}}
+	return &limiter{max: maxTries, window: window, now: time.Now, tries: map[string][]time.Time{}, sweep: 10_000}
 }
 
 // take counts a try of user's, or returns how long until they may try again.
@@ -173,6 +174,13 @@ func (l *limiter) take(user string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
+	if _, ok := l.tries[user]; !ok && len(l.tries) >= l.sweep {
+		for u, ts := range l.tries { // a user's tries otherwise only go when they come back
+			if now.Sub(ts[len(ts)-1]) >= l.window {
+				delete(l.tries, u)
+			}
+		}
+	}
 	recent := l.tries[user][:0]
 	for _, t := range l.tries[user] {
 		if now.Sub(t) < l.window {
