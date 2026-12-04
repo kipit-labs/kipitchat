@@ -1,0 +1,125 @@
+import { readFileSync } from "node:fs";
+import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+
+import { totp } from "./totp";
+
+export { expect };
+
+export const PASSWORD = "correct horse battery";
+export const ADMIN = "admin@e2e.test";
+/** The admin's session, made once by setup.e2e.ts with its authenticator app; its secret is beside it. */
+export const ADMIN_STATE = "e2e-auth/admin.json";
+
+// Every uncaught error in a page fails the test that caused it. Except one: WebKit reports each request still in
+// flight when a test navigates away (page.goto) as "… due to access control checks", same-origin ones included.
+// shortcut: matched by message; revisit if a Playwright or WebKit update changes the wording.
+const cancelledByNavigation = /due to access control checks\.$/;
+
+/**
+ * The admin's API session, setup's: no sign-in per test. Admin routes want the second factor passed within the last
+ * minutes; past that, it passes again. Every test shares the session, so a code another test just used (code_used)
+ * passed it too.
+ */
+export async function adminAPI(baseURL: string | undefined): Promise<APIRequestContext> {
+  const api = await request.newContext({ baseURL, storageState: ADMIN_STATE });
+  const { adminAccess } = await (await api.get("/api/auth/state")).json();
+  if (adminAccess) await api.post("/api/me/mfa", { data: { code: totp(readFileSync(`${ADMIN_STATE}.secret`, "utf8")) } });
+  return api;
+}
+
+/** An invite link, the way the admin shares it: its token is in the hash. */
+export async function inviteLink(baseURL: string | undefined, email: string): Promise<string> {
+  const api = await adminAPI(baseURL);
+  const res = await api.post("/api/admin/invites", { data: { email, send: false } });
+  expect(res.ok(), "invite").toBeTruthy();
+  const url = new URL((await res.json()).link);
+  await api.dispose();
+  return url.pathname + url.search + url.hash;
+}
+
+type Account = { email: string; name: string };
+
+type Fixtures = {
+  /** A fresh account, joined through an invite link in the UI and signed in on page. */
+  account: Account;
+  /** The admin, signed in on its own page in its own browser context. */
+  admin: Page;
+  /** Whether the project runs at phone size. */
+  phone: boolean;
+};
+
+export const test = base.extend<Fixtures & { errors: string[] }>({
+  // Each test signs in from an address of its own: failed sign-ins count per address, and signing in doesn't clear
+  // them, so the suite's wrong passwords would add up to the limit.
+  extraHTTPHeaders: async ({}, use) => use({ "X-Real-IP": `10.${[...crypto.getRandomValues(new Uint8Array(3))].join(".")}` }),
+  errors: async ({}, use) => {
+    const errors: string[] = [];
+    await use(errors);
+    expect(errors, "uncaught errors in the page").toEqual([]);
+  },
+  context: async ({ context }, use) => {
+    await offline(context);
+    await use(context);
+  },
+  page: async ({ page, errors }, use) => {
+    watch(page, errors);
+    await use(page);
+  },
+  admin: async ({ browser, baseURL, errors, isMobile }, use) => {
+    // The session as adminAPI leaves it: its second factor passed.
+    await (await adminAPI(baseURL)).dispose();
+    const page = await newPage(browser, baseURL, errors, isMobile, ADMIN_STATE);
+    await use(page);
+    await page.context().close();
+  },
+  phone: async ({ isMobile }, use) => use(isMobile),
+  account: async ({ page, baseURL }, use) => {
+    await use(await join(page, baseURL, "Ana"));
+  },
+});
+
+/** A page in a browser context of its own, the size of the project's. */
+async function newPage(browser: Browser, baseURL: string | undefined, errors: string[], isMobile: boolean, storageState?: string): Promise<Page> {
+  const context = await browser.newContext({ baseURL, isMobile, viewport: isMobile ? { width: 390, height: 844 } : undefined, storageState });
+  await offline(context);
+  const page = await context.newPage();
+  watch(page, errors);
+  return page;
+}
+
+// Tests stay offline: kipitchat calls no outside service, and nothing may start to.
+export async function offline(context: BrowserContext) {
+  await context.route(
+    (url) => url.hostname !== "localhost",
+    (route) => route.fulfill({ status: 404, body: "" }),
+  );
+}
+
+function watch(page: Page, errors: string[]) {
+  page.on("pageerror", (e) => {
+    if (!cancelledByNavigation.test(e.message)) errors.push(e.message);
+  });
+}
+
+/** Joins with a fresh account through an invite link, signed in on page. */
+async function join(page: Page, baseURL: string | undefined, name: string): Promise<Account> {
+  const email = `e2e-${crypto.randomUUID()}@e2e.test`;
+  await page.goto(await inviteLink(baseURL, email));
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(home(page)).toBeVisible();
+  return { email, name };
+}
+
+/** The signed-in app's first screen: the communities' column. */
+export const home = (page: Page) => page.getByRole("heading", { name: "Communities", level: 1 });
+
+/** The app's nav landmark: the community rail. */
+export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true });
+
+/** Opens the account page from the rail. */
+export async function openSettings(page: Page) {
+  await mainNav(page).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+}

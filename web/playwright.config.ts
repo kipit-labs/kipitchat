@@ -1,0 +1,52 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// E2E_PORT moves the servers when 8097 is taken (another checkout running its tests); the sign-in one follows. Not
+// kipitfit's (8092), kipitrek's (8091) nor kipitid's (8093), whose suites may run at the same time.
+const port = Number(process.env.E2E_PORT ?? 8097);
+export const OIDC_PORT = port - 5400;
+export const SETUP_TOKEN = "e2e-setup-token";
+
+// UI tests drive the real app (Go binary, embedded build, SQLite) in a real browser: WebKit at phone size, as on the
+// iPhone, and Chromium at desktop size. Run them with `make e2e`, which builds bin/kipitchat first. Each run starts the
+// server on a fresh database; the setup project makes its admin through the setup page first.
+export default defineConfig({
+  testDir: "e2e",
+  testMatch: "*.e2e.ts",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: 0, // a flaky test is a bug to fix, not to retry
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: `http://localhost:${port}`,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "setup", testMatch: "setup.e2e.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "iphone", testIgnore: "setup.e2e.ts", dependencies: ["setup"], use: { ...devices["iPhone 13"] } },
+    { name: "desktop", testIgnore: "setup.e2e.ts", dependencies: ["setup"], use: { ...devices["Desktop Chrome"] } },
+  ],
+  webServer: [
+    // A fake kipitid (e2e/oidc.mjs) to sign in at, next to passwords.
+    { command: `exec node e2e/oidc.mjs ${OIDC_PORT} http://localhost:${port}`, port: OIDC_PORT, reuseExistingServer: false },
+    {
+      command: "rm -rf e2e-data && exec ../bin/kipitchat",
+      url: `http://localhost:${port}/api/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        KIPITCHAT_ADDR: `:${port}`,
+        KIPITCHAT_DATA_DIR: "e2e-data",
+        KIPITCHAT_APP_URL: `http://localhost:${port}`,
+        KIPITCHAT_SETUP_TOKEN: SETUP_TOKEN,
+        KIPITCHAT_OIDC_ISSUER: `http://localhost:${OIDC_PORT}`,
+        KIPITCHAT_OIDC_CLIENT_ID: "kipitchat",
+        KIPITCHAT_OIDC_CLIENT_SECRET: "e2e-oidc-secret-0123456789abcdef",
+        // Turns on authenticator apps (TOTP), which admins need for the admin pages.
+        KIPITCHAT_SECRET_KEY: "e2e-secret-key-0123456789abcdef0123456789",
+        // Each test's browsers send an address of their own (e2e/fixtures.ts).
+        KIPITCHAT_REAL_IP_HEADER: "X-Real-IP",
+        KIPITCHAT_TRUSTED_PROXIES: "127.0.0.1,::1",
+      },
+    },
+  ],
+});
