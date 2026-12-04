@@ -1,0 +1,197 @@
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, NavLink, useParams } from "react-router";
+import { Badge } from "@kipit-labs/kipitidy/badge";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
+import { Loading } from "@kipit-labs/kipitidy/loading";
+import { PersonRow } from "@kipit-labs/kipitidy/person-row";
+import {
+  ResponsiveSheet,
+  ResponsiveSheetContent,
+  ResponsiveSheetHeader,
+  ResponsiveSheetTitle,
+} from "@kipit-labs/kipitidy/responsive-sheet";
+import { Tip } from "@kipit-labs/kipitidy/tooltip";
+
+import { communitiesApi, keys, useCommunity, type Channel, type CommunityWithChannels } from "./api";
+
+const channelLink =
+  "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+
+/** What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted). */
+export function CommunityGone() {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center p-6">
+      <h1 className="sr-only">{t("community.notFound")}</h1>
+      <EmptyState
+        icon={SearchX}
+        title={t("community.notFound")}
+        description={t("community.notFoundDescription")}
+        action={
+          <Button asChild variant="outline">
+            <Link to="/">{t("nav.home")}</Link>
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * A community's columns: its channels, the open channel, and its members (toggled). From lg side by side; on phones
+ * the channels alone, a channel opening full screen with its way back, the members in a sheet.
+ */
+export function Community() {
+  const { t } = useTranslation();
+  const { community: id = "", channel: channelId } = useParams();
+  const q = useCommunity(id);
+  const [members, setMembers] = useState(true);
+  const [sheet, setSheet] = useState(false);
+  const channel = q.data?.channels.find((c) => c.id === channelId);
+  const name = q.data?.name;
+  useEffect(() => {
+    if (name) document.title = `${channel ? `${channel.name} · ` : ""}${name} · kipitchat`;
+  }, [name, channel]);
+
+  if (q.isPending) return <Loading className="flex-1 items-center" />;
+  if (q.isError) return <CommunityGone />;
+  const c = q.data;
+  const toggleMembers = () => (matchMedia("(min-width: 1024px)").matches ? setMembers(!members) : setSheet(true));
+  return (
+    <div className="flex min-h-0 flex-1">
+      <section
+        aria-labelledby="community-title"
+        className={`${channelId ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}
+      >
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
+            {c.name}
+          </h1>
+          <Tip content={t("community.settings")}>
+            <Button asChild size="icon-sm" variant="ghost">
+              <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
+                <Settings />
+              </Link>
+            </Button>
+          </Tip>
+        </header>
+        <nav aria-label={t("community.channels")} className="flex-1 space-y-4 overflow-y-auto p-2">
+          <Channels title={t("community.textChannels")} community={c} kind="text" />
+          <Channels title={t("community.voiceChannels")} community={c} kind="voice" />
+        </nav>
+      </section>
+      <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+          <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
+            <Link to={`/c/${c.id}`} aria-label={t("community.backToChannels")}>
+              <ArrowLeft />
+            </Link>
+          </Button>
+          {channel && <ChannelIcon channel={channel} />}
+          <h2 id="channel-title" className="flex-1 truncate font-semibold">
+            {channel?.name ?? t("home.noChannel")}
+          </h2>
+          <Tip content={t("home.members")}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("home.members")}
+              aria-controls="members"
+              aria-expanded={members}
+              onClick={toggleMembers}
+            >
+              <Users />
+            </Button>
+          </Tip>
+        </header>
+        <div className="flex flex-1 items-center justify-center p-6">
+          {channel ? (
+            <EmptyState
+              icon={channel.kind === "voice" ? Volume2 : MessagesSquare}
+              title={t(channel.kind === "voice" ? "channel.voiceSoon" : "channel.messagesSoon")}
+              description={t(channel.kind === "voice" ? "channel.voiceSoonDescription" : "channel.messagesSoonDescription")}
+            />
+          ) : (
+            <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
+          )}
+        </div>
+      </section>
+      <aside
+        id="members"
+        aria-labelledby="members-title"
+        className={`${members ? "lg:flex" : ""} hidden w-60 shrink-0 flex-col border-l`}
+      >
+        <header className="flex h-12 shrink-0 items-center border-b px-4">
+          <h2 id="members-title" className="font-semibold">
+            {t("home.members")}
+          </h2>
+        </header>
+        <div className="flex-1 overflow-y-auto p-3">
+          <MemberList id={c.id} />
+        </div>
+      </aside>
+      <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
+        <ResponsiveSheetContent>
+          <ResponsiveSheetHeader>
+            <ResponsiveSheetTitle>{t("home.members")}</ResponsiveSheetTitle>
+          </ResponsiveSheetHeader>
+          <div className="px-4 pb-4">
+            <MemberList id={c.id} />
+          </div>
+        </ResponsiveSheetContent>
+      </ResponsiveSheet>
+    </div>
+  );
+}
+
+function ChannelIcon({ channel }: { channel: Channel }) {
+  const Icon = channel.kind === "voice" ? Volume2 : Hash;
+  return <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+}
+
+/** The community's channels of one kind, under their heading; nothing when there are none. */
+function Channels({ title, community, kind }: { title: string; community: CommunityWithChannels; kind: Channel["kind"] }) {
+  const channels = community.channels.filter((c) => c.kind === kind);
+  if (!channels.length) return null;
+  const headingId = `channels-${kind}`;
+  return (
+    <div>
+      <h2 id={headingId} className="px-2 pb-1 text-xs font-medium text-muted-foreground uppercase">
+        {title}
+      </h2>
+      <ul aria-labelledby={headingId}>
+        {channels.map((ch) => (
+          <li key={ch.id}>
+            <NavLink to={`/c/${community.id}/${ch.id}`} className={channelLink}>
+              <ChannelIcon channel={ch} />
+              <span className="truncate">{ch.name}</span>
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Who is in the community, the owner and admins first, with their role. */
+export function MemberList({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: keys.members(id), queryFn: () => communitiesApi.members(id) });
+  if (!q.data) return <Loading />;
+  return (
+    <ul aria-label={t("home.members")} className="space-y-3">
+      {q.data.map((m) => (
+        <li key={m.user_id}>
+          <PersonRow
+            person={{ id: m.user_id, name: m.name }}
+            action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

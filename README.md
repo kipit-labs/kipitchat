@@ -15,9 +15,9 @@
 One Go binary with SQLite and the React app embedded, in the spirit of Discord, installed as a PWA on phones and
 desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
 
-**Status: skeleton.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile) and the shell has its
-desktop and phone layouts. Communities, channels, messages, voice and push come next; see
-[docs/design.md](docs/design.md) for the plan.
+**Status: communities.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile),
+and so do communities: create one, invite people by link, roles, kicks and bans, text and voice channels, on desktop
+and phone layouts. Messages, voice and push come next; see [docs/design.md](docs/design.md) for the plan.
 
 ## Quick start
 

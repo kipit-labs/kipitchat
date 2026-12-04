@@ -1,0 +1,140 @@
+import type { Page } from "@playwright/test";
+
+import { expect, home, mainNav, PASSWORD, test } from "./fixtures";
+
+/** Creates a community from the rail and lands in it. */
+async function createCommunity(page: Page, name: string) {
+  await mainNav(page).getByRole("button", { name: "Create a community" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a community" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+
+/** Opens the community's settings from its channels' column. */
+async function openSettings(page: Page) {
+  await page.getByRole("link", { name: "Community settings" }).click();
+  await expect(page.getByRole("heading", { name: "Community settings", level: 1 })).toBeFocused();
+}
+
+// An owner makes a community, which starts with #general and says messages come next; adds, moves, renames and
+// deletes channels; then deletes the community.
+test("an owner creates a community and arranges its channels", async ({ page, account: _, phone }) => {
+  await createCommunity(page, "Book club");
+  const channels = page.getByRole("navigation", { name: "Channels" });
+  await channels.getByRole("link", { name: "general" }).click();
+  await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+  await expect(page.getByText("No messages yet")).toBeVisible();
+  await expect(page).toHaveTitle("general · Book club · kipitchat");
+  if (phone) {
+    // The channel opens full screen, its way back first; the members are behind a button.
+    await expect(channels).toBeHidden();
+    await page.getByRole("button", { name: "Members" }).click();
+    await expect(page.getByRole("dialog", { name: "Members" }).getByText("Owner")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Back to channels" }).click();
+    await expect(channels).toBeVisible();
+  } else {
+    await expect(page.getByRole("complementary", { name: "Members" }).getByText("Owner")).toBeVisible();
+  }
+
+  await openSettings(page);
+  const list = page.getByRole("list", { name: "Channels" });
+  await page.getByRole("button", { name: "Add channel" }).click();
+  const add = page.getByRole("dialog", { name: "Add a channel" });
+  await add.getByLabel("Channel name").fill("Lounge");
+  await add.getByRole("radio", { name: "Voice" }).click();
+  await add.getByRole("button", { name: "Add channel" }).click();
+  await expect(add).toBeHidden();
+  await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
+  await page.getByRole("button", { name: "Move Lounge up" }).click();
+  await expect(list.getByRole("listitem")).toHaveText(["Lounge", "general"]);
+
+  await page.getByRole("button", { name: "Rename general" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename general" });
+  await rename.getByLabel("Channel name").fill("chat");
+  await rename.getByRole("button", { name: "Save" }).click();
+  await expect(list.getByRole("listitem")).toHaveText(["Lounge", "chat"]);
+  await page.getByRole("button", { name: "Delete chat" }).click();
+  await page.getByRole("alertdialog", { name: "Delete chat?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(list.getByRole("listitem")).toHaveText(["Lounge"]);
+
+  await page.getByRole("button", { name: "Delete community" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete Book club?" });
+  await confirm.getByLabel('Type "Book club" to confirm').fill("Book club");
+  await confirm.getByRole("button", { name: "Delete community" }).click();
+  await expect(home(page)).toBeVisible();
+  await expect(page.getByText("No community yet")).toBeVisible();
+});
+
+// Bo joins through an invite link; the owner makes Bo admin, bans Bo (who can't come back until the ban is lifted),
+// then kicks Bo, who may join again.
+test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo }) => {
+  await createCommunity(page, "Chess");
+  await openSettings(page);
+  await page.getByRole("button", { name: "Create invite link" }).click();
+  const link = page.getByRole("list", { name: "Invite links" }).getByText(/\/i\//);
+  await expect(link).toBeVisible();
+  const path = new URL((await link.textContent())!).pathname;
+
+  const joinAs = async (who: Page) => {
+    await who.goto(path);
+    await expect(who.getByRole("heading", { name: "Chess", level: 1 })).toBeVisible();
+    await who.getByRole("button", { name: "Join community" }).click();
+  };
+  await joinAs(bo);
+  await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
+  // A member's settings hold only leaving.
+  await openSettings(bo);
+  await expect(bo.getByRole("button", { name: "Leave community" })).toBeVisible();
+  await expect(bo.getByRole("button", { name: "Create invite link" })).toBeHidden();
+
+  const members = page.getByRole("list", { name: "Members" });
+  await page.reload();
+  await page.getByRole("button", { name: "Actions for Bo" }).click();
+  await page.getByRole("menuitem", { name: "Make admin" }).click();
+  await expect(members.getByRole("listitem").filter({ hasText: "Bo" }).getByText("Admin")).toBeVisible();
+
+  await page.getByRole("button", { name: "Actions for Bo" }).click();
+  await page.getByRole("menuitem", { name: "Ban" }).click();
+  await page.getByRole("alertdialog", { name: "Ban Bo?" }).getByRole("button", { name: "Ban" }).click();
+  await expect(page.getByRole("list", { name: "Bans" }).getByRole("listitem").filter({ hasText: "Bo" })).toBeVisible();
+  await bo.reload();
+  await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
+  await joinAs(bo);
+  await expect(bo.getByRole("alert")).toHaveText("You are banned from this community.");
+
+  await page.getByRole("button", { name: "Lift the ban of Bo" }).click();
+  await expect(page.getByText("Nobody is banned.")).toBeVisible();
+  await joinAs(bo);
+  await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Actions for Bo" }).click();
+  await page.getByRole("menuitem", { name: "Kick" }).click();
+  await page.getByRole("alertdialog", { name: "Kick Bo?" }).getByRole("button", { name: "Kick" }).click();
+  await expect(members.getByRole("listitem").filter({ hasText: "Bo" })).toHaveCount(0);
+  await joinAs(bo);
+  await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
+});
+
+// An invite link opened signed out leads to the sign-in, which stays on the invite once signed in.
+test("an invite link opened signed out comes back after signing in", async ({ page, account, bo }) => {
+  await createCommunity(bo, "Go club");
+  await openSettings(bo);
+  await bo.getByRole("button", { name: "Create invite link" }).click();
+  const link = bo.getByRole("list", { name: "Invite links" }).getByText(/\/i\//);
+  await expect(link).toBeVisible();
+  const path = new URL((await link.textContent())!).pathname;
+
+  await page.context().clearCookies();
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Go club", level: 1 })).toBeVisible();
+  await expect(page.getByText("1 member")).toBeVisible();
+  await page.getByRole("button", { name: "Join community" }).click();
+  await expect(page.getByRole("navigation", { name: "Channels" })).toBeVisible();
+});
