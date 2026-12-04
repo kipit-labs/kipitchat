@@ -143,9 +143,9 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | Table | Key columns | Notes |
 |---|---|---|
 | `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `push_subscriptions`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's |
-| `communities` | name, icon, owner_id | |
-| `members` | community_id, user_id, role (owner\|admin\|member), nick, joined_at | primary key (community_id, user_id) |
-| `bans` | community_id, user_id, by, reason | |
+| `communities` | name, owner_id | deleting the owner's account deletes it; the icon comes with pictures |
+| `members` | community_id, user_id, role (owner\|admin\|member), joined_at | primary key (community_id, user_id); a nick comes when something shows one |
+| `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
 | `messages` | channel_id, author_id, body, reply_to, edited_at, deleted_at | a delete keeps the row with an empty body, so replies still point somewhere |
@@ -164,7 +164,8 @@ JSON, session cookie, as kipitfit. Planned:
 | GET POST | `/api/communities` | yours; create one |
 | GET PATCH DELETE | `/api/communities/{id}` | with its channels and your unread counts; owner deletes |
 | GET DELETE | `/api/communities/{id}/members[/{user}]` | list; kick (admin) or leave (yourself) |
-| PUT DELETE | `/api/communities/{id}/bans/{user}` | admin |
+| PATCH | `/api/communities/{id}/members/{user}` | `{role}`: admin, below your own role; the owner giving `owner` hands it on |
+| GET PUT DELETE | `/api/communities/{id}/bans[/{user}]` | admin |
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
