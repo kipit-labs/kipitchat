@@ -41,6 +41,7 @@ function render(nodes: Node[], everyone: boolean): ReactNode[] {
         return (
           <a key={k} href={n.href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-2">
             {render(n.c, everyone)}
+            {n.host && <span className="text-muted-foreground no-underline"> ({n.host})</span>}
           </a>
         );
       case "mention":
