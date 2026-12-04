@@ -15,9 +15,11 @@
 One Go binary with SQLite and the React app embedded, in the spirit of Discord, installed as a PWA on phones and
 desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
 
-**Status: communities.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile),
-and so do communities: create one, invite people by link, roles, kicks and bans, text and voice channels, on desktop
-and phone layouts. Messages, voice and push come next; see [docs/design.md](docs/design.md) for the plan.
+**Status: messages.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile),
+and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels) and
+messages: send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
+history, on desktop and phone layouts. Unreads, mentions, voice and push come next; see
+[docs/design.md](docs/design.md) for the plan.
 
 ## Quick start
 
@@ -103,6 +105,8 @@ internal/
   usecase/users/           kipitchat's own profile rules (name, language)
   usecase/communities/     communities, members and roles, kicks, bans, invite links
   usecase/channels/        a community's channels
+  usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing
+  usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     security/              bcrypt password hashing, the sealing of authenticator apps' keys
@@ -110,6 +114,7 @@ internal/
     smtp/                  the mailer
     kipitid/               kipitid's world for the accounts module: links, and the friendships it doesn't keep
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
+  delivery/ws/             the WebSocket hub: sockets per person, events to a community's members, typing
   config/                  KIPITCHAT_* settings
 web/                       React app (src/features/<area>, src/lib); web/embed.go embeds web/dist
 ```
@@ -149,6 +154,11 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | POST | `/api/channels` | admin | `{community_id, kind, name}`: `kind` `text` or `voice`; added last. |
 | PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
+| GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
+| POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel (`rate_limited`). |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`. |
+| DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
+| GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
 
 Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
 

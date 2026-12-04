@@ -94,9 +94,11 @@ web/                 React app, go:embed web/dist
   src/lib/           API client, socket client, markdown parser, unread store
 ```
 
-- **The hub** lives in memory: it knows which connections belong to which user and which communities each user is
-  in. A use case that changes something (`messages.Send`) returns the event; the hub sends it to the members
-  online. One replica, so no broker; the published voice port and the SQLite file force one replica anyway.
+- **The hub** (`delivery/ws`) lives in memory: it knows which connections belong to which user. A handler that changed
+  something (`messages.Send`) publishes the event to the community; the hub reads the community's members from the
+  store at each event (`communities.Audience`), so someone kicked, banned or gone stops getting events at once, with no
+  membership cache to fall behind. One replica, so no broker; the published voice port and the SQLite file force one
+  replica anyway.
 - **Reconnects don't replay.** The socket sends `hello` after every connect; the client then refetches the open
   channel and the unread counts over HTTP. Simpler than an event log, and a dropped socket loses nothing that is
   stored.
@@ -160,8 +162,8 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
-| `messages` | channel_id, author_id, body, reply_to, edited_at, deleted_at | a delete keeps the row with an empty body, so replies still point somewhere |
-| `mentions` | message_id, user_id | written on send and edit, from the parsed body; drives mention counts and push |
+| `messages` | channel_id, author_id, nonce, body, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; a delete keeps the row with an empty body, so replies still point somewhere; author_id NULL once the account is deleted, a deferred foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `mentions` | message_id, user_id | phase 4: written on send and edit, from the parsed body; drives mention counts and push |
 | `read_states` | user_id, channel_id, last_read_id | unread = messages with id > last_read_id |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | default mentions |
 
@@ -181,25 +183,57 @@ JSON, session cookie, as kipitfit.
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
-| GET | `/api/channels/{id}/messages?before=&after=` | 50 a page |
-| POST PATCH DELETE | `/api/channels/{id}/messages[/{msg}]` | `POST` takes a client ULID, so a resend after a dropped network is idempotent |
-| PUT | `/api/channels/{id}/read` | `{last_read_id}` |
-| PUT | `/api/channels/{id}/notify` | `{level}` |
-| GET | `/api/ws` | the WebSocket |
+| GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
+| POST | `/api/channels/{id}/messages` | member: `{nonce, body, reply_to?}`; `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}` |
+| DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
+| PUT | `/api/channels/{id}/read` | phase 4: `{last_read_id}` |
+| PUT | `/api/channels/{id}/notify` | phase 4: `{level}` |
+| GET | `/api/ws` | signed in: the WebSocket, same origin only, signed in by the session cookie |
 
-Socket frames are JSON `{"t": "<type>", "d": {…}}`. Server to client: `hello`, `message.new`, `message.edit`,
-`message.delete`, `typing`, `read` (from your other devices), `channel.*`, `member.*`, `community.*`,
-`voice.state`, `voice.answer`, `voice.candidate`, `error`. Client to server: `typing`, `voice.join`, `voice.offer`,
-`voice.candidate`, `voice.mute`, `voice.leave`. Sending messages stays on HTTP, so it has status codes, retries and
-the same tests as every other write.
+Socket frames are JSON `{"t": "<type>", "d": {…}}`. Sending messages stays on HTTP, so it has status codes, retries and
+the same tests as every other write. Every event goes to the community's members online, read at the event.
+
+| Frame | Way | Who gets it, or may send it | Data |
+|---|---|---|---|
+| `hello` | to you | each socket once connected | `{user_id}` |
+| `message.new` | to members | the community's members, the sender's other tabs included | the message |
+| `message.edit` | to members | the same | the message |
+| `message.delete` | to members | the same | `{id, channel_id, community_id}` |
+| `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
+| `member.remove` | to members, and the one removed | someone kicked, banned or leaving | `{community_id, user_id}` |
+| `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
+
+Coming: `read` (from your other devices) and `channel.*`, `community.*` with phase 4, `voice.*` with voice. A socket
+closes with `4001` when its session ends (signed out, banned, deleted), `1001` when it misses a heartbeat, `1009` on a
+frame over 4 KiB; one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
+except after `4001`, and catches up over HTTP on `hello`.
 
 ## Rules of the domain
 
 - **Permissions** are one function in `domain` (`Can(member, action)`), tested as a table; handlers and the hub
   both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
 - **Rate limits** per user: 5 messages per 5 s per channel, 10 invites joined per hour; answer `rate_limited` with
-  `retry_after`.
-- **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text.
+  `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
+- **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`); a reply is to a message of the same
+  channel that isn't deleted. Only the author edits; the author, an admin or the owner deletes, and the rank is
+  checked in the write's own `WHERE` (the person still a member, the role still theirs), so a demotion or a kick
+  racing it loses. Deleted, a message keeps its row with an empty body: a reply to it still shows, saying it was
+  deleted. A voice channel has no messages (`not_found`).
+- **Sockets:** 8 per person (`too_many_sockets`, before the upgrade), frames of at most 4 KiB, 64 events buffered per
+  socket: a slow client is dropped, never waited for. A ping every 30 s, which also checks the session; one not
+  answered within 30 s closes the socket. A ban, a sign-out everywhere or a deletion that comes from kipitid closes
+  the person's sockets at once; one made here closes them at the next heartbeat.
+- **Messages and gone accounts:** deleting an account (here, at kipitid, by an instance admin) empties its messages
+  in the deletion's transaction: body `''`, author NULL, marked deleted, so they leave history and replies say they
+  are gone. A forgotten path fails at commit: the author foreign key has no cascade. Leaving kipitchat while kipitid
+  still has the person deletes and makes the user again with the same id; the key is checked at commit, so their
+  messages stay. A person without kipitid identity leaving is a deletion. Linking a local person to their kipitid
+  account (the hand-over) moves their messages to the account.
+- **Leaving, kicks and bans** take the person out of the community's events at once, and keep their messages: what
+  they said stays, under their name.
+- **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text;
+  until the `mentions` table (phase 4) it is only shown apart, when its author is an admin or the owner.
 - **Edits** keep no history in v1; `edited_at` shows "(edited)".
 - **An owner's account going** (deleted, left kipitchat, deleted at kipitid) passes each community they own to its
   oldest admin, else its oldest member (by `joined_at`), in the deletion's transaction; a community with nobody else
