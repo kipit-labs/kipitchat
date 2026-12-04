@@ -20,6 +20,7 @@ import (
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitchat/internal/delivery/http"
+	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
@@ -29,6 +30,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 	"github.com/kipit-labs/kipitchat/web"
 )
@@ -113,8 +115,8 @@ type wired struct {
 // Nothing when the provider isn't kipitid, or there is none; an error when it can't be told (waiting for the issuer
 // first), or when kipitid's sync wrote the database, so the app doesn't run on a copy of kipitid's people that no
 // longer follows it.
-func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger) (*kipitidclient.Puller, error) {
-	people := st.People(cfg.OIDCIssuer)
+func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func()) (*kipitidclient.Puller, error) {
+	people := watched{st.People(cfg.OIDCIssuer), ended}
 	// A database kipitid's sync wrote holds its people: their bans and deletions would no longer reach it.
 	disconnected := func() (*kipitidclient.Puller, error) {
 		if cur, err := people.Cursor(ctx); err != nil {
@@ -145,6 +147,36 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	puller.Log = log
 	log.Info("connected to kipitid: its bans, sign-outs and deletions reach kipitchat")
 	return puller, nil
+}
+
+// watched is kipitid's people, calling ended after each change that may end sessions: a ban, a sign-out, a deletion.
+type watched struct {
+	kipitidclient.People
+	ended func()
+}
+
+func (w watched) UpsertUser(ctx context.Context, u kipitidclient.User) error {
+	err := w.People.UpsertUser(ctx, u)
+	if err == nil && u.Banned {
+		w.ended()
+	}
+	return err
+}
+
+func (w watched) RevokeSessions(ctx context.Context, subject, sid string, before time.Time) error {
+	err := w.People.RevokeSessions(ctx, subject, sid, before)
+	if err == nil {
+		w.ended()
+	}
+	return err
+}
+
+func (w watched) DeleteUser(ctx context.Context, subject string) error {
+	err := w.People.DeleteUser(ctx, subject)
+	if err == nil {
+		w.ended()
+	}
+	return err
 }
 
 // deviceKeySetting holds the key signing the known-device cookies, hex, made on first start: a restart doesn't forget
@@ -197,7 +229,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	if opts.DeviceKey, err = deviceKey(ctx, st); err != nil {
 		return wired{}, err
 	}
-	puller, err := connect(ctx, cfg, st, log)
+	// The sockets of people whose sessions kipitid ended close at once (the hub is made below, before any sync runs).
+	var hub *ws.Hub
+	puller, err := connect(ctx, cfg, st, log, func() { hub.Recheck(ctx) })
 	if err != nil {
 		return wired{}, err
 	}
@@ -213,8 +247,20 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 		return wired{}, err
 	}
 	cs := communities.NewService(st)
+	ms := messages.NewService(st, st, cs)
+	hub = ws.New(ws.Options{
+		Authenticate: func(ctx context.Context, token string) (string, error) {
+			u, _, err := acc.Authenticate(ctx, token)
+			return u.ID, err
+		},
+		Audience: cs.Audience,
+		Typing: func(ctx context.Context, me, channelID string) (string, error) {
+			c, err := ms.Typing(ctx, me, channelID)
+			return c.CommunityID, err
+		},
+		Log: log})
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
-		Communities: cs, Channels: channels.NewService(st, cs)}
+		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub}
 	app := wired{wait: acc.Wait}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.

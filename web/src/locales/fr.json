@@ -170,6 +170,9 @@
     "rate_limited": "Trop d'essais. Attendez {{retry_after}} secondes et réessayez.",
     "invalid_channel_name": "Le nom d'un salon fait de 1 à 100 caractères.",
     "invalid_channel_kind": "Un salon est textuel ou vocal.",
-    "invalid_channel_order": "Les salons ont changé entre-temps : rechargez et réessayez."
+    "invalid_channel_order": "Les salons ont changé entre-temps : rechargez et réessayez.",
+    "invalid_message": "Un message fait de 1 à 4000 caractères.",
+    "too_many_sockets": "Trop d'onglets kipitchat sont ouverts. Fermez-en un et réessayez.",
+    "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page."
   }
 }

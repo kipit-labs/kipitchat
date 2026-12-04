@@ -65,7 +65,12 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 		}
 	})
 	mux.HandleFunc("DELETE /api/communities/{id}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
-		a.reply(w, http.StatusNoContent, nil, c.Remove(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user")))
+		id, user := r.PathValue("id"), r.PathValue("user")
+		err := c.Remove(r.Context(), a.me(r), id, user)
+		if err == nil {
+			a.removed(r, id, user)
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
 	})
 
 	mux.HandleFunc("GET /api/communities/{id}/bans", func(w http.ResponseWriter, r *http.Request) {
@@ -74,9 +79,15 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 	})
 	mux.HandleFunc("PUT /api/communities/{id}/bans/{user}", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Reason string }
-		if a.decode(w, r, &in) {
-			a.reply(w, http.StatusNoContent, nil, c.Ban(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user"), in.Reason))
+		if !a.decode(w, r, &in) {
+			return
 		}
+		id, user := r.PathValue("id"), r.PathValue("user")
+		err := c.Ban(r.Context(), a.me(r), id, user, in.Reason)
+		if err == nil {
+			a.removed(r, id, user)
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
 	})
 	mux.HandleFunc("DELETE /api/communities/{id}/bans/{user}", func(w http.ResponseWriter, r *http.Request) {
 		a.reply(w, http.StatusNoContent, nil, c.Unban(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user")))
