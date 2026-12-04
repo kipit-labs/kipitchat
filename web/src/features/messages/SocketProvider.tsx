@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMe } from "@/lib/auth";
 import { Socket } from "@/lib/socket";
 
-import { apply, SocketContext } from "./live";
+import { live, SocketContext } from "./live";
 
 /**
  * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, and a
@@ -24,10 +24,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }),
   );
   useEffect(() => {
-    const off = socket.on((f) => apply(qc, me, f));
+    const cache = live(qc, me);
+    const off = socket.on(cache.receive);
     socket.start();
     return () => {
       off();
+      cache.stop();
       socket.stop();
     };
   }, [socket, qc, me]);

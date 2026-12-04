@@ -16,6 +16,30 @@ export function useSocket(): Socket | null {
 /** erased: the account went, and its messages with it. */
 type Removed = { community_id: string; user_id: string; erased?: boolean };
 
+/**
+ * Applies the socket's frames to the cache as they come, except a channel's message events while its messages are being
+ * fetched: the fetch's result would replace them, so they wait for it and apply on it (once there, a message isn't
+ * added twice). Returns how to stop.
+ */
+export function live(qc: QueryClient, me: string) {
+  const waiting = new Map<string, Frame[]>();
+  const off = qc.getQueryCache().subscribe((e) => {
+    const [kind, channel] = e.query.queryKey as [string, string];
+    const frames = kind === "messages" ? waiting.get(channel) : undefined;
+    if (!frames || e.query.state.fetchStatus === "fetching") return;
+    waiting.delete(channel);
+    if (e.query.state.status === "success") for (const f of frames) apply(qc, me, f);
+  });
+  return {
+    receive(f: Frame) {
+      const channel = f.t.startsWith("message.") ? (f.d as { channel_id: string }).channel_id : undefined;
+      if (channel && qc.getQueryState(messagesKey(channel))?.fetchStatus === "fetching") waiting.set(channel, [...(waiting.get(channel) ?? []), f]);
+      else apply(qc, me, f);
+    },
+    stop: off,
+  };
+}
+
 /** Applies a frame of the server's to the cache. */
 export function apply(qc: QueryClient, me: string, f: Frame) {
   switch (f.t) {
