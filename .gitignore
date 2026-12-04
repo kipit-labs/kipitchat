@@ -1,0 +1,10 @@
+/bin/
+/data/
+.env
+node_modules/
+web/dist/
+*.local
+.DS_Store
+*.tsbuildinfo
+cover.out
+web/.vitest/json/output.json
