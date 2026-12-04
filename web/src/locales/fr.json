@@ -152,6 +152,9 @@
     "members_other": "{{count}} membres",
     "join": "Rejoindre la communauté"
   },
+  "me": {
+    "owned": "Quand votre compte disparaît, les communautés dont vous êtes propriétaire passent à leur plus ancien admin ou membre."
+  },
   "errors": {
     "generic": "Une erreur s'est produite",
     "network": "Serveur injoignable. Vérifiez votre connexion.",

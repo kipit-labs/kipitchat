@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
@@ -156,12 +157,31 @@ func (s *Store) SetBan(ctx context.Context, id string, at *time.Time, reason str
 	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
 }
 
-// DeleteUser removes the account and everything of it: every table with a user column cascades. ErrConflict for the
-// last admin (keepsAdmin).
+// DeleteUser removes the account and everything of it: every table with a user column cascades, the communities it
+// owns pass on (handOnOwned). ErrConflict for the last admin (keepsAdmin).
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	res, err := s.db.NewDelete().Model((*userRow)(nil)).Where("u.id = ?", id).Where(keepsAdmin, id).Exec(ctx)
-	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
+	var res sql.Result
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := handOnOwned(ctx, tx, id); err != nil {
+			return err
+		}
+		var err error
+		if res, err = tx.NewDelete().Model((*userRow)(nil)).Where("u.id = ?", id).Where(keepsAdmin, id).Exec(ctx); err != nil {
+			return mapErr(err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return cmpErr(err, errUnchanged) // rolls the hand-on back
+		}
+		return nil
+	})
+	if errors.Is(err, errUnchanged) {
+		return s.unchanged(ctx, res, nil, id, func(domain.User) bool { return true })
+	}
+	return err
 }
+
+// errUnchanged rolls back a transaction whose conditional write touched no row, for unchanged to tell why after it.
+var errUnchanged = errors.New("unchanged")
 
 // unchanged tells why a conditional write on user id touched no row: ErrNotFound without the user, ErrConflict when
 // refused says the condition refused it, nil when there was nothing to do.

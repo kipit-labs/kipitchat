@@ -234,3 +234,66 @@ func TestChannels(t *testing.T) {
 	isKind(t, "rename gone", s.RenameChannel(ctx, news.ID, "x"), domain.ErrNotFound)
 	isKind(t, "read gone", func() error { _, err := s.Channel(ctx, news.ID); return err }(), domain.ErrNotFound)
 }
+
+// Deleting an owner, whichever way, passes their communities to the oldest admin, else the oldest member, and deletes
+// one with nobody else in it; a deletion refused passes nothing.
+func TestOwnerDeletion(t *testing.T) {
+	ctx := context.Background()
+	for name, del := range map[string]func(s *Store, ana string) error{
+		"own deletion": func(s *Store, ana string) error { return s.DeleteUser(ctx, ana) },
+		"leave":        func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) },
+		"at kipitid":   func(s *Store, _ string) error { return s.People(idp).DeleteUser(ctx, "sub-ana") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			ana, bo, cy, dy := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy"), newUser(t, s, "Dy")
+			_, err := s.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: ana, Issuer: idp, Subject: "sub-ana"})
+			isKind(t, "link", err, nil)
+			admins, members, alone := newCommunity(t, s, ana), newCommunity(t, s, ana), newCommunity(t, s, ana)
+			for _, j := range []struct{ community, user string }{{admins, bo}, {admins, cy}, {admins, dy}, {members, cy}, {members, bo}} {
+				_, err := s.JoinCommunity(ctx, invite(t, s, j.community, ana, domain.CommunityInvite{}), j.user)
+				isKind(t, "join", err, nil)
+			}
+			isKind(t, "admin dy", s.SetRole(ctx, admins, dy, domain.RoleAdmin), nil)
+			isKind(t, "admin cy", s.SetRole(ctx, admins, cy, domain.RoleAdmin), nil)
+
+			// A hand-on failing, whichever kind, fails the deletion whole.
+			for _, fail := range []string{"BEFORE UPDATE ON members", "BEFORE DELETE ON communities"} {
+				_, err := s.db.ExecContext(ctx, "CREATE TRIGGER fail "+fail+" BEGIN SELECT RAISE(ABORT, 'no'); END")
+				isKind(t, "trigger", err, nil)
+				if err := del(s, ana); err == nil {
+					t.Fatalf("deleted despite %s", fail)
+				}
+				if _, err := s.db.ExecContext(ctx, "DROP TRIGGER fail"); err != nil {
+					t.Fatal(err)
+				}
+				if c, err := s.Community(ctx, admins); err != nil || c.OwnerID != ana {
+					t.Fatalf("after %s: %+v, %v", fail, c, err)
+				}
+			}
+
+			isKind(t, "delete", del(s, ana), nil)
+			for community, left := range map[string]int{admins: 3, members: 2} { // cy: the oldest admin, then the oldest member
+				c, err := s.Community(ctx, community)
+				m, err2 := s.Member(ctx, community, cy)
+				n, _ := s.CountMembers(ctx, community)
+				if err != nil || err2 != nil || c.OwnerID != cy || m.Role != domain.RoleOwner || n != left {
+					t.Errorf("community = %+v, %v; cy = %+v, %v; %d members", c, err, m, err2, n)
+				}
+			}
+			_, err = s.Community(ctx, alone)
+			isKind(t, "alone", err, domain.ErrNotFound)
+		})
+	}
+
+	s := newStore(t)
+	ana, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "ana@b.c", Name: "Ana", Groups: []string{accounts.GroupAdmin}}})
+	isKind(t, "ana", err, nil)
+	club := newCommunity(t, s, ana.ID)
+	_, err = s.JoinCommunity(ctx, invite(t, s, club, ana.ID, domain.CommunityInvite{}), newUser(t, s, "Bo"))
+	isKind(t, "join", err, nil)
+	isKind(t, "the last admin", s.DeleteUser(ctx, ana.ID), domain.ErrConflict)
+	if c, err := s.Community(ctx, club); err != nil || c.OwnerID != ana.ID {
+		t.Errorf("club = %+v, %v", c, err)
+	}
+}

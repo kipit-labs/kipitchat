@@ -49,7 +49,7 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 }
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
-// person, with their identity and their community bans (leaving kipitchat leaves its communities, it doesn't lift a
+// person, with their identity and their community bans; the communities they own pass on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a
 // ban); an account with no identity is only deleted. One transaction reads the identities and
 // decides, so a link at the same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
 func (s *Store) LeaveUser(ctx context.Context, id string) error {
@@ -68,6 +68,9 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		var is []identityRow
 		if err := tx.NewSelect().Model(&is).Where("user_id = ?", id).Scan(ctx); err != nil {
 			return mapErr(err)
+		}
+		if err := handOnOwned(ctx, tx, id); err != nil {
+			return err
 		}
 		var bans []banRow
 		if err := tx.NewSelect().Model(&bans).Where("user_id = ?", id).Scan(ctx); err != nil {

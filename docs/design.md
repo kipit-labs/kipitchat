@@ -143,7 +143,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | Table | Key columns | Notes |
 |---|---|---|
 | `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `push_subscriptions`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's |
-| `communities` | name, owner_id | deleting the owner's account deletes it; the icon comes with pictures |
+| `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at | primary key (community_id, user_id); a nick comes when something shows one |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential |
@@ -189,6 +189,10 @@ the same tests as every other write.
   `retry_after`.
 - **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text.
 - **Edits** keep no history in v1; `edited_at` shows "(edited)".
+- **An owner's account going** (deleted, left kipitchat, deleted at kipitid) passes each community they own to its
+  oldest admin, else its oldest member (by `joined_at`), in the deletion's transaction; a community with nobody else
+  in it is deleted. An owner banned at kipitid stays the owner: their communities run on under their admins until an
+  instance admin override comes.
 - **Leaving voice** happens on `voice.leave`, on socket close, and when ICE fails for 15 s.
 
 ## Memory budgets
