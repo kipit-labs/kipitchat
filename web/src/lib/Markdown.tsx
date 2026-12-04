@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { parse, type Node } from "./markdown";
 
@@ -7,7 +7,9 @@ import { parse, type Node } from "./markdown";
  * only when everyone is true (its author may call everyone); otherwise it is text like any other.
  */
 export function Markdown({ text, everyone = false }: { text: string; everyone?: boolean }) {
-  return <>{render(parse(text), everyone)}</>;
+  // A list re-renders on every event: each body is parsed once.
+  const nodes = useMemo(() => parse(text), [text]);
+  return <>{render(nodes, everyone)}</>;
 }
 
 const mention = "rounded-sm bg-primary/15 px-0.5 font-medium text-primary";

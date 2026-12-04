@@ -2,7 +2,8 @@
  * kipitchat's markdown: a small subset, parsed into nodes the app renders as React elements, never as HTML. Bold
  * (**), italic (* or _), strikethrough (~~), inline code (`), code blocks (```), links ([text](url) and bare URLs, only
  * http, https and mailto), mentions (@name, @everyone). A backslash makes the next mark plain text. Anything else is
- * text. Linear time: each mark looks for its closer once, through a cache that only moves forward.
+ * text. Linear time: each mark looks for its closer once, through a cache that only moves forward, and every other scan
+ * only moves forward too (markdown.test.tsx holds hostile inputs to a time bound).
  */
 export type Node =
   | { t: "text"; v: string }
@@ -83,6 +84,12 @@ function inline(s: string, depth: number, links: boolean): Node[] {
     return next;
   };
   const boundary = (i: number) => i === 0 || space.test(s[i - 1]) || s[i - 1] === "(";
+  // Where the bare URL that starts before it ends (a space or "<"), and up to where none may start: a failed one isn't
+  // tried again from inside itself.
+  let stop = -1;
+  let noURL = 0;
+  // The last [text](url)'s URL checked, by where it ends: the brackets before it share it.
+  let checked = { end: -1, href: undefined as string | undefined };
   let i = 0;
   while (i < s.length) {
     const ch = s[i];
@@ -115,17 +122,19 @@ function inline(s: string, depth: number, links: boolean): Node[] {
     if (ch === "[" && links && depth < maxDepth) {
       const mid = find("](", i + 1);
       const end = mid < 0 ? -1 : find(")", mid + 2);
-      const href = end < 0 ? undefined : safeHref(s.slice(mid + 2, end));
-      if (href && mid > i + 1 && !s.slice(i + 1, mid).includes("\n")) {
+      if (end >= 0 && checked.end !== end) checked = { end, href: safeHref(s.slice(mid + 2, end)) };
+      const nl = find("\n", i + 1);
+      const href = end < 0 ? undefined : checked.href;
+      if (href && mid > i + 1 && (nl < 0 || nl > mid)) {
         i = emit(i, { t: "link", href, c: inline(s.slice(i + 1, mid), depth + 1, false) }, end + 1);
         continue;
       }
     }
-    if (links && (ch === "h" || ch === "H" || ch === "m" || ch === "M") && boundary(i)) {
+    if (links && i >= noURL && (ch === "h" || ch === "H" || ch === "m" || ch === "M") && boundary(i)) {
       const head = s.slice(i, i + 8).toLowerCase();
       if (head.startsWith("http://") || head.startsWith("https://") || head.startsWith("mailto:")) {
-        let end = i;
-        while (end < s.length && !space.test(s[end]) && s[end] !== "<") end++;
+        if (stop < i) for (stop = i; stop < s.length && !space.test(s[stop]) && s[stop] !== "<"; ) stop++;
+        let end = stop;
         while (end > i && ".,;:!?)]'\"".includes(s[end - 1])) end--;
         const raw = s.slice(i, end);
         const href = safeHref(raw);
@@ -133,12 +142,16 @@ function inline(s: string, depth: number, links: boolean): Node[] {
           i = emit(i, { t: "link", href, c: [{ t: "text", v: raw }] }, end);
           continue;
         }
+        noURL = stop;
       }
     }
     if (ch === "@" && boundary(i)) {
       mentionName.lastIndex = i + 1;
       const m = mentionName.exec(s);
-      const name = m?.[0].replace(/\.+$/, "");
+      let name = m?.[0] ?? "";
+      let n = name.length;
+      while (n > 0 && name[n - 1] === ".") n--; // a sentence's full stop isn't the name's
+      name = name.slice(0, n);
       if (name) {
         i = emit(i, { t: "mention", v: name }, i + 1 + name.length);
         continue;
