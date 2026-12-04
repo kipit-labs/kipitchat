@@ -101,6 +101,8 @@ cmd/kipitchat/             composition root: wire(), the HTTP server
 internal/
   domain/                  entities, repository ports, coded errors
   usecase/users/           kipitchat's own profile rules (name, language)
+  usecase/communities/     communities, members and roles, kicks, bans, invite links
+  usecase/channels/        a community's channels
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     security/              bcrypt password hashing, the sealing of authenticator apps' keys
@@ -115,7 +117,8 @@ web/                       React app (src/features/<area>, src/lib); web/embed.g
 ## API
 
 JSON over HTTP with a session cookie (`kipitchat_session`, `__Host-kipitchat_session` over HTTPS). Mutations from
-another origin are refused. Errors answer `{"error": "...", "code": "...", "params": {...}}`; the app shows
+another origin are refused. In the Auth column, member, admin and owner are roles in the community: anyone else,
+banned and kicked people included, gets `404 not_found` for it, and a member short of the role `403 not_allowed`. Errors answer `{"error": "...", "code": "...", "params": {...}}`; the app shows
 `errors.<code>` from its catalogs.
 
 | Method | Path | Auth | Does |
@@ -129,6 +132,23 @@ another origin are refused. Errors answer `{"error": "...", "code": "...", "para
 | PATCH | `/api/me` | session | `{name?, language?}`: language `""` (follow the browser), `en` or `fr` (`invalid_language`). Connected to kipitid, an account linked to it edits them there: `403` `profile_at_provider`. |
 | DELETE | `/api/me` | session | The module's (`{password}`, or a fresh sign-in at kipitid for an account it made: `reauth_required`): deletes your account and signs you out; connected to kipitid, a linked account leaves kipitchat instead. `last_admin` for the last admin. |
 | POST | `/api/kipitid/poke` | none | Connected to kipitid: kipitid saying its people changed; `202`, and kipitchat pulls. |
+| GET | `/api/communities` | session | Your communities, in the order you joined, each with your `role`. |
+| POST | `/api/communities` | session | `{name}` (1 to 100 characters): a community you own, with a first text channel, `general`. |
+| GET | `/api/communities/{id}` | member | The community, your `role` and its `channels` in order. |
+| PATCH | `/api/communities/{id}` | admin | `{name}`. |
+| DELETE | `/api/communities/{id}` | owner | Deletes it with its channels, members, bans and invites. |
+| GET | `/api/communities/{id}/members` | member | The members: the owner, the admins, then the others, by name. |
+| PATCH | `/api/communities/{id}/members/{user}` | admin | `{role}`: `member`, `admin` or, for the owner, `owner` (hands the community on; the old owner stays admin). Only on someone you outrank, never above your own role. |
+| DELETE | `/api/communities/{id}/members/{user}` | admin, or yourself | Kicks someone you outrank (they may join again), or leaves; the owner can't leave (`owner_cannot_leave`). |
+| GET | `/api/communities/{id}/bans` | admin | The bans. |
+| PUT DELETE | `/api/communities/{id}/bans/{user}` | admin | `{reason?}`: bans someone you outrank (out of the community, can't join again), or lifts the ban. |
+| GET POST | `/api/communities/{id}/invites` | admin | The invites that still let people in; make one: `{max_uses?, expires_in?}` (0 for no limit; up to 1000 uses and 30 days, in seconds). An invite stops when its maker is no longer admin. |
+| DELETE | `/api/communities/{id}/invites/{code}` | admin | Revokes it. |
+| GET | `/api/invites/{code}` | none | The invite link's preview: `{name, members}`; `community_invite_invalid` once used up, expired or revoked. |
+| POST | `/api/invites/{code}` | session | Joins (`banned_from_community` for a banned person); a member already lands in it without using the invite. 10 tries an hour per person (`rate_limited`). |
+| POST | `/api/channels` | admin | `{community_id, kind, name}`: `kind` `text` or `voice`; added last. |
+| PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
+| PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order. |
 
 Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
 
