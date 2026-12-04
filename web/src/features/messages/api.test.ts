@@ -1,6 +1,7 @@
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { addMessage, CAP, flatten, PAGE, removeMessage, updateMessage, type Message, type Page, type Pages } from "./api";
+import { addMessage, CAP, flatten, messagesKey, messagesQuery, PAGE, removeMessage, updateMessage, type Message, type Page, type Pages, type Param } from "./api";
 
 let n = 0;
 const msg = (body = "m", over: Partial<Message> = {}): Message => ({
@@ -33,14 +34,34 @@ describe("addMessage", () => {
     expect(addMessage(undefined, msg())).toBeUndefined();
   });
 
-  it("keeps at most CAP, dropping the oldest and their page once empty", () => {
+  it("keeps pages of PAGE and at most CAP, dropping the oldest page", () => {
     let data = pages(page(PAGE, { older: false }), page(PAGE), page(PAGE), page(PAGE));
     for (let i = 0; i < PAGE + 1; i++) data = addMessage(data, msg())!;
-    expect(flatten(data)).toHaveLength(CAP);
-    expect(data.pages).toHaveLength(3);
-    expect(data.pageParams).toHaveLength(3);
+    expect(data.pages.map((p) => p.messages.length)).toEqual([PAGE, PAGE, PAGE, 1]);
+    expect(data.pageParams).toHaveLength(4);
     expect(data.pages[0].older).toBe(true);
-    expect(data.pages[0].messages).toHaveLength(PAGE - 1);
+    expect(data.pages[2].newer).toBe(true);
+    expect(data.pageParams.at(-1)).toEqual({ after: data.pages[2].messages.at(-1)!.id });
+  });
+
+});
+
+// The reviewer's case: 160 messages come live, then the person scrolls up: the window stays at CAP.
+describe("the window", () => {
+  it("holds CAP at most, live messages and scrolling together", async () => {
+    let older = 10_000;
+    const fetched = (count: number): Page => ({ messages: Array.from({ length: count }, () => msg("old", { id: String(--older).padStart(6, "0") })), older: true, newer: false });
+    const qc = new QueryClient();
+    const options = { ...messagesQuery("c"), queryFn: async ({ pageParam }: { pageParam: Param }) => ({ ...fetched(PAGE), newer: !!pageParam.before }) };
+    await qc.fetchInfiniteQuery(options);
+    for (let i = 0; i < 160; i++) qc.setQueryData<Pages>(messagesKey("c"), (d) => addMessage(d, msg()));
+    const observer = new InfiniteQueryObserver(qc, options);
+    const off = observer.subscribe(() => {});
+    for (let i = 0; i < 4; i++) {
+      await observer.fetchPreviousPage();
+      expect(flatten(qc.getQueryData<Pages>(messagesKey("c"))).length).toBeLessThanOrEqual(CAP);
+    }
+    off();
   });
 });
 
