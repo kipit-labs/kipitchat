@@ -70,22 +70,24 @@ const has = (data: Pages, id: string) => data.pages.some((p) => p.messages.some(
 
 /**
  * data with m added at the end, if the window reaches the newest messages (else it comes when scrolled down to), and
- * not there already; the oldest go past CAP.
+ * not there already. Pages hold PAGE at most, a new one starting past it, and there are CAP / PAGE at most (as
+ * maxPages keeps them when scrolling): the oldest page goes, so the window never holds more than CAP.
  */
 export function addMessage(data: Pages | undefined, m: Message): Pages | undefined {
   if (!data?.pages.length || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
-  const pages = data.pages.map((p, i) => (i === data.pages.length - 1 ? { ...p, messages: [...p.messages, m] } : p));
+  const pages = [...data.pages];
   const pageParams = [...data.pageParams];
-  let total = pages.reduce((n, p) => n + p.messages.length, 0);
-  while (total > CAP) {
-    const drop = Math.min(total - CAP, pages[0].messages.length);
-    pages[0] = { ...pages[0], messages: pages[0].messages.slice(drop), older: true };
-    total -= drop;
-    if (!pages[0].messages.length && pages.length > 1) {
-      pages.shift();
-      pageParams.shift();
-      pages[0] = { ...pages[0], older: true };
-    }
+  const last = pages[pages.length - 1];
+  if (last.messages.length < PAGE) pages[pages.length - 1] = { ...last, messages: [...last.messages, m] };
+  else {
+    pages[pages.length - 1] = { ...last, newer: true };
+    pages.push({ messages: [m], older: true, newer: false });
+    pageParams.push({ after: last.messages[last.messages.length - 1].id });
+  }
+  while (pages.length > CAP / PAGE) {
+    pages.shift();
+    pageParams.shift();
+    pages[0] = { ...pages[0], older: true };
   }
   return { pages, pageParams };
 }
