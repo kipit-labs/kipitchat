@@ -201,7 +201,7 @@ the same tests as every other write. Every event goes to the community's members
 | `message.edit` | to members | the same | the message |
 | `message.delete` | to members | the same | `{id, channel_id, community_id}` |
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
-| `member.remove` | to members, and the one removed | someone kicked, banned or leaving | `{community_id, user_id}` |
+| `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too) | `{community_id, user_id, erased?}` |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
 Coming: `read` (from your other devices) and `channel.*`, `community.*` with phase 4, `voice.*` with voice. A socket
@@ -229,7 +229,8 @@ except after `4001`, and catches up over HTTP on `hello`.
   deletes the user and makes them again as kipitid's person), and a deletion at kipitid. Body `''`, author NULL,
   marked deleted: they leave history, and replies say they are gone. A forgotten path fails: the author foreign key
   has no cascade. Linking a local person to their kipitid account (the hand-over) moves their messages to the
-  account.
+  account. The members online of each community they were in get `member.remove` with `erased`, and their pages drop
+  the person's messages.
 - **Leaving a community, kicks and bans** take the person out of the community's events at once, and keep their
   messages: what they said stays, under their name.
 - **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text;

@@ -109,5 +109,11 @@ export const updateMessage = (data: Pages | undefined, m: Message) =>
 export const removeMessage = (data: Pages | undefined, id: string) =>
   mapMessages(data, (o) => (o.id === id ? null : o.reply_to?.id === id ? { ...o, reply_to: { ...o.reply_to, body: "", deleted: true } } : o));
 
+/** data without the messages of an account that went, the replies to them saying they are gone. */
+export const removeAuthor = (data: Pages | undefined, userId: string) =>
+  mapMessages(data, (o) =>
+    o.author_id === userId ? null : o.reply_to?.author_id === userId ? { ...o, reply_to: { ...o.reply_to, body: "", deleted: true } } : o,
+  );
+
 /** The messages of data, oldest first. */
 export const flatten = (data: InfiniteData<Page, unknown> | undefined): Message[] => data?.pages.flatMap((p) => p.messages) ?? [];

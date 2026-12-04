@@ -28,7 +28,10 @@ func (fakePeople) SetCursor(context.Context, kipitidclient.Cursor) error { retur
 func TestWatchedPeople(t *testing.T) {
 	ctx := t.Context()
 	var calls [][]string
-	w := watch(fakePeople{}, func(ids []string) { calls = append(calls, ids) })
+	var told []string
+	w := watch(fakePeople{}, func(ids []string) { calls = append(calls, ids) }, func(_ context.Context, id string) func() {
+		return func() { told = append(told, id) }
+	})
 	_ = w.UpsertUser(ctx, kipitidclient.User{Subject: "renamed", Name: "R"})
 	_ = w.UpsertUser(ctx, kipitidclient.User{Subject: "ana", Banned: true})
 	_ = w.RevokeSessions(ctx, "ana", "", time.Now())
@@ -40,6 +43,9 @@ func TestWatchedPeople(t *testing.T) {
 	_ = w.SetCursor(ctx, kipitidclient.Cursor{})
 	if len(calls) != 1 || !slices.Equal(slices.Sorted(slices.Values(calls[0])), []string{"id-ana", "id-bo"}) {
 		t.Errorf("rechecked %v", calls)
+	}
+	if !slices.Equal(told, []string{"id-bo"}) {
+		t.Errorf("told of %v going", told)
 	}
 }
 
