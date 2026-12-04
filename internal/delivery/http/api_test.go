@@ -25,6 +25,8 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
+	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
 
@@ -67,7 +69,8 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 		t.Fatal(err)
 	}
 	t.Cleanup(acc.Wait)
-	a := New(Services{Accounts: acc, Users: users.NewService(st, false)}, cfg, log)
+	cs := communities.NewService(st)
+	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs)}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }

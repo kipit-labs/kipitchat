@@ -1,0 +1,177 @@
+package http
+
+import (
+	"encoding/json"
+	"mime"
+	"net/http"
+
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
+	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+)
+
+// mountCommunities serves the communities, their members, bans, invites and channels. Who may do what is the use
+// cases' to tell: a community someone isn't in is not found for them.
+func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *channels.Service) {
+	mux.HandleFunc("GET /api/communities", func(w http.ResponseWriter, r *http.Request) {
+		list, err := c.List(r.Context(), a.me(r))
+		a.reply(w, http.StatusOK, nonNil(list), err)
+	})
+	mux.HandleFunc("POST /api/communities", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if a.decode(w, r, &in) {
+			out, err := c.Create(r.Context(), a.me(r), in.Name)
+			a.reply(w, http.StatusCreated, out, err)
+		}
+	})
+	mux.HandleFunc("GET /api/communities/{id}", func(w http.ResponseWriter, r *http.Request) {
+		me, id := a.me(r), r.PathValue("id")
+		out, err := c.Get(r.Context(), me, id)
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		chs, err := ch.List(r.Context(), me, id)
+		a.reply(w, http.StatusOK, struct {
+			domain.Community
+			Channels []domain.Channel `json:"channels"`
+		}{out, nonNil(chs)}, err)
+	})
+	mux.HandleFunc("PATCH /api/communities/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if a.decode(w, r, &in) {
+			out, err := c.Rename(r.Context(), a.me(r), r.PathValue("id"), in.Name)
+			a.reply(w, http.StatusOK, out, err)
+		}
+	})
+	mux.HandleFunc("DELETE /api/communities/{id}", func(w http.ResponseWriter, r *http.Request) {
+		a.reply(w, http.StatusNoContent, nil, c.Delete(r.Context(), a.me(r), r.PathValue("id")))
+	})
+
+	mux.HandleFunc("GET /api/communities/{id}/members", func(w http.ResponseWriter, r *http.Request) {
+		out, err := c.Members(r.Context(), a.me(r), r.PathValue("id"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("PATCH /api/communities/{id}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Role domain.Role }
+		if a.decode(w, r, &in) {
+			a.reply(w, http.StatusNoContent, nil, c.SetRole(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user"), in.Role))
+		}
+	})
+	mux.HandleFunc("DELETE /api/communities/{id}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
+		a.reply(w, http.StatusNoContent, nil, c.Remove(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user")))
+	})
+
+	mux.HandleFunc("GET /api/communities/{id}/bans", func(w http.ResponseWriter, r *http.Request) {
+		out, err := c.Bans(r.Context(), a.me(r), r.PathValue("id"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("PUT /api/communities/{id}/bans/{user}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Reason string }
+		if a.decode(w, r, &in) {
+			a.reply(w, http.StatusNoContent, nil, c.Ban(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user"), in.Reason))
+		}
+	})
+	mux.HandleFunc("DELETE /api/communities/{id}/bans/{user}", func(w http.ResponseWriter, r *http.Request) {
+		a.reply(w, http.StatusNoContent, nil, c.Unban(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user")))
+	})
+
+	mux.HandleFunc("GET /api/communities/{id}/invites", func(w http.ResponseWriter, r *http.Request) {
+		out, err := c.Invites(r.Context(), a.me(r), r.PathValue("id"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("POST /api/communities/{id}/invites", func(w http.ResponseWriter, r *http.Request) {
+		var in communities.InviteLimits
+		if a.decode(w, r, &in) {
+			out, err := c.CreateInvite(r.Context(), a.me(r), r.PathValue("id"), in)
+			a.reply(w, http.StatusCreated, out, err)
+		}
+	})
+	mux.HandleFunc("DELETE /api/communities/{id}/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
+		a.reply(w, http.StatusNoContent, nil, c.RevokeInvite(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("code")))
+	})
+	// Signed out too (publicRoutes): the code is the credential.
+	mux.HandleFunc("GET /api/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
+		out, err := c.Preview(r.Context(), r.PathValue("code"))
+		a.reply(w, http.StatusOK, out, err)
+	})
+	mux.HandleFunc("POST /api/invites/{code}", func(w http.ResponseWriter, r *http.Request) {
+		out, err := c.Join(r.Context(), a.me(r), r.PathValue("code"))
+		a.reply(w, http.StatusOK, out, err)
+	})
+
+	mux.HandleFunc("PUT /api/communities/{id}/channels/order", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ IDs []string }
+		if a.decode(w, r, &in) {
+			out, err := ch.Order(r.Context(), a.me(r), r.PathValue("id"), in.IDs)
+			a.reply(w, http.StatusOK, out, err)
+		}
+	})
+	mux.HandleFunc("POST /api/channels", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			CommunityID string `json:"community_id"`
+			Kind        domain.ChannelKind
+			Name        string
+		}
+		if a.decode(w, r, &in) {
+			out, err := ch.Create(r.Context(), a.me(r), in.CommunityID, in.Kind, in.Name)
+			a.reply(w, http.StatusCreated, out, err)
+		}
+	})
+	mux.HandleFunc("PATCH /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if a.decode(w, r, &in) {
+			out, err := ch.Rename(r.Context(), a.me(r), r.PathValue("id"), in.Name)
+			a.reply(w, http.StatusOK, out, err)
+		}
+	})
+	mux.HandleFunc("DELETE /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
+		a.reply(w, http.StatusNoContent, nil, ch.Delete(r.Context(), a.me(r), r.PathValue("id")))
+	})
+}
+
+// me is the signed-in user's id: Protect let only them through to these routes.
+func (a *API) me(r *http.Request) string {
+	u, _, _ := a.acc.User(r)
+	return u.ID
+}
+
+// reply answers v with status, or err; a nil v is no content.
+func (a *API) reply(w http.ResponseWriter, status int, v any, err error) {
+	switch {
+	case err != nil:
+		a.fail(w, err)
+	case v == nil:
+		w.WriteHeader(status)
+	default:
+		writeJSON(w, status, v)
+	}
+}
+
+// nonNil is list, an empty one rather than nil, for the JSON.
+func nonNil[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
+}
+
+// decode reads the JSON body into v, or answers why it can't: only application/json, as the accounts module's routes
+// (a cross-site form can't send it), no unknown field.
+func (a *API) decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		a.fail(w, accountshttp.ErrBody)
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		e := *accountshttp.ErrBody
+		e.Msg = "invalid JSON body: " + err.Error()
+		a.fail(w, &e)
+		return false
+	}
+	return true
+}

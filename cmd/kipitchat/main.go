@@ -27,6 +27,8 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
+	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 	"github.com/kipit-labs/kipitchat/web"
 )
@@ -210,7 +212,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}
-	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil}
+	cs := communities.NewService(st)
+	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
+		Communities: cs, Channels: channels.NewService(st, cs)}
 	app := wired{wait: acc.Wait}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.

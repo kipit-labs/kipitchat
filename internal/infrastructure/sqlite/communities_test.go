@@ -1,0 +1,236 @@
+package sqlite
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
+)
+
+// isKind fails the test unless err is of kind (nil for none).
+func isKind(t *testing.T, what string, err, kind error) {
+	t.Helper()
+	if kind == nil && err != nil || kind != nil && !domain.IsKind(err, kind) {
+		t.Fatalf("%s: err = %v, want %v", what, err, kind)
+	}
+}
+
+func newUser(t *testing.T, s *Store, name string) string {
+	t.Helper()
+	u, err := s.CreateUser(context.Background(), domain.User{Account: accounts.Account{Email: name + "@b.c", Name: name, PasswordHash: "h"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// newCommunity makes a community owned by owner, its first channel "general".
+func newCommunity(t *testing.T, s *Store, owner string) string {
+	t.Helper()
+	id := ids.New()
+	err := s.CreateCommunity(context.Background(), domain.Community{ID: id, Name: "Club", OwnerID: owner},
+		domain.Channel{ID: ids.New(), Kind: domain.ChannelText, Name: "general"})
+	isKind(t, "create", err, nil)
+	return id
+}
+
+// invite makes a live invite of maker's to the community.
+func invite(t *testing.T, s *Store, community, maker string, i domain.CommunityInvite) string {
+	t.Helper()
+	i.Code, i.CommunityID, i.CreatedBy = ids.New(), community, maker
+	isKind(t, "invite", s.CreateCommunityInvite(context.Background(), i), nil)
+	return i.Code
+}
+
+func TestCommunities(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, cy := newUser(t, s, "Ana"), newUser(t, s, "bo"), newUser(t, s, "Cy")
+	club := newCommunity(t, s, ana)
+	other := newCommunity(t, s, bo)
+
+	c, err := s.Community(ctx, club)
+	if err != nil || c.Name != "Club" || c.OwnerID != ana {
+		t.Fatalf("community = %+v, %v", c, err)
+	}
+	isKind(t, "rename", s.RenameCommunity(ctx, club, "Book club"), nil)
+	isKind(t, "rename nothing", s.RenameCommunity(ctx, "nope", "x"), domain.ErrNotFound)
+	isKind(t, "read nothing", func() error { _, err := s.Community(ctx, "nope"); return err }(), domain.ErrNotFound)
+
+	// Join bo, then cy, through an invite.
+	code := invite(t, s, club, ana, domain.CommunityInvite{})
+	for _, u := range []string{cy, bo} {
+		if c, err := s.JoinCommunity(ctx, code, u); err != nil || c.ID != club {
+			t.Fatalf("join: %+v, %v", c, err)
+		}
+	}
+	mine, err := s.Communities(ctx, bo)
+	if err != nil || len(mine) != 2 || mine[0].ID != other || mine[0].Role != domain.RoleOwner || mine[1].Role != domain.RoleMember ||
+		mine[1].Name != "Book club" {
+		t.Fatalf("bo's communities = %+v, %v", mine, err)
+	}
+	ms, err := s.Members(ctx, club)
+	if err != nil || len(ms) != 3 || ms[0].UserID != ana || ms[1].Name != "bo" || ms[2].Name != "Cy" {
+		t.Fatalf("members = %+v, %v", ms, err)
+	}
+	if n, err := s.CountMembers(ctx, club); err != nil || n != 3 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+	isKind(t, "not a member", func() error { _, err := s.Member(ctx, other, cy); return err }(), domain.ErrNotFound)
+
+	// Roles: the owner is out of reach of SetRole and RemoveMember.
+	isKind(t, "make admin", s.SetRole(ctx, club, bo, domain.RoleAdmin), nil)
+	if m, _ := s.Member(ctx, club, bo); m.Role != domain.RoleAdmin {
+		t.Fatalf("bo = %+v", m)
+	}
+	isKind(t, "demote the owner", s.SetRole(ctx, club, ana, domain.RoleMember), domain.ErrNotFound)
+	isKind(t, "owner through SetRole", s.SetRole(ctx, club, bo, domain.RoleOwner), domain.ErrInvalid)
+	isKind(t, "kick the owner", s.RemoveMember(ctx, club, ana), domain.ErrNotFound)
+
+	// Handing on: from must be the owner, to a member.
+	isKind(t, "hand on from a non-owner", s.HandOn(ctx, club, bo, cy), domain.ErrNotFound)
+	isKind(t, "hand on to no member", s.HandOn(ctx, club, ana, "nope"), domain.ErrNotFound)
+	isKind(t, "hand on", s.HandOn(ctx, club, ana, cy), nil)
+	if c, _ := s.Community(ctx, club); c.OwnerID != cy {
+		t.Fatalf("owner = %s", c.OwnerID)
+	}
+	if m, _ := s.Member(ctx, club, ana); m.Role != domain.RoleAdmin {
+		t.Fatalf("former owner = %+v", m)
+	}
+
+	isKind(t, "kick", s.RemoveMember(ctx, club, bo), nil)
+	isKind(t, "kick again", s.RemoveMember(ctx, club, bo), domain.ErrNotFound)
+
+	// Deleting the community deletes all of it; deleting an owner's account deletes theirs.
+	isKind(t, "delete", s.DeleteCommunity(ctx, club), nil)
+	if chs, _ := s.Channels(ctx, club); len(chs) != 0 {
+		t.Errorf("channels left: %+v", chs)
+	}
+	isKind(t, "delete again", s.DeleteCommunity(ctx, club), domain.ErrNotFound)
+	isKind(t, "delete bo", s.DeleteUser(ctx, bo), nil)
+	isKind(t, "bo's community", func() error { _, err := s.Community(ctx, other); return err }(), domain.ErrNotFound)
+}
+
+func TestBans(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	club := newCommunity(t, s, ana)
+	code := invite(t, s, club, ana, domain.CommunityInvite{})
+	if _, err := s.JoinCommunity(ctx, code, bo); err != nil {
+		t.Fatal(err)
+	}
+
+	isKind(t, "ban the owner", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: ana, By: ana}), domain.ErrConflict)
+	isKind(t, "ban no one", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: "nope", By: ana}), domain.ErrNotFound)
+	isKind(t, "ban", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: bo, By: ana, Reason: "spam"}), nil)
+	isKind(t, "banned is out", func() error { _, err := s.Member(ctx, club, bo); return err }(), domain.ErrNotFound)
+	isKind(t, "ban again, new reason", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: bo, By: ana, Reason: "flood"}), nil)
+	bans, err := s.Bans(ctx, club)
+	if err != nil || len(bans) != 1 || bans[0].UserID != bo || bans[0].Name != "Bo" || bans[0].Reason != "flood" || bans[0].By != ana {
+		t.Fatalf("bans = %+v, %v", bans, err)
+	}
+	_, err = s.JoinCommunity(ctx, code, bo)
+	isKind(t, "join banned", err, domain.ErrForbidden)
+	if i, _ := s.CommunityInvite(ctx, code); i.Uses != 1 {
+		t.Errorf("a refused join used the invite: %+v", i)
+	}
+
+	isKind(t, "unban", s.Unban(ctx, club, bo), nil)
+	isKind(t, "unban again", s.Unban(ctx, club, bo), domain.ErrNotFound)
+	if _, err := s.JoinCommunity(ctx, code, bo); err != nil {
+		t.Fatalf("join once unbanned: %v", err)
+	}
+}
+
+// An invite lets people in until it is revoked, expires or is used up, and while its maker is an admin; joining
+// twice doesn't use it.
+func TestCommunityInvites(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, cy, di := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy"), newUser(t, s, "Di")
+	club := newCommunity(t, s, ana)
+	past, future := time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
+
+	once := invite(t, s, club, ana, domain.CommunityInvite{MaxUses: 1, ExpiresAt: &future})
+	expired := invite(t, s, club, ana, domain.CommunityInvite{ExpiresAt: &past})
+	revoked := invite(t, s, club, ana, domain.CommunityInvite{})
+	isKind(t, "revoke", s.RevokeCommunityInvite(ctx, club, revoked), nil)
+	isKind(t, "revoke again", s.RevokeCommunityInvite(ctx, club, revoked), domain.ErrNotFound)
+	isKind(t, "revoke another's", s.RevokeCommunityInvite(ctx, "other", once), domain.ErrNotFound)
+
+	live, err := s.CommunityInvites(ctx, club)
+	if err != nil || len(live) != 1 || live[0].Code != once || live[0].MaxUses != 1 || live[0].ExpiresAt == nil {
+		t.Fatalf("live invites = %+v, %v", live, err)
+	}
+	for _, code := range []string{expired, revoked, "nope"} {
+		_, err := s.JoinCommunity(ctx, code, bo)
+		isKind(t, "join "+code, err, domain.ErrNotFound)
+	}
+	if _, err := s.JoinCommunity(ctx, once, bo); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.JoinCommunity(ctx, once, cy)
+	isKind(t, "used up", err, domain.ErrNotFound)
+
+	// Joining twice is a conflict, the use not counted.
+	many := invite(t, s, club, ana, domain.CommunityInvite{MaxUses: 5})
+	_, err = s.JoinCommunity(ctx, many, bo)
+	isKind(t, "join twice", err, domain.ErrConflict)
+	if i, _ := s.CommunityInvite(ctx, many); i.Uses != 0 {
+		t.Errorf("uses = %d", i.Uses)
+	}
+
+	// Bo's invite stops when bo stops being an admin.
+	isKind(t, "make bo admin", s.SetRole(ctx, club, bo, domain.RoleAdmin), nil)
+	bos := invite(t, s, club, bo, domain.CommunityInvite{})
+	if _, err := s.JoinCommunity(ctx, bos, cy); err != nil {
+		t.Fatal(err)
+	}
+	isKind(t, "demote bo", s.SetRole(ctx, club, bo, domain.RoleMember), nil)
+	_, err = s.JoinCommunity(ctx, bos, di)
+	isKind(t, "a former admin's invite", err, domain.ErrNotFound)
+}
+
+func TestChannels(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	club := newCommunity(t, s, newUser(t, s, "Ana"))
+	add := func(kind domain.ChannelKind, name string) domain.Channel {
+		c, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: kind, Name: name})
+		isKind(t, "create "+name, err, nil)
+		return c
+	}
+	voice, news := add(domain.ChannelVoice, "Lounge"), add(domain.ChannelText, "news")
+	if voice.Position != 1 || news.Position != 2 {
+		t.Fatalf("positions %d, %d", voice.Position, news.Position)
+	}
+	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: "nope", Kind: domain.ChannelText, Name: "x"})
+	isKind(t, "create in no community", err, domain.ErrNotFound)
+
+	chs, _ := s.Channels(ctx, club)
+	general := chs[0]
+	if len(chs) != 3 || general.Name != "general" || general.Kind != domain.ChannelText || chs[1].ID != voice.ID {
+		t.Fatalf("channels = %+v", chs)
+	}
+	isKind(t, "order", s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID}), nil)
+	if chs, _ := s.Channels(ctx, club); chs[0].ID != news.ID || chs[2].ID != voice.ID {
+		t.Fatalf("ordered = %+v", chs)
+	}
+	for _, order := range [][]string{{news.ID, general.ID}, {news.ID, news.ID, voice.ID}, {news.ID, general.ID, voice.ID, "x"}, nil} {
+		isKind(t, "bad order", s.OrderChannels(ctx, club, order), domain.ErrInvalid)
+	}
+
+	isKind(t, "rename", s.RenameChannel(ctx, news.ID, "announcements"), nil)
+	if c, err := s.Channel(ctx, news.ID); err != nil || c.Name != "announcements" || c.CommunityID != club {
+		t.Fatalf("channel = %+v, %v", c, err)
+	}
+	isKind(t, "delete", s.DeleteChannel(ctx, news.ID), nil)
+	isKind(t, "delete again", s.DeleteChannel(ctx, news.ID), domain.ErrNotFound)
+	isKind(t, "rename gone", s.RenameChannel(ctx, news.ID, "x"), domain.ErrNotFound)
+	isKind(t, "read gone", func() error { _, err := s.Channel(ctx, news.ID); return err }(), domain.ErrNotFound)
+}

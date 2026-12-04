@@ -67,10 +67,33 @@ var ownRoutes = map[string]access{
 	"GET /api/auth/oidc/start":    public,
 	"GET /api/auth/oidc/callback": public,
 	"POST /api/kipitid/poke":      public,
+	// Communities: any signed-in user, who gets not found for a community they aren't in, and the role checks of
+	// journey_communities_test.go.
+	"GET /api/communities":                        member,
+	"POST /api/communities":                       member,
+	"GET /api/communities/{id}":                   member,
+	"PATCH /api/communities/{id}":                 member,
+	"DELETE /api/communities/{id}":                member,
+	"GET /api/communities/{id}/members":           member,
+	"PATCH /api/communities/{id}/members/{user}":  member,
+	"DELETE /api/communities/{id}/members/{user}": member,
+	"GET /api/communities/{id}/bans":              member,
+	"PUT /api/communities/{id}/bans/{user}":       member,
+	"DELETE /api/communities/{id}/bans/{user}":    member,
+	"GET /api/communities/{id}/invites":           member,
+	"POST /api/communities/{id}/invites":          member,
+	"DELETE /api/communities/{id}/invites/{code}": member,
+	"PUT /api/communities/{id}/channels/order":    member,
+	"GET /api/invites/{code}":                     public, // the preview: the code is the credential
+	"POST /api/invites/{code}":                    member,
+	"POST /api/channels":                          member,
+	"PATCH /api/channels/{id}":                    member,
+	"DELETE /api/channels/{id}":                   member,
 }
 
 func path(pattern string) string {
-	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin").Replace(pattern)
+	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
+		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes. Connected to kipitid and

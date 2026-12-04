@@ -22,6 +22,17 @@
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
     "invalid_language": "Pick English or French.",
-    "profile_at_provider": "Your name and language are kept at your sign-in provider: change them there."
+    "profile_at_provider": "Your name and language are kept at your sign-in provider: change them there.",
+    "invalid_community_name": "A community's name is 1 to 100 characters.",
+    "not_allowed": "Your role in this community doesn't allow this.",
+    "invalid_role": "A role is owner, admin or member.",
+    "owner_cannot_leave": "You own this community: hand it on to someone or delete it first.",
+    "community_invite_invalid": "This invite link is invalid, used up, expired or revoked.",
+    "banned_from_community": "You are banned from this community.",
+    "invalid_invite_limits": "An invite lasts up to 30 days and lets in up to 1000 people.",
+    "rate_limited": "Too many tries. Wait {{retry_after}} seconds and try again.",
+    "invalid_channel_name": "A channel's name is 1 to 100 characters.",
+    "invalid_channel_kind": "A channel is a text or a voice channel.",
+    "invalid_channel_order": "The channels changed meanwhile: reload and try again."
   }
 }

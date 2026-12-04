@@ -179,3 +179,79 @@ func (r identityRow) domain() accounts.ExternalIdentity {
 	return accounts.ExternalIdentity{ID: r.ID, UserID: r.UserID, Issuer: r.Issuer, Subject: r.Subject, Email: r.Email,
 		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt}
 }
+
+type communityRow struct {
+	bun.BaseModel `bun:"table:communities,alias:c"`
+
+	ID        string `bun:"id,pk"`
+	Name      string
+	OwnerID   string
+	CreatedAt time.Time
+	Role      string `bun:"role,scanonly"` // the asking user's, in a list
+}
+
+func (r communityRow) domain() domain.Community {
+	return domain.Community{ID: r.ID, Name: r.Name, OwnerID: r.OwnerID, CreatedAt: r.CreatedAt, Role: domain.Role(r.Role)}
+}
+
+type memberRow struct {
+	bun.BaseModel `bun:"table:members,alias:m"`
+
+	CommunityID string `bun:"community_id,pk"`
+	UserID      string `bun:"user_id,pk"`
+	Role        string
+	JoinedAt    time.Time
+	Name        string `bun:"name,scanonly"`
+}
+
+func (r memberRow) domain() domain.Member {
+	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt}
+}
+
+type banRow struct {
+	bun.BaseModel `bun:"table:bans,alias:b"`
+
+	CommunityID string `bun:"community_id,pk"`
+	UserID      string `bun:"user_id,pk"`
+	BannedBy    string `bun:"banned_by,nullzero"`
+	Reason      string
+	CreatedAt   time.Time
+	Name        string `bun:"name,scanonly"`
+}
+
+func (r banRow) domain() domain.Ban {
+	return domain.Ban{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, By: r.BannedBy, Reason: r.Reason, CreatedAt: r.CreatedAt}
+}
+
+type communityInviteRow struct {
+	bun.BaseModel `bun:"table:community_invites,alias:ci"`
+
+	Code        string `bun:"code,pk"`
+	CommunityID string
+	CreatedBy   string
+	MaxUses     int
+	Uses        int
+	ExpiresAt   *time.Time
+	RevokedAt   *time.Time
+	CreatedAt   time.Time
+}
+
+func (r communityInviteRow) domain() domain.CommunityInvite {
+	return domain.CommunityInvite{Code: r.Code, CommunityID: r.CommunityID, CreatedBy: r.CreatedBy, MaxUses: r.MaxUses, Uses: r.Uses,
+		ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, CreatedAt: r.CreatedAt}
+}
+
+type channelRow struct {
+	bun.BaseModel `bun:"table:channels,alias:ch"`
+
+	ID          string `bun:"id,pk"`
+	CommunityID string
+	Kind        string
+	Name        string
+	Position    int
+	CreatedAt   time.Time
+}
+
+func (r channelRow) domain() domain.Channel {
+	return domain.Channel{ID: r.ID, CommunityID: r.CommunityID, Kind: domain.ChannelKind(r.Kind), Name: r.Name, Position: r.Position}
+}

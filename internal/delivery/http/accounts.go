@@ -21,6 +21,8 @@ var publicRoutes = []string{
 	"GET " + client.CallbackPath, // the browser's sign-in cookie and the provider's code are the credential
 	// kipitid's poke says only "pull": anyone may send one (client.PokePath).
 	"POST " + client.PokePath,
+	// A community invite's preview: the code is the credential.
+	"GET /api/invites/{code}",
 }
 
 // mountAccounts serves the accounts module's routes (sign-in, sign-up, account, sessions, passkeys, second factors,

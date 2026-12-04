@@ -1,0 +1,103 @@
+// Package channels holds the rules of a community's channels: every member sees them all (no private channels in
+// v1), its admins add, rename, reorder and delete them.
+package channels
+
+import (
+	"context"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+)
+
+var (
+	ErrInvalidName  = domain.Coded(domain.ErrInvalid, "invalid_channel_name", "a channel's name is 1 to 100 characters")
+	ErrInvalidKind  = domain.Coded(domain.ErrInvalid, "invalid_channel_kind", "a channel is text or voice")
+	ErrInvalidOrder = domain.Coded(domain.ErrInvalid, "invalid_channel_order", "list each of the community's channels once")
+)
+
+// Service runs the channels' rules for the signed-in user, me in every call; who is in a community, and their role,
+// is the communities' Service's to tell. A channel of a community I'm not in is not found.
+type Service struct {
+	repo        domain.ChannelRepository
+	communities *communities.Service
+}
+
+func NewService(repo domain.ChannelRepository, c *communities.Service) *Service {
+	return &Service{repo: repo, communities: c}
+}
+
+// List are the community's channels, in order, for its members.
+func (s *Service) List(ctx context.Context, me, communityID string) ([]domain.Channel, error) {
+	if _, err := s.communities.Member(ctx, me, communityID); err != nil {
+		return nil, err
+	}
+	return s.repo.Channels(ctx, communityID)
+}
+
+// manager is me in the community, if I may manage its channels: not found for no member.
+func (s *Service) manager(ctx context.Context, me, communityID string) error {
+	m, err := s.communities.Member(ctx, me, communityID)
+	if err != nil {
+		return err
+	}
+	if !domain.Can(m, domain.ManageChannels) {
+		return communities.ErrNotAllowed
+	}
+	return nil
+}
+
+// channel is the channel id, if I may manage it.
+func (s *Service) channel(ctx context.Context, me, id string) (domain.Channel, error) {
+	c, err := s.repo.Channel(ctx, id)
+	if err != nil {
+		return c, err
+	}
+	return c, s.manager(ctx, me, c.CommunityID)
+}
+
+// Create adds a channel at the end of the community's.
+func (s *Service) Create(ctx context.Context, me, communityID string, kind domain.ChannelKind, name string) (domain.Channel, error) {
+	if err := s.manager(ctx, me, communityID); err != nil {
+		return domain.Channel{}, err
+	}
+	if kind != domain.ChannelText && kind != domain.ChannelVoice {
+		return domain.Channel{}, ErrInvalidKind
+	}
+	name, err := communities.Name(name, ErrInvalidName)
+	if err != nil {
+		return domain.Channel{}, err
+	}
+	return s.repo.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: communityID, Kind: kind, Name: name})
+}
+
+func (s *Service) Rename(ctx context.Context, me, id, name string) (domain.Channel, error) {
+	c, err := s.channel(ctx, me, id)
+	if err != nil {
+		return c, err
+	}
+	if c.Name, err = communities.Name(name, ErrInvalidName); err != nil {
+		return domain.Channel{}, err
+	}
+	return c, s.repo.RenameChannel(ctx, id, c.Name)
+}
+
+func (s *Service) Delete(ctx context.Context, me, id string) error {
+	if _, err := s.channel(ctx, me, id); err != nil {
+		return err
+	}
+	return s.repo.DeleteChannel(ctx, id)
+}
+
+// Order puts the community's channels in the order of ids, each of them once.
+func (s *Service) Order(ctx context.Context, me, communityID string, ids []string) ([]domain.Channel, error) {
+	if err := s.manager(ctx, me, communityID); err != nil {
+		return nil, err
+	}
+	if err := s.repo.OrderChannels(ctx, communityID, ids); domain.IsKind(err, domain.ErrInvalid) {
+		return nil, ErrInvalidOrder
+	} else if err != nil {
+		return nil, err
+	}
+	return s.repo.Channels(ctx, communityID)
+}
