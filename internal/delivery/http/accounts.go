@@ -3,6 +3,8 @@ package http
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
@@ -17,6 +19,8 @@ var publicRoutes = []string{
 	"GET /api/health",
 	"GET " + client.StartPath,
 	"GET " + client.CallbackPath, // the browser's sign-in cookie and the provider's code are the credential
+	// kipitid's poke says only "pull": anyone may send one (client.PokePath).
+	"POST " + client.PokePath,
 }
 
 // mountAccounts serves the accounts module's routes (sign-in, sign-up, account, sessions, passkeys, second factors,
@@ -40,10 +44,16 @@ func (a *API) mountAccounts(mux *http.ServeMux, s Services) {
 	a.acc = accountshttp.Mount(mux, s.Accounts, o)
 }
 
-// state adds to the module's the provider people sign in at (its issuer URL: the sign-in page names its host).
+// state adds to the module's the provider people sign in at (its issuer URL: the sign-in page names its host), and,
+// connected to kipitid, kipitid's account page, which links back here.
 func (a *API) state(_ context.Context, st accounts.State[domain.User]) any {
-	return struct {
+	out := struct {
 		accounts.State[domain.User]
-		OIDC string `json:"oidc,omitempty"`
+		OIDC    string `json:"oidc,omitempty"`
+		Account string `json:"account,omitempty"`
 	}{State: st, OIDC: a.cfg.OIDCIssuer}
+	if a.kipitid {
+		out.Account = strings.TrimSuffix(a.cfg.OIDCIssuer, "/") + "/account?" + url.Values{"from": {a.cfg.OIDCClientID}}.Encode()
+	}
+	return out
 }

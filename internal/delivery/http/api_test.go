@@ -67,7 +67,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 		t.Fatal(err)
 	}
 	t.Cleanup(acc.Wait)
-	a := New(Services{Accounts: acc, Users: users.NewService(st)}, cfg, log)
+	a := New(Services{Accounts: acc, Users: users.NewService(st, false)}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }

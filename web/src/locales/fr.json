@@ -21,6 +21,7 @@
   "errors": {
     "generic": "Une erreur s'est produite",
     "network": "Serveur injoignable. Vérifiez votre connexion.",
-    "invalid_language": "Choisissez l'anglais ou le français."
+    "invalid_language": "Choisissez l'anglais ou le français.",
+    "profile_at_provider": "Votre nom et votre langue sont gérés chez votre fournisseur de connexion : modifiez-les là-bas."
   }
 }

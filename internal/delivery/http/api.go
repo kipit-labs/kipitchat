@@ -29,6 +29,10 @@ type Services struct {
 	Users    *users.Service
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool
+	// Poke is kipitid's poke, when connected to it: nil otherwise.
+	Poke http.HandlerFunc
+	// Kipitid is whether the provider is kipitid: its account page then links back here.
+	Kipitid bool
 }
 
 type API struct {
@@ -37,17 +41,21 @@ type API struct {
 	log     *slog.Logger
 	limiter accountshttp.Limiter // forged sign-in callbacks, per network
 	oidc    *client.Client       // nil: no provider
+	kipitid bool
 	handler http.Handler
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute)}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {
 		a.oidc = newOIDC(a)
 		mux.HandleFunc("GET "+client.StartPath, a.oidc.Start)
 		mux.HandleFunc("GET "+client.CallbackPath, a.oidcCallback)
+	}
+	if s.Poke != nil {
+		mux.HandleFunc("POST "+client.PokePath, s.Poke)
 	}
 	a.mountAccounts(mux, s)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

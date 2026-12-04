@@ -30,7 +30,9 @@ const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
 export function App() {
   const navigate = useNavigate();
   const auth = useQuery(authQuery).data;
-  const home = auth?.oidc ? { name: new URL(auth.oidc).host, start: "/api/auth/oidc/start" } : undefined;
+  const home = auth?.oidc
+    ? { name: new URL(auth.oidc).host, start: "/api/auth/oidc/start", account: auth.account }
+    : undefined;
   return (
     <AccountsProvider
       appName="kipitchat"

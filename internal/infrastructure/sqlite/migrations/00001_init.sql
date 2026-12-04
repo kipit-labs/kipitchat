@@ -16,6 +16,10 @@ CREATE TABLE users (
     totp_step         INTEGER NOT NULL DEFAULT 0,
     -- The home provider made or linked the account: it owes kipitid a link, should the provider be kipitid.
     link_owed         INTEGER NOT NULL DEFAULT 0 CHECK (link_owed IN (0, 1)),
+    -- kipitid's last sign-out everywhere of the user (NULL for none) and its ban, from its sync: the sign-ins it made
+    -- before either start no session here.
+    sessions_revoked_at TEXT,
+    kipitid_banned    INTEGER NOT NULL DEFAULT 0 CHECK (kipitid_banned IN (0, 1)),
     created_at        TEXT NOT NULL
 ) STRICT;
 
@@ -140,7 +144,7 @@ CREATE INDEX audit_events_net ON audit_events (net, id);
 CREATE INDEX audit_events_email_nocase ON audit_events (email COLLATE NOCASE, id);
 CREATE INDEX audit_events_actor_nocase ON audit_events (actor COLLATE NOCASE, id);
 
--- The server's own values, such as the key signing device cookies.
+-- The server's own values, such as the key signing device cookies and kipitid's sync cursor.
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
