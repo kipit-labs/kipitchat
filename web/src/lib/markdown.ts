@@ -1,0 +1,158 @@
+/**
+ * kipitchat's markdown: a small subset, parsed into nodes the app renders as React elements, never as HTML. Bold
+ * (**), italic (* or _), strikethrough (~~), inline code (`), code blocks (```), links ([text](url) and bare URLs, only
+ * http, https and mailto), mentions (@name, @everyone). A backslash makes the next mark plain text. Anything else is
+ * text. Linear time: each mark looks for its closer once, through a cache that only moves forward.
+ */
+export type Node =
+  | { t: "text"; v: string }
+  | { t: "b" | "i" | "s"; c: Node[] }
+  | { t: "code" | "pre"; v: string }
+  | { t: "link"; href: string; c: Node[] }
+  | { t: "mention"; v: string };
+
+/** How deep marks nest; deeper ones stay text. */
+const maxDepth = 4;
+const schemes = new Set(["http:", "https:", "mailto:"]);
+
+/** The URL raw names, if it is an absolute http, https or mailto one; undefined otherwise. */
+export function safeHref(raw: string): string | undefined {
+  const s = raw.trim();
+  if (!s || /[\s\p{Cc}]/u.test(s)) return undefined;
+  try {
+    const u = new URL(s);
+    return schemes.has(u.protocol) ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The nodes of src. */
+export function parse(src: string): Node[] {
+  const out: Node[] = [];
+  let at = 0;
+  while (at < src.length) {
+    const open = src.indexOf("```", at);
+    const close = open < 0 ? -1 : src.indexOf("```", open + 3);
+    if (close < 0) break;
+    push(out, inline(src.slice(at, open), 0, true));
+    // A word alone on the fence's line names the language: not code.
+    let code = src.slice(open + 3, close);
+    const lang = /^[\w+-]*\n/.exec(code);
+    if (lang) code = code.slice(lang[0].length);
+    out.push({ t: "pre", v: code.replace(/\n$/, "") });
+    at = close + 3;
+  }
+  push(out, inline(src.slice(at), 0, true));
+  return out;
+}
+
+/** Appends nodes to out, merging neighbouring text. */
+function push(out: Node[], nodes: Node[]) {
+  for (const n of nodes) {
+    const last = out[out.length - 1];
+    if (n.t === "text" && last?.t === "text") last.v += n.v;
+    else if (n.t !== "text" || n.v) out.push(n);
+  }
+}
+
+const marks: Record<string, "b" | "i" | "s"> = { "**": "b", "~~": "s", "*": "i", _: "i" };
+const escapable = new Set([..."*_~`[]@\\"]);
+const space = /\s/;
+const mentionName = /[\p{L}\p{N}_.-]+/uy;
+
+/** The inline nodes of s, at depth; links only where links is true (not inside another link's text). */
+function inline(s: string, depth: number, links: boolean): Node[] {
+  const out: Node[] = [];
+  // find(needle, from) is the first needle at or after from that ok takes; from only goes forward for a needle (the
+  // marks are met left to right), so the answer for an earlier from still holds while it lies ahead: each needle's
+  // scans don't overlap, and s is read once per needle.
+  const cache = new Map<string, { from: number; at: number }>();
+  const find = (needle: string, from: number, ok: (at: number) => boolean = () => true) => {
+    const c = cache.get(needle);
+    if (c && from >= c.from && (c.at < 0 || c.at >= from)) return c.at;
+    let at = s.indexOf(needle, from);
+    while (at >= 0 && !ok(at)) at = s.indexOf(needle, at + 1);
+    cache.set(needle, { from, at });
+    return at;
+  };
+  let text = 0; // where the pending text starts
+  const emit = (i: number, node: Node, next: number) => {
+    push(out, [{ t: "text", v: s.slice(text, i) }, node]);
+    text = next;
+    return next;
+  };
+  const boundary = (i: number) => i === 0 || space.test(s[i - 1]) || s[i - 1] === "(";
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === "\\" && escapable.has(s[i + 1])) {
+      push(out, [{ t: "text", v: s.slice(text, i) }]);
+      text = i + 1; // the mark itself stays, as text
+      i += 2;
+      continue;
+    }
+    if (ch === "`") {
+      const end = find("`", i + 1);
+      if (end > i + 1) {
+        i = emit(i, { t: "code", v: s.slice(i + 1, end) }, end + 1);
+        continue;
+      }
+    }
+    const mark = s.startsWith("**", i) ? "**" : s.startsWith("~~", i) ? "~~" : ch === "*" || ch === "_" ? ch : "";
+    if (mark && depth < maxDepth && s[i + mark.length] && !space.test(s[i + mark.length])) {
+      // The closer: the next mark with something before it that isn't a space.
+      const end = find(mark, i + mark.length + 1, (at) => !space.test(s[at - 1]));
+      if (end > 0) {
+        i = emit(i, { t: marks[mark], c: inline(s.slice(i + mark.length, end), depth + 1, links) }, end + mark.length);
+        continue;
+      }
+    }
+    if (mark) {
+      i += mark.length;
+      continue;
+    }
+    if (ch === "[" && links && depth < maxDepth) {
+      const mid = find("](", i + 1);
+      const end = mid < 0 ? -1 : find(")", mid + 2);
+      const href = end < 0 ? undefined : safeHref(s.slice(mid + 2, end));
+      if (href && mid > i + 1 && !s.slice(i + 1, mid).includes("\n")) {
+        i = emit(i, { t: "link", href, c: inline(s.slice(i + 1, mid), depth + 1, false) }, end + 1);
+        continue;
+      }
+    }
+    if (links && (ch === "h" || ch === "H" || ch === "m" || ch === "M") && boundary(i)) {
+      const head = s.slice(i, i + 8).toLowerCase();
+      if (head.startsWith("http://") || head.startsWith("https://") || head.startsWith("mailto:")) {
+        let end = i;
+        while (end < s.length && !space.test(s[end]) && s[end] !== "<") end++;
+        while (end > i && ".,;:!?)]'\"".includes(s[end - 1])) end--;
+        const raw = s.slice(i, end);
+        const href = safeHref(raw);
+        if (href) {
+          i = emit(i, { t: "link", href, c: [{ t: "text", v: raw }] }, end);
+          continue;
+        }
+      }
+    }
+    if (ch === "@" && boundary(i)) {
+      mentionName.lastIndex = i + 1;
+      const m = mentionName.exec(s);
+      const name = m?.[0].replace(/\.+$/, "");
+      if (name) {
+        i = emit(i, { t: "mention", v: name }, i + 1 + name.length);
+        continue;
+      }
+    }
+    i++;
+  }
+  push(out, [{ t: "text", v: s.slice(text) }]);
+  return out;
+}
+
+/** The plain text of nodes, as a screen reader's announcement or a reply's preview says it. */
+export function plain(nodes: Node[]): string {
+  return nodes
+    .map((n) => (n.t === "mention" ? `@${n.v}` : "v" in n ? n.v : plain(n.c)))
+    .join("");
+}
