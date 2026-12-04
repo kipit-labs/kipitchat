@@ -49,7 +49,7 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   // Where the focus goes once the actions menu has closed.
   const leaves = useRef<"composer" | "dialog" | null>(null);
 
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
@@ -128,9 +128,14 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
     );
   else
     list = (
-      <div ref={box} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2">
+      <div className="flex min-h-0 flex-1 flex-col">
         {isFetchingPreviousPage && <Spinner className="mx-auto my-2" />}
-        <ol aria-label={t("messages.list", { channel: channel.name })}>
+        <ol
+          ref={box}
+          onScroll={onScroll}
+          aria-label={t("messages.list", { channel: channel.name })}
+          className="flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2"
+        >
           {messages.map((m, i) => (
             <MessageItem
               key={m.id}
