@@ -15,7 +15,7 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 | Accounts | the shared `kipitid/accounts` module (kipitid's own account rules), as kipitid, kipitfit and kipitrek; kipitid sign-in optional |
 | Sign-up | invite-only unless the hoster enables registration |
 | Colour | orange `#ff9f1c`, slot 7 (the centre dot of the K, where its arms meet) |
-| Deploy | kipitiny: HTTP through `expose`, the voice port published (`ports`) |
+| Deploy | the homelab k3s cluster, by ArgoCD from the ops repo: HTTP through the ingress, the voice port published |
 | RAM | budgets checked by tests, client and server (see Memory budgets) |
 
 ## Screens
@@ -96,7 +96,7 @@ web/                 React app, go:embed web/dist
 
 - **The hub** lives in memory: it knows which connections belong to which user and which communities each user is
   in. A use case that changes something (`messages.Send`) returns the event; the hub sends it to the members
-  online. One replica, so no broker; the published voice port forces one replica on kipitiny anyway.
+  online. One replica, so no broker; the published voice port and the SQLite file force one replica anyway.
 - **Reconnects don't replay.** The socket sends `hello` after every connect; the client then refetches the open
   channel and the unread counts over HTTP. Simpler than an event log, and a dropped socket loses nothing that is
   stored.
@@ -120,8 +120,9 @@ web/                 React app, go:embed web/dist
 - react-i18next with `en.json` + `fr.json`; API and socket errors carry a `code`; tests fail on a missing key.
 - PWA: manifest and icons, a hand-written service worker as kipitfit's (app shell offline, `/api` never cached for
   messages: an old message list would look live).
-- Image `ghcr.io/kipit-labs/kipitchat`, deployed on kipitiny with `ports: ["7881:7881/udp", "7881:7881/tcp"]` and
-  `/data` on a volume; kipitiny's backups cover the SQLite file.
+- Image `ghcr.io/kipit-labs/kipitchat`, deployed on the homelab k3s cluster as kipitfit is: a release pins the image
+  in the homelab ops repo, which ArgoCD syncs. One replica, `/data` on a persistent volume (local disk), port 7881
+  UDP and TCP published for voice.
 
 ## Shared accounts
 
@@ -220,8 +221,8 @@ One PR stack per phase.
 0. **`kipitid/accounts` and `@kipit-labs/accounts`** — in the kipitid repo (kipitid#74, see Shared accounts);
    kipitid, then kipitfit and kipitrek move onto them.
 1. **Skeleton from kipitfit** — config, ids, sqlite, accounts from the module, kipitid sign-in, middleware, embed,
-   React shell with both layouts, i18n with the missing-key tests. Docker image, CI, release workflow. Deployed on
-   kipitiny. Slot 7 added to the kipit-labs site.
+   React shell with both layouts, i18n with the missing-key tests. Docker image, CI, release workflow. Deployed in
+   the homelab (ArgoCD, from the ops repo). Slot 7 added to the kipit-labs site.
 2. **Communities and channels** — create, invite links, join, roles, kick and ban, channels.
 3. **Messages and the socket** — send, edit, delete, reply, history, the hub, typing, the markdown parser, the
    client memory cap and the client RAM test.
