@@ -98,6 +98,8 @@ describe("Markdown", () => {
       "[".repeat(50_000) + "\n](https://a.example)",
       "(https://".repeat(12_500),
       "(https://a" + ")".repeat(50_000) + " (https://".repeat(5_000),
+      "```" + "a".repeat(100_000) + "```",
+      "```" + "\n".repeat(100_000) + "x```",
       "_a".repeat(50_000),
       "a_".repeat(50_000),
     ];
