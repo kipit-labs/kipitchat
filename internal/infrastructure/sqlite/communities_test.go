@@ -82,14 +82,25 @@ func TestCommunities(t *testing.T) {
 	}
 	isKind(t, "not a member", func() error { _, err := s.Member(ctx, other, cy); return err }(), domain.ErrNotFound)
 
-	// Roles: the owner is out of reach of SetRole and RemoveMember.
-	isKind(t, "make admin", s.SetRole(ctx, club, bo, domain.RoleAdmin), nil)
+	// Roles: SetRole, RemoveMember and BanUser reach only a member their actor outranks at the time of the write,
+	// never the owner.
+	isKind(t, "make admin", s.SetRole(ctx, club, bo, domain.RoleAdmin, ana), nil)
 	if m, _ := s.Member(ctx, club, bo); m.Role != domain.RoleAdmin {
 		t.Fatalf("bo = %+v", m)
 	}
-	isKind(t, "demote the owner", s.SetRole(ctx, club, ana, domain.RoleMember), domain.ErrNotFound)
-	isKind(t, "owner through SetRole", s.SetRole(ctx, club, bo, domain.RoleOwner), domain.ErrInvalid)
-	isKind(t, "kick the owner", s.RemoveMember(ctx, club, ana), domain.ErrNotFound)
+	isKind(t, "demote the owner", s.SetRole(ctx, club, ana, domain.RoleMember, bo), domain.ErrNotFound)
+	isKind(t, "owner through SetRole", s.SetRole(ctx, club, bo, domain.RoleOwner, ana), domain.ErrInvalid)
+	isKind(t, "kick the owner", s.RemoveMember(ctx, club, ana, bo), domain.ErrNotFound)
+	isKind(t, "the owner leaves", s.RemoveMember(ctx, club, ana, ana), domain.ErrNotFound)
+	isKind(t, "an outsider kicks", s.RemoveMember(ctx, club, cy, "nope"), domain.ErrNotFound)
+	isKind(t, "demote bo", s.SetRole(ctx, club, bo, domain.RoleMember, ana), nil)
+	// bo, demoted after the use case read him an admin.
+	isKind(t, "bo promotes", s.SetRole(ctx, club, cy, domain.RoleAdmin, bo), domain.ErrNotFound)
+	isKind(t, "bo kicks", s.RemoveMember(ctx, club, cy, bo), domain.ErrNotFound)
+	isKind(t, "bo bans", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: cy, By: bo}), domain.ErrNotFound)
+	if m, err := s.Member(ctx, club, cy); err != nil || m.Role != domain.RoleMember {
+		t.Fatalf("cy = %+v, %v", m, err)
+	}
 
 	// Handing on: from must be the owner, to a member.
 	isKind(t, "hand on from a non-owner", s.HandOn(ctx, club, bo, cy), domain.ErrNotFound)
@@ -102,8 +113,9 @@ func TestCommunities(t *testing.T) {
 		t.Fatalf("former owner = %+v", m)
 	}
 
-	isKind(t, "kick", s.RemoveMember(ctx, club, bo), nil)
-	isKind(t, "kick again", s.RemoveMember(ctx, club, bo), domain.ErrNotFound)
+	isKind(t, "kick", s.RemoveMember(ctx, club, bo, cy), nil)
+	isKind(t, "kick again", s.RemoveMember(ctx, club, bo, cy), domain.ErrNotFound)
+	isKind(t, "leave", s.RemoveMember(ctx, club, ana, ana), nil)
 
 	// Deleting the community deletes all of it; deleting an owner's account deletes theirs.
 	isKind(t, "delete", s.DeleteCommunity(ctx, club), nil)
@@ -187,20 +199,20 @@ func TestCommunityInvites(t *testing.T) {
 
 	// An admin's invites die with their admin role, however it goes, and stay dead once they are an admin again.
 	for name, lose := range map[string]func(string) error{
-		"demoted": func(u string) error { return s.SetRole(ctx, club, u, domain.RoleMember) },
-		"kicked":  func(u string) error { return s.RemoveMember(ctx, club, u) },
+		"demoted": func(u string) error { return s.SetRole(ctx, club, u, domain.RoleMember, ana) },
+		"kicked":  func(u string) error { return s.RemoveMember(ctx, club, u, ana) },
 		"banned":  func(u string) error { return s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: u, By: ana}) },
 	} {
 		u := newUser(t, s, name)
 		_, err := s.JoinCommunity(ctx, many, u)
 		isKind(t, name+" joins", err, nil)
-		isKind(t, name+" made admin", s.SetRole(ctx, club, u, domain.RoleAdmin), nil)
+		isKind(t, name+" made admin", s.SetRole(ctx, club, u, domain.RoleAdmin, ana), nil)
 		code := invite(t, s, club, u, domain.CommunityInvite{})
 		_, err = s.JoinCommunity(ctx, code, newUser(t, s, name+" 1"))
 		isKind(t, name+"'s invite", err, nil)
 		isKind(t, name, lose(u), nil)
 		if name == "demoted" {
-			isKind(t, "admin again", s.SetRole(ctx, club, u, domain.RoleAdmin), nil)
+			isKind(t, "admin again", s.SetRole(ctx, club, u, domain.RoleAdmin, ana), nil)
 		}
 		_, err = s.JoinCommunity(ctx, code, newUser(t, s, name+" 2"))
 		isKind(t, name+"'s invite after", err, domain.ErrNotFound)
@@ -272,8 +284,8 @@ func TestOwnerDeletion(t *testing.T) {
 				_, err := s.JoinCommunity(ctx, invite(t, s, j.community, ana, domain.CommunityInvite{}), j.user)
 				isKind(t, "join", err, nil)
 			}
-			isKind(t, "admin dy", s.SetRole(ctx, admins, dy, domain.RoleAdmin), nil)
-			isKind(t, "admin cy", s.SetRole(ctx, admins, cy, domain.RoleAdmin), nil)
+			isKind(t, "admin dy", s.SetRole(ctx, admins, dy, domain.RoleAdmin, ana), nil)
+			isKind(t, "admin cy", s.SetRole(ctx, admins, cy, domain.RoleAdmin, ana), nil)
 
 			// A hand-on failing, whichever kind, fails the deletion whole.
 			for _, fail := range []string{"BEFORE UPDATE ON members", "BEFORE DELETE ON communities"} {
