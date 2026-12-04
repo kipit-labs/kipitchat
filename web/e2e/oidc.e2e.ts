@@ -1,0 +1,58 @@
+import type { Page } from "@playwright/test";
+
+import { expect, home, mainNav, openSettings, PASSWORD, test } from "./fixtures";
+
+// Signing in at the provider (e2e/oidc.mjs, a fake kipitid), next to passwords.
+const provider = /^Continue with localhost:\d+$/;
+
+/** Signs in at the fake kipitid as email, from the sign-in page. */
+async function signInAtProvider(page: Page, email: string, options: { name?: string; admin?: boolean } = {}) {
+  await page.getByRole("link", { name: provider }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  if (options.name) await page.getByLabel("Name").fill(options.name);
+  if (options.admin) await page.getByLabel("Admin of kipitchat").check();
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("a member signs in with kipitid, is admin by its groups, and signing out signs out of kipitid", async ({ page }) => {
+  const email = `e2e-${crypto.randomUUID()}@e2e.test`;
+  await page.goto("/");
+  await signInAtProvider(page, email, { name: "Ana", admin: true });
+
+  await expect(home(page)).toBeVisible();
+  // kipitid's admins sign in there with a second factor: the admin pages open at once.
+  await mainNav(page).getByRole("link", { name: "Admin" }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+
+  await page.goto("/settings");
+  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  await expect(page.getByText(/^You sign in with localhost:\d+: your password, passkeys and authenticator app are there\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  // Signed out of kipitid too: it asks who signs in again.
+  await signInAtProvider(page, email);
+  // The same account, no longer admin: kipitid's groups decide at each sign-in.
+  await expect(home(page)).toBeVisible();
+  await expect(mainNav(page).getByRole("link", { name: "Admin" })).toHaveCount(0);
+  await openSettings(page);
+  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+});
+
+test("an account made before kipitid links to it with its password, once", async ({ page, account }) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signInAtProvider(page, account.email);
+  await expect(page.getByRole("heading", { name: "Link your existing account" })).toBeVisible();
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Link account" }).click();
+  await expect(home(page)).toBeVisible();
+  expect((await page.request.post("/api/auth/login", { data: { email: account.email, password: PASSWORD } })).ok()).toBe(false);
+});
+
+// A failed sign-in at the provider lands on the sign-in page with its code, which the page says in words.
+test("a failed sign-in at kipitid says what went wrong", async ({ page }) => {
+  await page.goto("/?external_error=oidc_expired");
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("This sign-in expired or was started in another browser: start again.");
+});
