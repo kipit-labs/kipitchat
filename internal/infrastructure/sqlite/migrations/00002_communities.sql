@@ -31,6 +31,8 @@ CREATE TABLE bans (
     PRIMARY KEY (community_id, user_id)
 ) STRICT;
 
+CREATE INDEX bans_user ON bans (user_id);
+
 -- The link is the credential. max_uses 0 is no limit, a NULL expires_at never expires.
 CREATE TABLE community_invites (
     code         TEXT PRIMARY KEY,
@@ -44,6 +46,7 @@ CREATE TABLE community_invites (
 ) STRICT;
 
 CREATE INDEX community_invites_community ON community_invites (community_id);
+CREATE INDEX community_invites_maker ON community_invites (created_by);
 
 -- community_id is NULL later for direct messages.
 CREATE TABLE channels (
