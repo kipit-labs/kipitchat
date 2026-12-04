@@ -21,12 +21,13 @@ func (f fakeMembers) Member(_ context.Context, community, user string) (domain.M
 	return domain.Member{}, domain.ErrNotFound
 }
 
-// fakeChannels are club's text channel "gen" and voice channel "voice", and "away", another community's.
+// fakeChannels are club's text channels "gen", "chat" and "news" and voice channel "voice", and "away", another
+// community's.
 type fakeChannels struct{ domain.ChannelRepository }
 
 func (fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error) {
 	switch id {
-	case "gen":
+	case "gen", "chat", "news":
 		return domain.Channel{ID: id, CommunityID: "club", Kind: domain.ChannelText}, nil
 	case "voice":
 		return domain.Channel{ID: id, CommunityID: "club", Kind: domain.ChannelVoice}, nil

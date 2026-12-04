@@ -213,7 +213,7 @@ except after `4001`, and catches up over HTTP on `hello`.
 
 - **Permissions** are one function in `domain` (`Can(member, action)`), tested as a table; handlers and the hub
   both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
-- **Rate limits** per user: 5 messages per 5 s per channel, 10 invites joined per hour; answer `rate_limited` with
+- **Rate limits** per user: 5 messages per 5 s per channel and 10 across channels, 10 invites joined per hour; answer `rate_limited` with
   `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
 - **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`); a reply is to a message of the same
   channel that isn't deleted. Only the author edits; the author, an admin or the owner deletes, and the rank is

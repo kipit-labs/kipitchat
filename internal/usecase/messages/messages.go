@@ -21,8 +21,9 @@ const (
 	PageSize = 50
 	// maxNonce is the longest nonce, in bytes: a client's ULID or UUID fits.
 	maxNonce = 64
-	// sends per sendWindow, per person and channel.
+	// sends per sendWindow, per person and channel; allSends across their channels.
 	sends      = 5
+	allSends   = 10
 	sendWindow = 5 * time.Second
 )
 
@@ -35,10 +36,12 @@ type Service struct {
 	channels    domain.ChannelRepository
 	communities *communities.Service
 	sends       *limit.Limiter
+	allSends    *limit.Limiter
 }
 
 func NewService(repo domain.MessageRepository, channels domain.ChannelRepository, c *communities.Service) *Service {
-	return &Service{repo: repo, channels: channels, communities: c, sends: limit.New(sends, sendWindow)}
+	return &Service{repo: repo, channels: channels, communities: c, sends: limit.New(sends, sendWindow),
+		allSends: limit.New(allSends, sendWindow)}
 }
 
 // channel is the text channel id and me in its community: not found when I'm not a member, or for a voice channel,
@@ -73,7 +76,7 @@ type Draft struct {
 }
 
 // Send posts d in the channel, replying to a message of the same channel that isn't deleted. created is false when d
-// was sent before, with its nonce. Each person sends up to 5 messages per 5 seconds in a channel.
+// was sent before, with its nonce. Each person sends up to 5 messages per 5 seconds in a channel, 10 in all.
 func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m domain.Message, created bool, err error) {
 	if _, _, err := s.channel(ctx, me, channelID); err != nil {
 		return m, false, err
@@ -97,6 +100,9 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 			return domain.Message{}, false, err
 		}
 		m.ReplyTo = &domain.Reply{ID: r.ID}
+	}
+	if err := s.allSends.Take(me); err != nil {
+		return domain.Message{}, false, err
 	}
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
