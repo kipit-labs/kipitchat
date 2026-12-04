@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,7 +25,9 @@ import (
 func testHub(t testing.TB, o Options) (*Hub, *httptest.Server) {
 	t.Helper()
 	if o.Authenticate == nil {
-		o.Authenticate = func(_ context.Context, token string) (string, error) { return strings.TrimPrefix(token, "tok-"), nil }
+		o.Authenticate = func(_ context.Context, token string) (string, error) {
+			return strings.ToUpper(strings.TrimPrefix(token, "tok-")), nil
+		}
 	}
 	o.Audience = func(_ context.Context, community string) ([]string, error) {
 		if community == "c" {
@@ -42,7 +45,7 @@ func testHub(t testing.TB, o Options) (*Hub, *httptest.Server) {
 	h := New(o)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user := r.URL.Query().Get("user")
-		if err := h.Serve(w, r, user, strings.ToUpper(user), "tok-"+user); err != nil {
+		if err := h.Serve(w, r, user, "tok-"+user); err != nil {
 			http.Error(w, err.Error(), http.StatusTooManyRequests)
 		}
 	}))
@@ -185,6 +188,34 @@ func TestTyping(t *testing.T) {
 	}
 	if f := next(t, alice); f.D["code"] != "invalid_frame" {
 		t.Errorf("binary: %+v", f)
+	}
+}
+
+// Typing is told under the typist's name of the moment, and only while their session lasts.
+func TestTypingSession(t *testing.T) {
+	var names sync.Map // token → name; none: signed out
+	names.Store("tok-alice", "Alice")
+	names.Store("tok-bob", "Bob")
+	h, srv := testHub(t, Options{Authenticate: func(_ context.Context, token string) (string, error) {
+		if n, ok := names.Load(token); ok {
+			return n.(string), nil
+		}
+		return "", domain.ErrUnauthorized
+	}})
+	alice, bob := dial(t, srv, "alice"), dial(t, srv, "bob")
+	names.Store("tok-alice", "Alicia")
+	send(t, alice, `{"t":"typing","d":{"channel_id":"general"}}`)
+	if f := next(t, bob); f.T != Typing || f.D["name"] != "Alicia" {
+		t.Errorf("renamed: %+v", f)
+	}
+	names.Delete("tok-bob")
+	send(t, bob, `{"t":"typing","d":{"channel_id":"general"}}`)
+	if code := closed(t, bob); code != StatusSignedOut {
+		t.Errorf("typing signed out: %v", code)
+	}
+	h.ToUser("alice", MessageNew, nil)
+	if f := next(t, alice); f.T != MessageNew { // nothing of bob's typing came first
+		t.Errorf("alice got %+v", f)
 	}
 }
 

@@ -37,9 +37,9 @@ type Frame struct {
 
 // Options are what the hub asks of the app, and its limits.
 type Options struct {
-	// Authenticate is the user id of a session token still valid; an error of kind domain.ErrUnauthorized when it no
-	// longer is.
-	Authenticate func(ctx context.Context, token string) (string, error)
+	// Authenticate is the name of the person a session token still signs in, now; an error of kind
+	// domain.ErrUnauthorized when it no longer does. It must not count as the person using the session.
+	Authenticate func(ctx context.Context, token string) (name string, err error)
 	// Audience are the members of a community: only they get its events.
 	Audience func(ctx context.Context, communityID string) ([]string, error)
 	// Typing is the community of the channel me types in, an error when me may not.
