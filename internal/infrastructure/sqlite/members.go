@@ -49,7 +49,8 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 }
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
-// person, with their identity; an account with no identity is only deleted. One transaction reads the identities and
+// person, with their identity and their community bans (leaving kipitchat leaves its communities, it doesn't lift a
+// ban); an account with no identity is only deleted. One transaction reads the identities and
 // decides, so a link at the same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
 func (s *Store) LeaveUser(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -68,6 +69,10 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := tx.NewSelect().Model(&is).Where("user_id = ?", id).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
+		var bans []banRow
+		if err := tx.NewSelect().Model(&bans).Where("user_id = ?", id).Scan(ctx); err != nil {
+			return mapErr(err)
+		}
 		if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil || len(is) == 0 {
 			return mapErr(err)
 		}
@@ -76,7 +81,10 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if _, err := tx.NewInsert().Model(&person).Exec(ctx); err != nil {
 			return mapErr(err)
 		}
-		_, err := tx.NewInsert().Model(&is).Exec(ctx)
+		if _, err := tx.NewInsert().Model(&is).Exec(ctx); err != nil || len(bans) == 0 {
+			return mapErr(err)
+		}
+		_, err := tx.NewInsert().Model(&bans).Exec(ctx)
 		return mapErr(err)
 	})
 }

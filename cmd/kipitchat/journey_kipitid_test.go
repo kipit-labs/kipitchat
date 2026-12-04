@@ -177,6 +177,20 @@ func TestJourneyKipitidLeave(t *testing.T) {
 	}
 }
 
+// Leaving kipitchat leaves its communities but keeps a community's ban: back through kipitid, the banned can't join.
+func TestJourneyKipitidLeaveKeepsBans(t *testing.T) {
+	w := connected(t)
+	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
+	var c community
+	want(t, "create", ana.do("POST", "/api/communities", map[string]string{"name": "Club"}, &c), http.StatusCreated)
+	i := newInvite(t, ana, c.ID, map[string]int{})
+	joins(t, bo, i.Code)
+	want(t, "ban", ana.do("PUT", "/api/communities/"+c.ID+"/bans/"+me(t, bo).ID, map[string]string{}, nil), http.StatusNoContent)
+	want(t, "leave", bo.do("DELETE", "/api/me", map[string]string{"password": ""}, nil), http.StatusNoContent)
+	bo = w.signInFrom(&clienttest.User{Subject: "sub-bo"})
+	want(t, "join, banned", bo.do("POST", "/api/invites/"+i.Code, nil, nil), http.StatusForbidden, "banned_from_community")
+}
+
 // An account made before kipitchat knew kipitid links on a sign-in there with its password, taking kipitid's profile;
 // one held while kipitid signs the person out everywhere links nothing.
 func TestJourneyKipitidLink(t *testing.T) {
