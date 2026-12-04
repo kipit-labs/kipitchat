@@ -152,12 +152,12 @@ func (s *Service) Remove(ctx context.Context, me, id, user string) error {
 		if m.Role == domain.RoleOwner {
 			return ErrOwnerCannotLeave
 		}
-		return s.repo.RemoveMember(ctx, id, me)
+		return s.repo.RemoveMember(ctx, id, me, me)
 	}
 	if _, err := s.target(ctx, me, id, user); err != nil {
 		return err
 	}
-	return s.repo.RemoveMember(ctx, id, user)
+	return s.repo.RemoveMember(ctx, id, user, me)
 }
 
 // SetRole gives user role: an admin, to a member they outrank, never a role above their own. The owner giving
@@ -176,5 +176,5 @@ func (s *Service) SetRole(ctx context.Context, me, id, user string, role domain.
 	if role == domain.RoleOwner {
 		return s.repo.HandOn(ctx, id, me, user)
 	}
-	return s.repo.SetRole(ctx, id, user, role)
+	return s.repo.SetRole(ctx, id, user, role, me)
 }

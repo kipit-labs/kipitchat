@@ -7,8 +7,8 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
 
-// fakeRepo keeps communities in memory, with the store's guards: the owner out of reach of SetRole, RemoveMember and
-// BanUser. Invites let people in until revoked or used up (expiry and their maker's role are the store's tests).
+// fakeRepo keeps communities in memory, with the store's guards: SetRole, RemoveMember and BanUser only reach a member
+// the actor outranks now. Invites let people in until revoked or used up (expiry and their maker's role are the store's tests).
 type fakeRepo struct {
 	communities map[string]domain.Community
 	members     map[string][]domain.Member // by community, in join order
@@ -71,6 +71,19 @@ func (f *fakeRepo) index(community, user string) int {
 	return slices.IndexFunc(f.members[community], func(m domain.Member) bool { return m.UserID == user })
 }
 
+// role is user's in the community, "" for none.
+func (f *fakeRepo) role(community, user string) domain.Role {
+	if i := f.index(community, user); i >= 0 {
+		return f.members[community][i].Role
+	}
+	return ""
+}
+
+// outranks is the store's check in the write: by outranks user, both members, now.
+func (f *fakeRepo) outranks(community, by, user string) bool {
+	return f.role(community, by) != "" && f.role(community, user) != "" && domain.Outranks(f.role(community, by), f.role(community, user))
+}
+
 func (f *fakeRepo) Member(_ context.Context, community, user string) (domain.Member, error) {
 	if f.err != nil {
 		return domain.Member{}, f.err
@@ -90,18 +103,18 @@ func (f *fakeRepo) CountMembers(_ context.Context, community string) (int, error
 	return len(f.members[community]), f.err
 }
 
-func (f *fakeRepo) RemoveMember(_ context.Context, community, user string) error {
+func (f *fakeRepo) RemoveMember(_ context.Context, community, user, by string) error {
 	i := f.index(community, user)
-	if i < 0 || f.members[community][i].Role == domain.RoleOwner {
+	if i < 0 || f.members[community][i].Role == domain.RoleOwner || by != user && !f.outranks(community, by, user) {
 		return domain.ErrNotFound
 	}
 	f.members[community] = slices.Delete(f.members[community], i, i+1)
 	return f.err
 }
 
-func (f *fakeRepo) SetRole(_ context.Context, community, user string, role domain.Role) error {
+func (f *fakeRepo) SetRole(_ context.Context, community, user string, role domain.Role, by string) error {
 	i := f.index(community, user)
-	if i < 0 || f.members[community][i].Role == domain.RoleOwner || role == domain.RoleOwner {
+	if i < 0 || !f.outranks(community, by, user) || role == domain.RoleOwner {
 		return domain.ErrNotFound
 	}
 	f.members[community][i].Role = role
@@ -122,7 +135,7 @@ func (f *fakeRepo) HandOn(_ context.Context, community, from, to string) error {
 
 func (f *fakeRepo) BanUser(_ context.Context, b domain.Ban) error {
 	i := f.index(b.CommunityID, b.UserID)
-	if i < 0 || f.members[b.CommunityID][i].Role == domain.RoleOwner {
+	if i < 0 || !f.outranks(b.CommunityID, b.By, b.UserID) {
 		return domain.ErrNotFound
 	}
 	f.members[b.CommunityID] = slices.Delete(f.members[b.CommunityID], i, i+1)

@@ -134,14 +134,14 @@ type CommunityRepository interface {
 	Member(ctx context.Context, communityID, userID string) (Member, error)
 	Members(ctx context.Context, communityID string) ([]Member, error)
 	CountMembers(ctx context.Context, communityID string) (int, error)
-	// RemoveMember takes a member out, never the owner: ErrNotFound then, as for no member.
-	RemoveMember(ctx context.Context, communityID, userID string) error
-	// SetRole gives a member admin or member, never on the owner (ErrNotFound).
-	SetRole(ctx context.Context, communityID, userID string, role Role) error
+	// RemoveMember has by kick a member they outrank, or, by being them, leave, never the owner: ErrNotFound otherwise.
+	RemoveMember(ctx context.Context, communityID, userID, by string) error
+	// SetRole has by give a member they outrank admin or member, never above their own role: ErrNotFound otherwise.
+	SetRole(ctx context.Context, communityID, userID string, role Role, by string) error
 	// HandOn makes member to the owner, and the owner from an admin, in one go.
 	HandOn(ctx context.Context, communityID, from, to string) error
 
-	// BanUser takes b's user, a member, out of the community and bans them, never the owner: ErrNotFound otherwise.
+	// BanUser has b.By take b's user, a member they outrank, out of the community and ban them: ErrNotFound otherwise.
 	BanUser(ctx context.Context, b Ban) error
 	Unban(ctx context.Context, communityID, userID string) error
 	Bans(ctx context.Context, communityID string) ([]Ban, error)

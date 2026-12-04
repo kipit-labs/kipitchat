@@ -89,25 +89,45 @@ func (s *Store) CountMembers(ctx context.Context, communityID string) (int, erro
 // notOwner keeps a statement on members off the owner, whatever the use case read before.
 const notOwner = "role != 'owner'"
 
-// RemoveMember takes a member other than the owner out, and their invites with them.
-func (s *Store) RemoveMember(ctx context.Context, communityID, userID string) error {
+// rank is SQL for role's rank, as domain's: the owner over the admins over the members.
+func rank(role string) string {
+	return "CASE " + role + " WHEN 'owner' THEN 2 WHEN 'admin' THEN 1 ELSE 0 END"
+}
+
+// byRank is the rank member ? has now in the community of the members row (alias m); NULL for none.
+var byRank = "(SELECT " + rank("a.role") + " FROM members AS a WHERE a.community_id = m.community_id AND a.user_id = ?)"
+
+// outrankedBy keeps a write on a members row (alias m) to one member ? outranks now: the use case checked it before,
+// the write checks it again so a role changed in between doesn't slip through. No one outranks the owner.
+var outrankedBy = byRank + " > " + rank("m.role")
+
+// RemoveMember has by kick a member they outrank, or, by being them, leave, never the owner; their invites go with
+// them.
+func (s *Store) RemoveMember(ctx context.Context, communityID, userID, by string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", communityID, userID).
-			Where(notOwner).Exec(ctx)); err != nil {
+		q := tx.NewDelete().Model((*memberRow)(nil)).Where("m.community_id = ? AND m.user_id = ?", communityID, userID)
+		if by == userID {
+			q = q.Where(notOwner)
+		} else {
+			q = q.Where(outrankedBy, by)
+		}
+		if err := affected(q.Exec(ctx)); err != nil {
 			return err
 		}
 		return revokeInvitesOf(ctx, tx, communityID, userID)
 	})
 }
 
-// SetRole gives admin or member; "owner" is HandOn's. A member no longer an admin loses their invites.
-func (s *Store) SetRole(ctx context.Context, communityID, userID string, role domain.Role) error {
+// SetRole has by give admin or member to a member they outrank (so never above their own role: "owner" is HandOn's).
+// A member no longer an admin loses their invites.
+func (s *Store) SetRole(ctx context.Context, communityID, userID string, role domain.Role, by string) error {
 	if role == domain.RoleOwner {
 		return domain.ErrInvalid
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := affected(tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", role).
-			Where("community_id = ? AND user_id = ?", communityID, userID).Where(notOwner).Exec(ctx)); err != nil || role != domain.RoleMember {
+			Where("m.community_id = ? AND m.user_id = ?", communityID, userID).Where(outrankedBy, by).
+			Exec(ctx)); err != nil || role != domain.RoleMember {
 			return err
 		}
 		return revokeInvitesOf(ctx, tx, communityID, userID)
@@ -166,11 +186,11 @@ func handOnOwned(ctx context.Context, tx bun.Tx, userID string) error {
 	return nil
 }
 
-// BanUser takes a member out of the community and bans them: ErrNotFound for the owner or someone not a member.
+// BanUser has b.By take a member they outrank out of the community and ban them: ErrNotFound otherwise.
 func (s *Store) BanUser(ctx context.Context, b domain.Ban) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", b.CommunityID, b.UserID).
-			Where(notOwner).Exec(ctx)); err != nil {
+		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("m.community_id = ? AND m.user_id = ?", b.CommunityID, b.UserID).
+			Where(outrankedBy, b.By).Exec(ctx)); err != nil {
 			return err
 		}
 		if _, err := tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason,
