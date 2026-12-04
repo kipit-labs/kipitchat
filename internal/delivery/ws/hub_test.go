@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -259,5 +260,32 @@ func TestSlowClientDropped(t *testing.T) {
 			t.Fatal("never dropped")
 		}
 		h.Publish(t.Context(), "c", MessageNew, big, "")
+	}
+}
+
+// An event whose audience was read before someone's removal reaches them before their member.remove, never after.
+func TestRemovalOrder(t *testing.T) {
+	h, srv := testHub(t, Options{})
+	bob := dial(t, srv, "bob")
+	reading, release := make(chan struct{}), make(chan struct{})
+	h.o.Audience = func(context.Context, string) ([]string, error) {
+		close(reading)
+		<-release
+		return []string{"bob"}, nil
+	}
+	go h.Publish(t.Context(), "c", MessageNew, nil, "")
+	<-reading
+	removed := make(chan struct{})
+	go func() {
+		h.ToUser("bob", MemberRemove, nil)
+		close(removed)
+	}()
+	for range 1000 { // let the removal run: it waits for the event (unordered, it would go first)
+		runtime.Gosched()
+	}
+	close(release)
+	<-removed
+	if a, b := next(t, bob), next(t, bob); a.T != MessageNew || b.T != MemberRemove {
+		t.Errorf("bob got %s then %s", a.T, b.T)
 	}
 }
