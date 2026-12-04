@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { request } from "@/lib/api";
 
@@ -63,6 +64,23 @@ export const outranks = (actor: Role, target: Role) => manages(actor) && rank[ac
 
 /** The roles actor may give: none above their own; "owner" hands the community on. */
 export const grantable = (actor: Role): Role[] => (["admin", "member", "owner"] as Role[]).filter((r) => rank[r] <= rank[actor]);
+
+/** Members as the lists show them: the owner, the admins, then the members, each by name in lang, accents and case
+ * aside (the server's order knows neither). */
+export function sortMembers(members: Member[], lang: string): Member[] {
+  const byName = new Intl.Collator(lang, { sensitivity: "base" });
+  return [...members].sort((a, b) => rank[b.role] - rank[a.role] || byName.compare(a.name, b.name));
+}
+
+/** The community's members, sorted in the reader's language. */
+export function useMembers(id: string) {
+  const { i18n } = useTranslation();
+  return useQuery({
+    queryKey: keys.members(id),
+    queryFn: () => communitiesApi.members(id),
+    select: (members) => sortMembers(members, i18n.language),
+  });
+}
 
 /** The link people join through. */
 export const inviteLink = (code: string) => `${location.origin}/i/${code}`;

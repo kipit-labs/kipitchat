@@ -26,7 +26,7 @@ import { Section } from "@kipit-labs/kipitidy/section";
 
 import { useMe } from "@/lib/auth";
 
-import { communitiesApi, grantable, keys, outranks, type CommunityWithChannels, type Member, type Role } from "../api";
+import { communitiesApi, grantable, keys, outranks, useMembers, type CommunityWithChannels, type Member, type Role } from "../api";
 
 /** What an admin asks to confirm before doing to a member. */
 type Confirm = { action: "owner" | "kick" | "ban"; member: Member };
@@ -40,7 +40,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
   const me = useMe();
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const members = useQuery({ queryKey: keys.members(c.id), queryFn: () => communitiesApi.members(c.id) });
+  const members = useMembers(c.id);
   // Roles, membership and bans all show elsewhere in the community: refresh all of it.
   const refresh = () => qc.invalidateQueries({ queryKey: keys.community(c.id) });
   const act = useMutation({
