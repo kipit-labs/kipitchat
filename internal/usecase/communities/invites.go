@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -25,7 +24,6 @@ var (
 	ErrInvalidInvite = domain.Coded(domain.ErrNotFound, "community_invite_invalid", "this invite link is invalid, used up, expired or revoked")
 	ErrBanned        = domain.Coded(domain.ErrForbidden, "banned_from_community", "you are banned from this community")
 	ErrInviteLimits  = domain.Coded(domain.ErrInvalid, "invalid_invite_limits", "an invite is used up to 1000 times and lasts up to 30 days")
-	ErrRateLimited   = domain.Coded(domain.ErrLimited, "rate_limited", "too many tries: wait a little")
 )
 
 // Ban keeps user out of the community, a member taken out first: an admin, of someone they outrank (a user who isn't
@@ -130,10 +128,8 @@ func (s *Service) Join(ctx context.Context, me, code string) (domain.Community, 
 			return s.Get(ctx, me, i.CommunityID)
 		}
 	}
-	if wait := s.joins.take(me); wait > 0 {
-		e := *ErrRateLimited
-		e.Params = map[string]any{"retry_after": int(wait.Seconds()) + 1}
-		return domain.Community{}, &e
+	if err := s.joins.Take(me); err != nil {
+		return domain.Community{}, err
 	}
 	if domain.IsKind(err, domain.ErrNotFound) {
 		return domain.Community{}, ErrInvalidInvite
@@ -153,44 +149,4 @@ func (s *Service) Join(ctx context.Context, me, code string) (domain.Community, 
 	}
 	c.Role = domain.RoleMember
 	return c, nil
-}
-
-// limiter counts each user's tries in a sliding window, in memory: they mean nothing after a restart.
-type limiter struct {
-	mu     sync.Mutex
-	max    int
-	window time.Duration
-	now    func() time.Time
-	tries  map[string][]time.Time
-	sweep  int // past this many users, a new one first drops the users with no try in the window
-}
-
-func newLimiter(maxTries int, window time.Duration) *limiter {
-	return &limiter{max: maxTries, window: window, now: time.Now, tries: map[string][]time.Time{}, sweep: 10_000}
-}
-
-// take counts a try of user's, or returns how long until they may try again.
-func (l *limiter) take(user string) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	if _, ok := l.tries[user]; !ok && len(l.tries) >= l.sweep {
-		for u, ts := range l.tries { // a user's tries otherwise only go when they come back
-			if now.Sub(ts[len(ts)-1]) >= l.window {
-				delete(l.tries, u)
-			}
-		}
-	}
-	recent := l.tries[user][:0]
-	for _, t := range l.tries[user] {
-		if now.Sub(t) < l.window {
-			recent = append(recent, t)
-		}
-	}
-	if len(recent) >= l.max {
-		l.tries[user] = recent
-		return recent[0].Add(l.window).Sub(now)
-	}
-	l.tries[user] = append(recent, now)
-	return 0
 }

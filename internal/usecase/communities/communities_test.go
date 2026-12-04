@@ -237,7 +237,7 @@ func TestInvites(t *testing.T) {
 func TestJoinRateLimited(t *testing.T) {
 	s, _, id := club(t)
 	at := time.Now()
-	s.joins.now = func() time.Time { return at }
+	s.joins.Now = func() time.Time { return at }
 	for range joinsPerHour {
 		_, err := s.Join(ctx, "out", "guess")
 		is(t, "guess", err, ErrInvalidInvite)
@@ -257,21 +257,5 @@ func TestJoinRateLimited(t *testing.T) {
 	for range joinsPerHour + 1 {
 		_, err = s.Join(ctx, "out", i.Code)
 		is(t, "member again", err, nil)
-	}
-}
-
-// Holding sweep users, the limiter drops those with no try left in the window before counting a new one.
-func TestLimiterSweeps(t *testing.T) {
-	l := newLimiter(1, time.Hour)
-	at := time.Now()
-	l.now, l.sweep = func() time.Time { return at }, 2
-	l.take("ana")
-	at = at.Add(time.Hour)
-	if l.take("bo") != 0 || l.take("bo") == 0 {
-		t.Fatal("bo isn't limited")
-	}
-	l.take("cy")
-	if _, ok := l.tries["ana"]; ok || len(l.tries) != 2 {
-		t.Fatalf("tries = %v", l.tries)
 	}
 }
