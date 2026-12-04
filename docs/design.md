@@ -213,8 +213,8 @@ except after `4001`, and catches up over HTTP on `hello`.
 
 - **Permissions** are one function in `domain` (`Can(member, action)`), tested as a table; handlers and the hub
   both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
-- **Rate limits** per user: 5 messages per 5 s per channel and 10 across channels, 10 invites joined per hour; answer `rate_limited` with
-  `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
+- **Rate limits** per user: 5 messages per 5 s per channel and 10 across channels, 10 invites joined per hour;
+  answer `rate_limited` with `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
 - **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`); a reply is to a message of the same
   channel that isn't deleted. Only the author edits; the author, an admin or the owner deletes, and the rank is
   checked in the write's own `WHERE` (the person still a member, the role still theirs), so a demotion or a kick
@@ -222,8 +222,11 @@ except after `4001`, and catches up over HTTP on `hello`.
   deleted. A voice channel has no messages (`not_found`).
 - **Sockets:** 8 per person (`too_many_sockets`, before the upgrade), frames of at most 4 KiB, 64 events buffered per
   socket: a slow client is dropped, never waited for. A ping every 30 s, which also checks the session; one not
-  answered within 30 s closes the socket. A ban, a sign-out everywhere or a deletion that comes from kipitid closes
-  the person's sockets at once; one made here closes them at the next heartbeat.
+  answered within 30 s closes the socket. A typing frame checks the session too. These checks don't count as using
+  the session: an idle one still expires. A ban, a sign-out everywhere or a deletion that comes from kipitid closes
+  the person's sockets at once (the sync rechecks those people's sockets once per page of changes); one made here
+  closes them at the next heartbeat. Events go out one at a time, each to the audience it read, so someone removed
+  gets nothing after their own `member.remove`.
 - **Messages and gone accounts:** every way an account goes empties its messages in the same transaction: deleting
   your own account, an instance admin deleting it, leaving kipitchat while connected to kipitid (`LeaveUser`, which
   deletes the user and makes them again as kipitid's person), and a deletion at kipitid. Body `''`, author NULL,
@@ -258,8 +261,9 @@ The reason kipitchat exists, so tests hold the numbers (to tune once there is a 
 kipitfit's five layers and rules, unchanged (`make cover`, `make e2e`, `make lint` pass before a change is done),
 plus:
 
-- **Socket contract:** `internal/delivery/ws` tests on the real store: who gets which event, nothing for
-  non-members, auth on connect.
+- **Socket contract:** `internal/delivery/ws` unit tests run the hub on fakes (sessions, audiences, typing): who
+  gets which event, nothing for non-members, the limits, heartbeats and session checks, the order of a removal. The
+  journeys (`cmd/kipitchat/journey_socket_test.go`) run it on the real store through `wire()`.
 - **Voice journey:** `cmd/kipitchat/journey_voice_test.go` joins two pion clients through the real `wire()` and
   checks audio packets reach the other one.
 - **UI voice:** Playwright in Chromium with fake media (`--use-fake-device-for-media-stream`): two pages join a voice
