@@ -59,7 +59,10 @@ type Options struct {
 
 // Hub knows each user's sockets.
 type Hub struct {
-	o     Options
+	o Options
+	// order makes events go out one at a time, each to the audience it read: someone removed meanwhile gets their
+	// member.remove after the events that were still theirs, and nothing after it.
+	order sync.Mutex
 	mu    sync.Mutex
 	users map[string]map[*conn]struct{}
 }
@@ -129,6 +132,8 @@ func (h *Hub) Count() int {
 // Publish sends the event to the community's members online but except: who they are is read now, so someone who
 // left, was kicked or banned gets nothing more of it.
 func (h *Hub) Publish(ctx context.Context, communityID, t string, d any, except string) {
+	h.order.Lock()
+	defer h.order.Unlock()
 	ids, err := h.o.Audience(ctx, communityID)
 	if err != nil {
 		h.o.Log.Error("hub: audience", "community", communityID, "err", err)
@@ -149,6 +154,8 @@ func (h *Hub) Publish(ctx context.Context, communityID, t string, d any, except 
 
 // ToUser sends the event to every socket of the user's.
 func (h *Hub) ToUser(user, t string, d any) {
+	h.order.Lock()
+	defer h.order.Unlock()
 	b := encode(t, d)
 	h.mu.Lock()
 	defer h.mu.Unlock()
