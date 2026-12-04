@@ -12,6 +12,7 @@ import (
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/usecase/limit"
 )
 
 // MaxName is the longest community or channel name, in characters.
@@ -28,11 +29,11 @@ var (
 // community gets not found for it, whatever they ask: a community's id tells nothing to outsiders.
 type Service struct {
 	repo  domain.CommunityRepository
-	joins *limiter
+	joins *limit.Limiter
 }
 
 func NewService(repo domain.CommunityRepository) *Service {
-	return &Service{repo: repo, joins: newLimiter(joinsPerHour, time.Hour)}
+	return &Service{repo: repo, joins: limit.New(joinsPerHour, time.Hour)}
 }
 
 // Name is name trimmed, if it is a valid community or channel name; err otherwise.
