@@ -162,7 +162,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
-| `messages` | channel_id, author_id, nonce, body, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; a delete keeps the row with an empty body, so replies still point somewhere; author_id NULL once the account is deleted, a deferred foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; a delete keeps the row with an empty body, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `mentions` | message_id, user_id | phase 4: written on send and edit, from the parsed body; drives mention counts and push |
 | `read_states` | user_id, channel_id, last_read_id | unread = messages with id > last_read_id |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | default mentions |
@@ -224,14 +224,14 @@ except after `4001`, and catches up over HTTP on `hello`.
   socket: a slow client is dropped, never waited for. A ping every 30 s, which also checks the session; one not
   answered within 30 s closes the socket. A ban, a sign-out everywhere or a deletion that comes from kipitid closes
   the person's sockets at once; one made here closes them at the next heartbeat.
-- **Messages and gone accounts:** deleting an account (here, at kipitid, by an instance admin) empties its messages
-  in the deletion's transaction: body `''`, author NULL, marked deleted, so they leave history and replies say they
-  are gone. A forgotten path fails at commit: the author foreign key has no cascade. Leaving kipitchat while kipitid
-  still has the person deletes and makes the user again with the same id; the key is checked at commit, so their
-  messages stay. A person without kipitid identity leaving is a deletion. Linking a local person to their kipitid
-  account (the hand-over) moves their messages to the account.
-- **Leaving, kicks and bans** take the person out of the community's events at once, and keep their messages: what
-  they said stays, under their name.
+- **Messages and gone accounts:** every way an account goes empties its messages in the same transaction: deleting
+  your own account, an instance admin deleting it, leaving kipitchat while connected to kipitid (`LeaveUser`, which
+  deletes the user and makes them again as kipitid's person), and a deletion at kipitid. Body `''`, author NULL,
+  marked deleted: they leave history, and replies say they are gone. A forgotten path fails: the author foreign key
+  has no cascade. Linking a local person to their kipitid account (the hand-over) moves their messages to the
+  account.
+- **Leaving a community, kicks and bans** take the person out of the community's events at once, and keep their
+  messages: what they said stays, under their name.
 - **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text;
   until the `mentions` table (phase 4) it is only shown apart, when its author is an admin or the owner.
 - **Edits** keep no history in v1; `edited_at` shows "(edited)".
