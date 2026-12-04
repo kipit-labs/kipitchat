@@ -46,4 +46,15 @@ describe("apply", () => {
     expect(qc.getQueryState(keys.community("k"))?.isInvalidated).toBe(true);
     expect(qc.getQueryState(keys.communities)?.isInvalidated).toBe(true);
   });
+
+  it("drops the messages of an account that went", () => {
+    const qc = client();
+    apply(qc, "me", { t: "message.new", d: { ...msg("2", "re"), author_id: "b", reply_to: { id: "1", author_id: "a", author_name: "Ana", body: "hi", deleted: false } } });
+    apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "a" } });
+    expect(bodies(qc)).toEqual(["hi", "re"]); // kicked: what she said stays
+    apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "a", erased: true } });
+    const left = flatten(qc.getQueryData<Pages>(messagesKey("c")));
+    expect(left.map((m) => m.body)).toEqual(["re"]);
+    expect(left[0].reply_to).toMatchObject({ deleted: true, body: "" });
+  });
 });

@@ -115,8 +115,8 @@ type wired struct {
 // Nothing when the provider isn't kipitid, or there is none; an error when it can't be told (waiting for the issuer
 // first), or when kipitid's sync wrote the database, so the app doesn't run on a copy of kipitid's people that no
 // longer follows it.
-func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func([]string)) (*kipitidclient.Puller, error) {
-	people := watch(st.People(cfg.OIDCIssuer), ended)
+func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func([]string), g gone) (*kipitidclient.Puller, error) {
+	people := watch(st.People(cfg.OIDCIssuer), ended, g)
 	// A database kipitid's sync wrote holds its people: their bans and deletions would no longer reach it.
 	disconnected := func() (*kipitidclient.Puller, error) {
 		if cur, err := people.Cursor(ctx); err != nil {
@@ -201,7 +201,20 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	}
 	// The sockets of people whose sessions kipitid ended close at once (the hub is made below, before any sync runs).
 	var hub *ws.Hub
-	puller, err := connect(ctx, cfg, st, log, func(ids []string) { hub.Recheck(ctx, ids) })
+	// An account going leaves its communities and takes its messages: the members online are told.
+	g := func(ctx context.Context, id string) func() {
+		cs, err := st.Communities(ctx, id)
+		if err != nil {
+			log.Warn("communities of an account going", "err", err)
+		}
+		return func() {
+			for _, c := range cs {
+				hub.Publish(context.WithoutCancel(ctx), c.ID, ws.MemberRemove,
+					map[string]any{"community_id": c.ID, "user_id": id, "erased": true}, id)
+			}
+		}
+	}
+	puller, err := connect(ctx, cfg, st, log, func(ids []string) { hub.Recheck(ctx, ids) }, g)
 	if err != nil {
 		return wired{}, err
 	}
@@ -212,7 +225,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	if puller != nil {
 		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
 	}
-	acc := accounts.New[domain.User](users.Repo{AccountRepository: untouched{st}, Connected: puller != nil}, opts)
+	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{untouched{st}, g}, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}

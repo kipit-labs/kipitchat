@@ -122,6 +122,8 @@ func nothingFrom(t *testing.T, c *client, s *socket, who string) {
 type removed struct {
 	CommunityID string `json:"community_id"`
 	UserID      string `json:"user_id"`
+	// The account went, and its messages with it.
+	Erased bool
 }
 
 // A community's events reach its members online, and only them: outsiders, the banned and the kicked get nothing of
@@ -230,7 +232,8 @@ func TestJourneySocketLimits(t *testing.T) {
 func TestJourneyKipitidClosesSockets(t *testing.T) {
 	w := connected(t)
 	ana := w.signIn("sub-ana", "Ana")
-	bo := w.signIn("sub-bo", "Bo").socket()
+	boC := w.signIn("sub-bo", "Bo")
+	bo := boC.socket()
 	w.pull()
 	s := ana.socket()
 	w.k.SignOutEverywhere("sub-ana")
@@ -246,13 +249,42 @@ func TestJourneyKipitidClosesSockets(t *testing.T) {
 	}
 	w.k.SetUser(kipitid.User{Subject: "sub-ana", Name: "Ana"})
 	w.pull()
-	s = w.signInFrom(&clienttest.User{Subject: "sub-ana"}).socket()
+	anaC := w.signInFrom(&clienttest.User{Subject: "sub-ana"})
+	var club community
+	want(t, "Ana's community", anaC.do("POST", "/api/communities", map[string]string{"name": "Club"}, &club), http.StatusCreated)
+	joins(t, boC, newInvite(t, anaC, club.ID, map[string]int{}).Code)
+	s = anaC.socket()
+	anaID := userID(t, anaC)
 	w.k.DeleteUser("sub-ana")
 	w.pull()
 	if code := s.closedWith(); code != ws.StatusSignedOut {
 		t.Errorf("deleted: %v", code)
 	}
+	// Bo is told she went, with her messages.
+	var r removed
+	bo.expect(ws.MemberRemove, &r)
+	if r != (removed{CommunityID: club.ID, UserID: anaID, Erased: true}) {
+		t.Errorf("Ana deleted: %+v", r)
+	}
 	// Bo's stays open: a frame still reaches it.
 	bo.send(`{"t":"nope"}`)
 	bo.expect(ws.Error, nil)
+}
+
+// Deleting your account tells the communities you were in, whose pages drop your messages.
+func TestJourneyDeletedAccountTold(t *testing.T) {
+	app := newTestApp(t)
+	adm := app.setUp(t)
+	ana, bo := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo")
+	anaID := userID(t, ana)
+	var club community
+	want(t, "Ana's community", ana.do("POST", "/api/communities", map[string]string{"name": "Club"}, &club), http.StatusCreated)
+	joins(t, bo, newInvite(t, ana, club.ID, map[string]int{}).Code)
+	s := bo.socket()
+	want(t, "Ana deletes her account", ana.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
+	var r removed
+	s.expect(ws.MemberRemove, &r)
+	if r != (removed{CommunityID: club.ID, UserID: anaID, Erased: true}) {
+		t.Errorf("Ana deleted: %+v", r)
+	}
 }

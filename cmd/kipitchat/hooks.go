@@ -11,16 +11,18 @@ import (
 )
 
 // watched is kipitid's people, noting whose sessions a change may end (a ban, a sign-out, a deletion): ended gets
-// them once per page of changes, as the cursor moves past it, so a sync rechecks those people's sockets only.
+// them once per page of changes, as the cursor moves past it, so a sync rechecks those people's sockets only. A
+// deletion is told (gone).
 type watched struct {
 	kipitidclient.People
 	ended func(userIDs []string)
+	gone  gone
 	mu    sync.Mutex
 	dirty map[string]struct{}
 }
 
-func watch(p kipitidclient.People, ended func([]string)) *watched {
-	return &watched{People: p, ended: ended, dirty: map[string]struct{}{}}
+func watch(p kipitidclient.People, ended func([]string), g gone) *watched {
+	return &watched{People: p, ended: ended, gone: g, dirty: map[string]struct{}{}}
 }
 
 func (w *watched) note(id string) {
@@ -53,9 +55,14 @@ func (w *watched) RevokeSessions(ctx context.Context, subject, sid string, befor
 
 func (w *watched) DeleteUser(ctx context.Context, subject string) error {
 	id, _ := w.UserID(ctx, subject) // gone after
+	if id == "" {
+		return w.People.DeleteUser(ctx, subject)
+	}
+	tell := w.gone(ctx, id)
 	err := w.People.DeleteUser(ctx, subject)
-	if err == nil && id != "" {
+	if err == nil {
 		w.note(id)
+		tell()
 	}
 	return err
 }
@@ -91,4 +98,32 @@ func (q untouched) TouchSession(ctx context.Context, tokenHash string, at time.T
 		return nil
 	}
 	return q.AccountRepository.TouchSession(ctx, tokenHash, at, ip)
+}
+
+// gone is called before userID's account goes (deleted, or leaving kipitchat); what it returns, once it went: the
+// communities they were in are told, and drop their erased messages.
+type gone func(ctx context.Context, userID string) (tell func())
+
+// telling is the store as the accounts module sees it, telling of each account that goes (gone).
+type telling struct {
+	domain.AccountRepository
+	gone gone
+}
+
+func (r telling) DeleteUser(ctx context.Context, id string) error {
+	tell := r.gone(ctx, id)
+	err := r.AccountRepository.DeleteUser(ctx, id)
+	if err == nil {
+		tell()
+	}
+	return err
+}
+
+func (r telling) LeaveUser(ctx context.Context, id string) error {
+	tell := r.gone(ctx, id)
+	err := r.AccountRepository.LeaveUser(ctx, id)
+	if err == nil {
+		tell()
+	}
+	return err
 }
