@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { backoff, Socket, type Frame } from "./socket";
+import { backoff, SIGNED_OUT, Socket, type Frame } from "./socket";
 
 class FakeSocket {
   static OPEN = 1;
@@ -77,5 +77,14 @@ describe("Socket", () => {
     vi.advanceTimersByTime(60_000);
     expect(got).toHaveLength(3);
     expect(FakeSocket.all).toHaveLength(3);
+  });
+
+  it("doesn't come back once the server signed it out", () => {
+    const closed = vi.fn();
+    new Socket({ onHello: () => {}, onClose: closed }, "ws://x/api/ws").start();
+    FakeSocket.all[0].onclose?.({ code: SIGNED_OUT });
+    expect(closed).toHaveBeenCalledWith(SIGNED_OUT); // which refetches the auth state
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
   });
 });
