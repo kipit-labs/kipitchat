@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +15,7 @@ import {
 } from "@kipit-labs/kipitidy/responsive-sheet";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
-import { communitiesApi, keys, useCommunity, type Channel, type CommunityWithChannels } from "./api";
+import { useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
@@ -180,7 +179,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
 /** Who is in the community, the owner and admins first, with their role. */
 export function MemberList({ id }: { id: string }) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: keys.members(id), queryFn: () => communitiesApi.members(id) });
+  const q = useMembers(id);
   if (!q.data) return <Loading />;
   return (
     <ul aria-label={t("home.members")} className="space-y-3">
