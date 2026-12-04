@@ -51,23 +51,22 @@ test("a channel of 10 000 messages stays under the client's memory budget", asyn
   seed(channels[0].id, user.id, total);
 
   await page.goto(`/c/${c.id}/${channels[0].id}`);
+  // The list scrolls: it is where the messages are.
   const list = page.getByRole("list", { name: "Messages in #general" });
-  const box = list.locator("..");
   const seen = (i: number) => list.getByText(`seed ${String(i).padStart(5, "0")}:`);
   await expect(seen(total - 1)).toBeVisible();
 
   // Scrolls to an end, again as each page comes, until message i shows.
   const scrollTo = async (end: "top" | "bottom", i: number) => {
-    const text = `seed ${String(i).padStart(5, "0")}:`;
-    await box.evaluate(
-      async (el, { top, text }) => {
-        for (const until = Date.now() + 150_000; !el.textContent?.includes(text) && Date.now() < until; ) {
-          el.scrollTo({ top: top ? 0 : el.scrollHeight });
-          await new Promise((r) => setTimeout(r, 20));
-        }
-      },
-      { top: end === "top", text },
-    );
+    await expect
+      .poll(
+        async () => {
+          await list.evaluate((el, top) => el.scrollTo({ top: top ? 0 : el.scrollHeight }), end === "top");
+          return seen(i).count();
+        },
+        { timeout: 150_000, intervals: [20] },
+      )
+      .toBe(1);
     await expect(seen(i)).toBeVisible();
   };
   await scrollTo("top", 0);

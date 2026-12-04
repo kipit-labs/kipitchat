@@ -35,7 +35,7 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
 
   await say(page, "Tomatoes are **ripe**", phone);
   await expect(message(bo, "Tomatoes are ripe")).toBeVisible();
-  await expect(message(bo, "Tomatoes are ripe").locator("strong")).toHaveText("ripe");
+  await expect(message(bo, "Tomatoes are ripe").getByText("ripe", { exact: true })).toHaveCSS("font-weight", "700");
   // What the others say is read out.
   await expect(bo.getByRole("status").filter({ hasText: "Ana: Tomatoes are ripe" })).toBeAttached();
 
@@ -87,7 +87,7 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
   await expect(bo.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Garden" })).toHaveCount(0);
 });
 
-// A link is a link, other markup stays text, and a script in a message is shown, never run.
+// A link is a link, other markup stays text, a script in a message is shown, never run, and a link says where it goes.
 test("messages render their markdown safely", async ({ page, account: _, bo, phone }) => {
   await together(page, bo);
   await say(page, "see https://example.com/a. and [x](javascript:alert(1)) <img src=x onerror=alert(1)>", phone);
@@ -95,5 +95,8 @@ test("messages render their markdown safely", async ({ page, account: _, bo, pho
   await expect(m.getByRole("link", { name: "https://example.com/a" })).toHaveAttribute("href", "https://example.com/a");
   await expect(m.getByRole("link")).toHaveCount(1);
   await expect(m).toContainText("<img src=x onerror=alert(1)>");
-  await expect(m.locator("img")).toHaveCount(0);
+  await expect(m.getByRole("img")).toHaveCount(0);
+  // A link whose text isn't its address says where it goes.
+  await say(page, "[your bank](https://evil.example/login)", phone);
+  await expect(message(bo, "your bank").getByRole("link", { name: "your bank (evil.example)" })).toBeVisible();
 });
