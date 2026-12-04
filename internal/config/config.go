@@ -26,8 +26,7 @@ type Config struct {
 	RegistrationEnabled bool
 	// AppURL is the public URL, used in invite links.
 	AppURL string
-	// CookieSecure marks the session cookie Secure and turns on HSTS: set it
-	// behind HTTPS.
+	// CookieSecure marks the session cookie Secure (__Host-) and turns on HSTS: on by default with an https AppURL.
 	CookieSecure bool
 	// RealIPHeader is the header a reverse proxy puts the client IP in, e.g.
 	// CF-Connecting-IP; read only on requests from TrustedProxies.
@@ -51,14 +50,15 @@ type Config struct {
 func Load() (Config, error) {
 	addr := env("KIPITCHAT_ADDR", ":8080")
 	_, port, _ := net.SplitHostPort(addr)
+	appURL := strings.TrimRight(env("KIPITCHAT_APP_URL", "http://localhost:"+port), "/")
 	c := Config{
 		Addr:                addr,
 		DataDir:             env("KIPITCHAT_DATA_DIR", "/data"),
 		LogLevel:            env("KIPITCHAT_LOG_LEVEL", "info"),
 		SetupToken:          env("KIPITCHAT_SETUP_TOKEN", ""),
 		RegistrationEnabled: env("KIPITCHAT_REGISTRATION_ENABLED", "false") == "true",
-		AppURL:              strings.TrimRight(env("KIPITCHAT_APP_URL", "http://localhost:"+port), "/"),
-		CookieSecure:        env("KIPITCHAT_COOKIE_SECURE", "false") == "true",
+		AppURL:              appURL,
+		CookieSecure:        env("KIPITCHAT_COOKIE_SECURE", strconv.FormatBool(strings.HasPrefix(appURL, "https://"))) == "true",
 		RealIPHeader:        strings.TrimSpace(env("KIPITCHAT_REAL_IP_HEADER", "")),
 		TrustedProxies:      prefixes(env("KIPITCHAT_TRUSTED_PROXIES", "")),
 
