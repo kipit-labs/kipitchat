@@ -1,0 +1,113 @@
+import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
+
+import { request } from "@/lib/api";
+
+export type Reply = { id: string; author_id: string; author_name: string; body: string; deleted: boolean };
+export type Message = {
+  id: string;
+  channel_id: string;
+  community_id: string;
+  /** "" once the author's account is deleted. */
+  author_id: string;
+  author_name: string;
+  body: string;
+  reply_to: Reply | null;
+  created_at: string;
+  edited_at: string | null;
+};
+
+/** A page of history, oldest first; older and newer say whether there is more before and after it. */
+export type Page = { messages: Message[]; older: boolean; newer: boolean };
+export type Param = { before?: string; after?: string };
+export type Pages = InfiniteData<Page, Param>;
+
+/** The server's page size, and the most messages a channel keeps in memory (docs/design.md, Memory budgets). */
+export const PAGE = 50;
+export const CAP = 200;
+export const MAX_BODY = 4000;
+/** How much of the message replied to a reply shows, as the server sends it. */
+const PREVIEW = 200;
+
+const path = (channel: string) => `/channels/${encodeURIComponent(channel)}/messages`;
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+
+export const messagesApi = {
+  page: async (channel: string, p: Param): Promise<Page> => {
+    const q = p.before ? `?before=${p.before}` : p.after ? `?after=${p.after}` : "";
+    const messages = await request<Message[]>(path(channel) + q);
+    const full = messages.length === PAGE;
+    return { messages, older: p.after ? true : full, newer: p.after ? full : !!p.before };
+  },
+  send: (channel: string, m: { nonce: string; body: string; reply_to?: string }) => request<Message>(path(channel), json("POST", m)),
+  edit: (channel: string, id: string, body: string) => request<Message>(`${path(channel)}/${id}`, json("PATCH", { body })),
+  remove: (channel: string, id: string) => request<void>(`${path(channel)}/${id}`, { method: "DELETE" }),
+};
+
+export const messagesKey = (channel: string) => ["messages", channel] as const;
+
+/**
+ * A channel's messages as a window of at most CAP: pages of PAGE going up (before) and down (after); past CAP the page
+ * at the other end goes, and comes back from the server when scrolled to again.
+ */
+export const messagesQuery = (channel: string) =>
+  infiniteQueryOptions({
+    queryKey: messagesKey(channel),
+    queryFn: ({ pageParam }) => messagesApi.page(channel, pageParam),
+    initialPageParam: {} as Param,
+    getPreviousPageParam: (first: Page): Param | undefined =>
+      first.older && first.messages.length ? { before: first.messages[0].id } : undefined,
+    getNextPageParam: (last: Page): Param | undefined =>
+      last.newer && last.messages.length ? { after: last.messages[last.messages.length - 1].id } : undefined,
+    maxPages: CAP / PAGE,
+    // The socket keeps it fresh; a reconnect starts it over (live.tsx).
+    staleTime: Infinity,
+  });
+
+/** A nonce for a message to send: sending again with it gives the same message. Works over plain HTTP too. */
+export const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+const has = (data: Pages, id: string) => data.pages.some((p) => p.messages.some((m) => m.id === id));
+
+/**
+ * data with m added at the end, if the window reaches the newest messages (else it comes when scrolled down to), and
+ * not there already; the oldest go past CAP.
+ */
+export function addMessage(data: Pages | undefined, m: Message): Pages | undefined {
+  if (!data?.pages.length || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
+  const pages = data.pages.map((p, i) => (i === data.pages.length - 1 ? { ...p, messages: [...p.messages, m] } : p));
+  const pageParams = [...data.pageParams];
+  let total = pages.reduce((n, p) => n + p.messages.length, 0);
+  while (total > CAP) {
+    const drop = Math.min(total - CAP, pages[0].messages.length);
+    pages[0] = { ...pages[0], messages: pages[0].messages.slice(drop), older: true };
+    total -= drop;
+    if (!pages[0].messages.length && pages.length > 1) {
+      pages.shift();
+      pageParams.shift();
+      pages[0] = { ...pages[0], older: true };
+    }
+  }
+  return { pages, pageParams };
+}
+
+/** data with each message changed by f; replies to them follow. */
+function mapMessages(data: Pages | undefined, f: (m: Message) => Message | null): Pages | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((p) => ({ ...p, messages: p.messages.map(f).filter((m): m is Message => m !== null) })),
+  };
+}
+
+/** data with m in place of its old self, and the replies to it showing its new start. */
+export const updateMessage = (data: Pages | undefined, m: Message) =>
+  mapMessages(data, (o) =>
+    o.id === m.id ? m : o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, body: [...m.body].slice(0, PREVIEW).join("") } } : o,
+  );
+
+/** data without message id, the replies to it saying it is gone. */
+export const removeMessage = (data: Pages | undefined, id: string) =>
+  mapMessages(data, (o) => (o.id === id ? null : o.reply_to?.id === id ? { ...o, reply_to: { ...o.reply_to, body: "", deleted: true } } : o));
+
+/** The messages of data, oldest first. */
+export const flatten = (data: InfiniteData<Page, unknown> | undefined): Message[] => data?.pages.flatMap((p) => p.messages) ?? [];

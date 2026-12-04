@@ -10,6 +10,7 @@ import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { focusHeading } from "@/lib/focus";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
+import { SocketProvider } from "@/features/messages/SocketProvider";
 
 /**
  * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
@@ -61,7 +62,9 @@ export function Layout() {
         </RailLink>
       </nav>
       <main ref={main} className="flex min-w-0 flex-1 flex-col outline-none [&_h1]:outline-none">
-        <Outlet />
+        <SocketProvider>
+          <Outlet />
+        </SocketProvider>
       </main>
     </div>
   );

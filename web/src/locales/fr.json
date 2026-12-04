@@ -49,8 +49,6 @@
     "leaveDescription": "Il vous faudra une nouvelle invitation pour revenir."
   },
   "channel": {
-    "messagesSoon": "Pas encore de messages",
-    "messagesSoonDescription": "Les messages arrivent dans la prochaine version de kipitchat.",
     "voiceSoon": "La voix arrive plus tard",
     "voiceSoonDescription": "Les salons vocaux ouvrent dans une version ultérieure de kipitchat."
   },
@@ -174,5 +172,36 @@
     "invalid_message": "Un message fait de 1 à 4000 caractères.",
     "too_many_sockets": "Trop d'onglets kipitchat sont ouverts. Fermez-en un et réessayez.",
     "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page."
+  },
+  "messages": {
+    "list": "Messages de #{{channel}}",
+    "empty": "Pas encore de messages",
+    "emptyDescription": "Écrivez le premier message de #{{channel}}.",
+    "actions": "Actions sur le message de {{name}}",
+    "reply": "Répondre",
+    "edit": "Modifier",
+    "edited": "(modifié)",
+    "deletedUser": "Compte supprimé",
+    "replyTo": "{{name}} : {{text}}",
+    "replyToDeleted": "Le message auquel il répond a été supprimé",
+    "replyingTo": "En réponse à {{name}}",
+    "editing": "Modification de votre message",
+    "cancelReply": "Ne plus répondre",
+    "cancelEdit": "Annuler la modification",
+    "send": "Envoyer",
+    "composer": "Écrire dans #{{channel}}",
+    "left_one": "{{count}} caractère restant",
+    "left_many": "{{count}} de caractères restants",
+    "left_other": "{{count}} caractères restants",
+    "typing_one": "{{names}} écrit…",
+    "typing_many": "{{names}} écrivent…",
+    "typing_other": "{{names}} écrivent…",
+    "typingMany": "Plusieurs personnes écrivent…",
+    "announce": "{{name}} : {{text}}",
+    "deleteTitle": "Supprimer ce message ?",
+    "deleteDescription": "Il disparaît pour tout le monde. Les réponses indiquent qu'il a été supprimé.",
+    "sendFailed": "Le message n'a pas pu être envoyé",
+    "editFailed": "Le message n'a pas pu être enregistré",
+    "deleteFailed": "Le message n'a pas pu être supprimé"
   }
 }

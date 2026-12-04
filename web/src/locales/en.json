@@ -49,8 +49,6 @@
     "leaveDescription": "You'll need a new invite to come back."
   },
   "channel": {
-    "messagesSoon": "No messages yet",
-    "messagesSoonDescription": "Messages come in the next version of kipitchat.",
     "voiceSoon": "Voice comes later",
     "voiceSoonDescription": "Voice channels open in a later version of kipitchat."
   },
@@ -171,5 +169,34 @@
     "invalid_message": "A message is 1 to 4000 characters long.",
     "too_many_sockets": "Too many kipitchat tabs are open. Close one and try again.",
     "invalid_frame": "The app sent something the server doesn't understand. Reload the page."
+  },
+  "messages": {
+    "list": "Messages in #{{channel}}",
+    "empty": "No messages yet",
+    "emptyDescription": "Say the first thing in #{{channel}}.",
+    "actions": "Actions on {{name}}'s message",
+    "reply": "Reply",
+    "edit": "Edit",
+    "edited": "(edited)",
+    "deletedUser": "Deleted account",
+    "replyTo": "{{name}}: {{text}}",
+    "replyToDeleted": "The message replied to was deleted",
+    "replyingTo": "Replying to {{name}}",
+    "editing": "Editing your message",
+    "cancelReply": "Stop replying",
+    "cancelEdit": "Stop editing",
+    "send": "Send",
+    "composer": "Message #{{channel}}",
+    "left_one": "{{count}} character left",
+    "left_other": "{{count}} characters left",
+    "typing_one": "{{names}} is typing…",
+    "typing_other": "{{names}} are typing…",
+    "typingMany": "Several people are typing…",
+    "announce": "{{name}}: {{text}}",
+    "deleteTitle": "Delete this message?",
+    "deleteDescription": "It goes for everyone. Replies to it show it was deleted.",
+    "sendFailed": "Couldn't send the message",
+    "editFailed": "Couldn't save the message",
+    "deleteFailed": "Couldn't delete the message"
   }
 }

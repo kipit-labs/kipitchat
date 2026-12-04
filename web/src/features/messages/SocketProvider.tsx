@@ -1,0 +1,35 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { useMe } from "@/lib/auth";
+import { Socket } from "@/lib/socket";
+
+import { apply, SocketContext } from "./live";
+
+/**
+ * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, and a
+ * community one is put out of leaving at once. Back after a drop, the open channels start over from their newest
+ * messages, which catches up on what was missed (the socket doesn't replay). A close checks the session.
+ */
+export function SocketProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const me = useMe().id;
+  const [socket] = useState(
+    () =>
+      new Socket({
+        onHello: (again) => {
+          if (again) void qc.resetQueries({ queryKey: ["messages"] });
+        },
+        onClose: () => void qc.invalidateQueries({ queryKey: ["auth"] }),
+      }),
+  );
+  useEffect(() => {
+    const off = socket.on((f) => apply(qc, me, f));
+    socket.start();
+    return () => {
+      off();
+      socket.stop();
+    };
+  }, [socket, qc, me]);
+  return <SocketContext value={socket}>{children}</SocketContext>;
+}
