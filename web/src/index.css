@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "@kipit-labs/kipitidy/theme.css";
+@import "@kipit-labs/accounts/accounts.css";
+
+/* Orange primary (#ff9f1c), kipitchat's slot among the kipit-labs dots: the centre one of the K. Light mode uses a
+   deeper orange so white text on buttons stays readable (5.3:1); dark mode uses it as is, with dark text (8.8:1). */
+:root {
+  --primary: #a85500;
+  --primary-foreground: #ffffff;
+  --ring: #a85500;
+  --sidebar-primary: #a85500;
+  --sidebar-primary-foreground: #ffffff;
+}
+
+.dark {
+  --primary: #ff9f1c;
+  --primary-foreground: #16161a;
+  --ring: #ff9f1c;
+  --sidebar-primary: #ff9f1c;
+  --sidebar-primary-foreground: #16161a;
+}

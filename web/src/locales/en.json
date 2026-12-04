@@ -1,0 +1,26 @@
+{
+  "common": {
+    "retry": "Retry"
+  },
+  "nav": {
+    "main": "Main",
+    "home": "Home",
+    "settings": "Settings",
+    "admin": "Admin",
+    "back": "Back"
+  },
+  "home": {
+    "communities": "Communities",
+    "noCommunity": "No community yet",
+    "noCommunityDescription": "The communities you join and their channels show here.",
+    "noChannel": "No channel open",
+    "noChannelDescription": "Pick a channel to read and write in it.",
+    "members": "Members",
+    "noMembers": "Who is in the community shows here."
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "network": "Can't reach the server. Check your connection.",
+    "invalid_language": "Pick English or French."
+  }
+}
