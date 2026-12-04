@@ -197,6 +197,8 @@
     "deleteDescription": "It goes for everyone. Replies to it show it was deleted.",
     "sendFailed": "Couldn't send the message",
     "editFailed": "Couldn't save the message",
-    "deleteFailed": "Couldn't delete the message"
+    "deleteFailed": "Couldn't delete the message",
+    "over_one": "{{count}} character too many",
+    "over_other": "{{count}} characters too many"
   }
 }
