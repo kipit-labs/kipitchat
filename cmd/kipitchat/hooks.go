@@ -1,0 +1,94 @@
+package main
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	kipitidclient "github.com/kipit-labs/kipitid/client"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+// watched is kipitid's people, noting whose sessions a change may end (a ban, a sign-out, a deletion): ended gets
+// them once per page of changes, as the cursor moves past it, so a sync rechecks those people's sockets only.
+type watched struct {
+	kipitidclient.People
+	ended func(userIDs []string)
+	mu    sync.Mutex
+	dirty map[string]struct{}
+}
+
+func watch(p kipitidclient.People, ended func([]string)) *watched {
+	return &watched{People: p, ended: ended, dirty: map[string]struct{}{}}
+}
+
+func (w *watched) note(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.dirty[id] = struct{}{}
+}
+
+func (w *watched) noteSubject(ctx context.Context, subject string) {
+	if id, err := w.UserID(ctx, subject); err == nil && id != "" {
+		w.note(id)
+	}
+}
+
+func (w *watched) UpsertUser(ctx context.Context, u kipitidclient.User) error {
+	err := w.People.UpsertUser(ctx, u)
+	if err == nil && u.Banned {
+		w.noteSubject(ctx, u.Subject)
+	}
+	return err
+}
+
+func (w *watched) RevokeSessions(ctx context.Context, subject, sid string, before time.Time) error {
+	err := w.People.RevokeSessions(ctx, subject, sid, before)
+	if err == nil {
+		w.noteSubject(ctx, subject)
+	}
+	return err
+}
+
+func (w *watched) DeleteUser(ctx context.Context, subject string) error {
+	id, _ := w.UserID(ctx, subject) // gone after
+	err := w.People.DeleteUser(ctx, subject)
+	if err == nil && id != "" {
+		w.note(id)
+	}
+	return err
+}
+
+func (w *watched) SetCursor(ctx context.Context, c kipitidclient.Cursor) error {
+	if err := w.People.SetCursor(ctx, c); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	ids := make([]string, 0, len(w.dirty))
+	for id := range w.dirty {
+		ids = append(ids, id)
+	}
+	clear(w.dirty)
+	w.mu.Unlock()
+	if len(ids) > 0 {
+		w.ended(ids)
+	}
+	return nil
+}
+
+// untouched is the store as the accounts module sees it, except that a session checked under quietly(ctx) isn't touched:
+// the hub checking a socket isn't its person using kipitchat, so it neither keeps an idle session alive nor records an
+// address.
+type untouched struct{ domain.AccountRepository }
+
+type quietKey struct{}
+
+func quietly(ctx context.Context) context.Context { return context.WithValue(ctx, quietKey{}, true) }
+
+func (q untouched) TouchSession(ctx context.Context, tokenHash string, at time.Time, ip string) error {
+	if ctx.Value(quietKey{}) != nil {
+		return nil
+	}
+	return q.AccountRepository.TouchSession(ctx, tokenHash, at, ip)
+}

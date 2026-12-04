@@ -162,18 +162,18 @@ func encode(t string, d any) []byte {
 	return b
 }
 
-// Recheck closes the sockets whose session ended: kipitid banned, signed out or deleted their user. The heartbeat
-// checks each socket too, later.
-func (h *Hub) Recheck(ctx context.Context) {
+// Recheck closes the sockets of these users whose session ended: kipitid banned, signed out or deleted them. The
+// heartbeat checks each socket too, later.
+func (h *Hub) Recheck(ctx context.Context, userIDs []string) {
 	h.mu.Lock()
-	var all []*conn
-	for _, cs := range h.users {
-		for c := range cs {
-			all = append(all, c)
+	var some []*conn
+	for _, id := range userIDs {
+		for c := range h.users[id] {
+			some = append(some, c)
 		}
 	}
 	h.mu.Unlock()
-	for _, c := range all {
+	for _, c := range some {
 		c.checkSession(ctx)
 	}
 }
