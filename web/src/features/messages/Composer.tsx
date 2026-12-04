@@ -44,6 +44,9 @@ export function Composer({
   const socket = useSocket();
   const [text, setText] = useState("");
   const typed = useRef(0);
+  // The draft's nonce, until it is sent: sending it again (after a failure the server may not have seen) can't post it
+  // twice. A changed draft is another message.
+  const draft = useRef<string | null>(null);
   // Editing starts from the message's text, and ends empty.
   const [was, setWas] = useState(editing);
   if (was !== editing) {
@@ -58,6 +61,7 @@ export function Composer({
     meta: { error: t("messages.sendFailed") },
     onSuccess: (m) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
+      draft.current = null;
       setText("");
       onSent();
       onDone();
@@ -77,7 +81,7 @@ export function Composer({
     const body = text.trim();
     if (!body || busy) return;
     if (editing) edit.mutate({ id: editing.id, body });
-    else send.mutate({ nonce: nonce(), body, reply_to: reply?.id });
+    else send.mutate({ nonce: (draft.current ??= nonce()), body, reply_to: reply?.id });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) {
@@ -122,6 +126,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           onChange={(e) => {
             setText(e.target.value);
+            draft.current = null;
             if (e.target.value && !editing && Date.now() - typed.current > typingEvery) {
               typed.current = Date.now();
               socket?.send("typing", { channel_id: channel });
