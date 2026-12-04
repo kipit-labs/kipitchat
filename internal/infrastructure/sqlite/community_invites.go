@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"time"
 
 	"github.com/uptrace/bun"
 
@@ -11,6 +12,18 @@ import (
 // liveCommunityInvite holds for a community_invites row (alias ci) that still lets people in: not revoked, expired
 // nor used up. Its maker losing their admin role revoked it (revokeInvitesOf).
 const liveCommunityInvite = `ci.revoked_at IS NULL AND (ci.expires_at IS NULL OR ci.expires_at > ?) AND (ci.max_uses = 0 OR ci.uses < ci.max_uses)`
+
+// deadInvitesKept is how long an invite that no longer lets anyone in stays in the table.
+const deadInvitesKept = 30 * 24 * time.Hour
+
+// purgeInvites deletes the invites revoked, expired or used up over deadInvitesKept ago (used up: made then). Open runs
+// it. shortcut: only at startup; run it on a ticker if a server runs for months.
+func (s *Store) purgeInvites(ctx context.Context) error {
+	before := now().Add(-deadInvitesKept)
+	_, err := s.db.NewDelete().Model((*communityInviteRow)(nil)).Where("ci.revoked_at < ?", before).
+		WhereOr("ci.expires_at < ?", before).WhereOr("ci.max_uses > 0 AND ci.uses >= ci.max_uses AND ci.created_at < ?", before).Exec(ctx)
+	return mapErr(err)
+}
 
 func (s *Store) CreateCommunityInvite(ctx context.Context, i domain.CommunityInvite) error {
 	row := communityInviteRow{Code: i.Code, CommunityID: i.CommunityID, CreatedBy: i.CreatedBy, MaxUses: i.MaxUses,

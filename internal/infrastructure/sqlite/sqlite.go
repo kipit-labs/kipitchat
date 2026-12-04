@@ -40,7 +40,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: bun.NewDB(sqldb, sqlitedialect.New())}, nil
+	s := &Store{db: bun.NewDB(sqldb, sqlitedialect.New())}
+	if err := s.purgeInvites(ctx); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -325,5 +326,39 @@ func TestOwnerDeletion(t *testing.T) {
 	isKind(t, "the last admin", s.DeleteUser(ctx, ana.ID), domain.ErrConflict)
 	if c, err := s.Community(ctx, club); err != nil || c.OwnerID != ana.ID {
 		t.Errorf("club = %+v, %v", c, err)
+	}
+}
+
+// Opening the store purges the invites revoked, expired or used up over deadInvitesKept ago, and keeps the others.
+func TestPurgeInvites(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana := newUser(t, s, "Ana")
+	club := newCommunity(t, s, ana)
+	old, recent := now().Add(-deadInvitesKept-time.Hour), now().Add(-time.Hour)
+	set := func(code, column string, at time.Time) {
+		_, err := s.db.NewUpdate().Model((*communityInviteRow)(nil)).Set(column+" = ?", at).Where("code = ?", code).Exec(ctx)
+		isKind(t, "set "+column, err, nil)
+	}
+	used := func(when time.Time) string {
+		code := invite(t, s, club, ana, domain.CommunityInvite{MaxUses: 1})
+		_, err := s.JoinCommunity(ctx, code, newUser(t, s, code))
+		isKind(t, "use", err, nil)
+		set(code, "created_at", when)
+		return code
+	}
+	keep := []string{invite(t, s, club, ana, domain.CommunityInvite{}), invite(t, s, club, ana, domain.CommunityInvite{ExpiresAt: &recent}),
+		invite(t, s, club, ana, domain.CommunityInvite{}), used(recent)}
+	set(keep[2], "revoked_at", recent)
+	invite(t, s, club, ana, domain.CommunityInvite{ExpiresAt: &old})
+	set(invite(t, s, club, ana, domain.CommunityInvite{}), "revoked_at", old)
+	used(old)
+
+	isKind(t, "purge", s.purgeInvites(ctx), nil)
+	var left []string
+	err := s.db.NewSelect().Model((*communityInviteRow)(nil)).Column("code").Order("code").Scan(ctx, &left)
+	slices.Sort(keep)
+	if err != nil || !slices.Equal(left, keep) {
+		t.Errorf("left = %v, want %v (%v)", left, keep, err)
 	}
 }
