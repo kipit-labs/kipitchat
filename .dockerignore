@@ -1,0 +1,11 @@
+.git
+**/node_modules
+web/dist
+bin
+data
+.env
+cover.out
+web/e2e-auth
+web/e2e-data
+web/test-results
+web/playwright-report
