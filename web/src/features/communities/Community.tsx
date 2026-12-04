@@ -18,6 +18,7 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { errorMessage } from "@/lib/errors";
 import { useHeadingFocus } from "@/lib/focus";
+import { TextChannel } from "@/features/messages/Channel";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
@@ -136,17 +137,17 @@ export function Community() {
             </Button>
           </Tip>
         </header>
-        <div className="flex flex-1 items-center justify-center p-6">
-          {channel ? (
-            <EmptyState
-              icon={channel.kind === "voice" ? Volume2 : MessagesSquare}
-              title={t(channel.kind === "voice" ? "channel.voiceSoon" : "channel.messagesSoon")}
-              description={t(channel.kind === "voice" ? "channel.voiceSoonDescription" : "channel.messagesSoonDescription")}
-            />
-          ) : (
-            <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
-          )}
-        </div>
+        {channel?.kind === "text" ? (
+          <TextChannel key={channel.id} community={c} channel={channel} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-6">
+            {channel ? (
+              <EmptyState icon={Volume2} title={t("channel.voiceSoon")} description={t("channel.voiceSoonDescription")} />
+            ) : (
+              <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
+            )}
+          </div>
+        )}
       </section>
       <aside
         id="members"

@@ -17,7 +17,7 @@ async function openSettings(page: Page) {
   await expect(page.getByRole("heading", { name: "Community settings", level: 1 })).toBeFocused();
 }
 
-// An owner makes a community, which starts with #general and says messages come next; adds, moves, renames and
+// An owner makes a community, which starts with an empty #general; adds, moves, renames and
 // deletes channels; then deletes the community.
 test("an owner creates a community and arranges its channels", async ({ page, account: _, phone }) => {
   await createCommunity(page, "Book club");
@@ -88,7 +88,7 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
 
 // Bo joins through an invite link; the owner makes Bo admin, bans Bo (who can't come back until the ban is lifted),
 // then kicks Bo, who may join again.
-test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo, phone }) => {
+test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo }) => {
   await createCommunity(page, "Chess");
   await openSettings(page);
   await page.getByRole("button", { name: "Create invite link" }).click();
@@ -119,8 +119,7 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await page.getByRole("menuitem", { name: "Ban" }).click();
   await page.getByRole("alertdialog", { name: "Ban Bo?" }).getByRole("button", { name: "Ban" }).click();
   await expect(page.getByRole("list", { name: "Bans" }).getByRole("listitem").filter({ hasText: "Bo" })).toBeVisible();
-  // Bo, still on the settings, goes back to the community in the app: gone, and off the rail.
-  await (phone ? bo.getByRole("link", { name: "Back" }) : mainNav(bo).getByRole("link", { name: "Chess" })).click();
+  // Bo, still on its settings, finds the community gone at once, and off the rail.
   await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
   await expect(mainNav(bo).getByRole("link", { name: "Chess" })).toHaveCount(0);
   await joinAs(bo);
