@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { backoff, Socket, type Frame } from "./socket";
+
+class FakeSocket {
+  static OPEN = 1;
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  sent: string[] = [];
+  onmessage?: (e: { data: string }) => void;
+  onclose?: (e: { code: number }) => void;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(s: string) {
+    this.sent.push(s);
+  }
+  close() {
+    this.onclose?.({ code: 1000 });
+  }
+  receive(f: Frame | string) {
+    this.onmessage?.({ data: typeof f === "string" ? f : JSON.stringify(f) });
+  }
+}
+
+describe("backoff", () => {
+  it("doubles from 1 s to 30 s, halved at random", () => {
+    expect([0, 1, 2, 5, 10].map((n) => backoff(n, () => 1))).toEqual([1000, 2000, 4000, 30_000, 30_000]);
+    expect(backoff(0, () => 0)).toBe(500);
+  });
+});
+
+describe("Socket", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", FakeSocket);
+    FakeSocket.all = [];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("hands frames to its listeners, says hello again after a reconnect, and backs off", () => {
+    const hello = vi.fn();
+    const closed = vi.fn();
+    const s = new Socket({ onHello: hello, onClose: closed }, "ws://x/api/ws");
+    const got: Frame[] = [];
+    const off = s.on((f) => got.push(f));
+    s.start();
+    const first = FakeSocket.all[0];
+    first.receive({ t: "hello", d: {} });
+    first.receive("not json");
+    first.receive({ t: "message.new", d: { id: "1" } });
+    expect(got.map((f) => f.t)).toEqual(["hello", "message.new"]);
+    expect(hello).toHaveBeenLastCalledWith(false);
+
+    first.readyState = FakeSocket.OPEN;
+    s.send("typing", { channel_id: "c" });
+    expect(first.sent).toEqual(['{"t":"typing","d":{"channel_id":"c"}}']);
+
+    first.onclose?.({ code: 1006 });
+    expect(closed).toHaveBeenCalledWith(1006);
+    vi.advanceTimersByTime(499);
+    expect(FakeSocket.all).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.all[1].onclose?.({ code: 1006 }); // the second try fails too: 2 s at most
+    vi.advanceTimersByTime(2000);
+    expect(FakeSocket.all).toHaveLength(3);
+    FakeSocket.all[2].receive({ t: "hello", d: {} });
+    expect(hello).toHaveBeenLastCalledWith(true);
+
+    off();
+    s.stop();
+    FakeSocket.all[2].receive({ t: "message.new", d: {} });
+    vi.advanceTimersByTime(60_000);
+    expect(got).toHaveLength(3);
+    expect(FakeSocket.all).toHaveLength(3);
+  });
+});
