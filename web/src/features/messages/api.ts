@@ -71,10 +71,11 @@ const has = (data: Pages, id: string) => data.pages.some((p) => p.messages.some(
 /**
  * data with m added at the end, if the window reaches the newest messages (else it comes when scrolled down to), and
  * not there already. Pages hold PAGE at most, a new one starting past it, and there are CAP / PAGE at most (as
- * maxPages keeps them when scrolling): the oldest page goes, so the window never holds more than CAP.
+ * maxPages keeps them when scrolling): the oldest page goes, so the window never holds more than CAP. A message with
+ * no body is a deleted one (a resend's answer): it isn't added.
  */
 export function addMessage(data: Pages | undefined, m: Message): Pages | undefined {
-  if (!data?.pages.length || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
+  if (!data?.pages.length || !m.body || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
   const pages = [...data.pages];
   const pageParams = [...data.pageParams];
   const last = pages[pages.length - 1];

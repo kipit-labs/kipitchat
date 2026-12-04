@@ -44,6 +44,10 @@ describe("addMessage", () => {
     expect(data.pageParams.at(-1)).toEqual({ after: data.pages[2].messages.at(-1)!.id });
   });
 
+  it("doesn't add a deleted message, as a resend answers it", () => {
+    const data = pages(page(2));
+    expect(addMessage(data, msg(""))).toBe(data);
+  });
 });
 
 // The reviewer's case: 160 messages come live, then the person scrolls up: the window stays at CAP.
