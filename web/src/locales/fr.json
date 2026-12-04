@@ -202,6 +202,9 @@
     "deleteDescription": "Il disparaît pour tout le monde. Les réponses indiquent qu'il a été supprimé.",
     "sendFailed": "Le message n'a pas pu être envoyé",
     "editFailed": "Le message n'a pas pu être enregistré",
-    "deleteFailed": "Le message n'a pas pu être supprimé"
+    "deleteFailed": "Le message n'a pas pu être supprimé",
+    "over_one": "{{count}} caractère de trop",
+    "over_many": "{{count}} de caractères de trop",
+    "over_other": "{{count}} caractères de trop"
   }
 }

@@ -12,6 +12,8 @@ import { useSocket } from "./live";
 
 /** How often typing is told to the others, at most. */
 const typingEvery = 3000;
+/** The characters left that are read out as they are reached; the count shows from the first. */
+const thresholds = [200, 100, 50, 20, 10, 0];
 
 /**
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
@@ -77,12 +79,19 @@ export function Composer({
     },
   });
   const busy = send.isPending || edit.isPending;
+  // Counted in characters (code points), as the server does, not UTF-16 units.
+  const left = MAX_BODY - [...text].length;
   const submit = () => {
     const body = text.trim();
-    if (!body || busy) return;
+    if (!body || busy || left < 0) return;
     if (editing) edit.mutate({ id: editing.id, body });
     else send.mutate({ nonce: (draft.current ??= nonce()), body, reply_to: reply?.id });
   };
+  // Read out once at each threshold, not at every key.
+  const step = left < 0 ? thresholds.length : thresholds.filter((n) => left <= n).length - 1;
+  const count = left < 0 ? t("messages.over", { count: -left }) : t("messages.left", { count: left });
+  const [said, setSaid] = useState({ step, text: "" });
+  if (said.step !== step) setSaid({ step, text: step < 0 ? "" : count });
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
@@ -95,7 +104,6 @@ export function Composer({
       onDone();
     }
   };
-  const left = MAX_BODY - text.length;
   return (
     <form
       className="shrink-0 border-t p-2 lg:px-4 lg:py-3"
@@ -118,8 +126,8 @@ export function Composer({
         <Textarea
           ref={input}
           rows={1}
-          maxLength={MAX_BODY}
           value={text}
+          aria-invalid={left < 0 || undefined}
           aria-label={t("messages.composer", { channel: channelName })}
           placeholder={t("messages.composer", { channel: channelName })}
           className="max-h-40 min-h-10 resize-none"
@@ -133,15 +141,18 @@ export function Composer({
             }
           }}
         />
-        <Button type="submit" size="icon" loading={busy} disabled={!text.trim()} aria-label={t(editing ? "common.save" : "messages.send")}>
+        <Button type="submit" size="icon" loading={busy} disabled={!text.trim() || left < 0} aria-label={t(editing ? "common.save" : "messages.send")}>
           <SendHorizontal />
         </Button>
       </div>
-      {left <= 200 && (
-        <p className="pt-1 pl-1 text-xs text-muted-foreground" aria-live="polite">
-          {t("messages.left", { count: left })}
+      {left <= thresholds[0] && (
+        <p className={`pt-1 pl-1 text-xs ${left < 0 ? "text-destructive" : "text-muted-foreground"}`} aria-hidden>
+          {count}
         </p>
       )}
+      <p className="sr-only" aria-live="polite">
+        {said.text}
+      </p>
     </form>
   );
 }
