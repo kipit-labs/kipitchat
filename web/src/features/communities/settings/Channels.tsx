@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Hash, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
@@ -19,6 +19,22 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
   const order = useMutation({ mutationFn: (ids: string[]) => communitiesApi.orderChannels(c.id, ids), onSettled: refresh });
   const remove = useMutation({ mutationFn: communitiesApi.deleteChannel, onSettled: refresh });
   const ids = c.channels.map((ch) => ch.id);
+  // The channel last moved, and which way: its buttons disable while it moves, then the focus goes back to the same
+  // button, or to the other one at an end of the list.
+  const list = useRef<HTMLUListElement>(null);
+  const moved = useRef<{ id: string; up: boolean } | null>(null);
+  useEffect(() => {
+    const m = moved.current;
+    if (!m || order.isPending) return;
+    moved.current = null;
+    const [up, down] = list.current?.querySelectorAll<HTMLButtonElement>(`[data-move="${m.id}"]`) ?? [];
+    const [same, other] = m.up ? [up, down] : [down, up];
+    (same && !same.disabled ? same : other)?.focus();
+  }, [order.isPending, c.channels]);
+  const moveTo = (i: number, up: boolean) => {
+    moved.current = { id: ids[i], up };
+    order.mutate(move(ids, i, up ? i - 1 : i + 1));
+  };
   return (
     <Section
       title={t("channels.title")}
@@ -46,7 +62,7 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
       }
     >
       {c.channels.length ? (
-        <ul aria-label={t("channels.title")} className="divide-y">
+        <ul ref={list} aria-label={t("channels.title")} className="divide-y">
           {c.channels.map((ch, i) => {
             const Icon = ch.kind === "voice" ? Volume2 : Hash;
             return (
@@ -57,8 +73,9 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
                   size="icon-sm"
                   variant="ghost"
                   aria-label={t("channels.moveUp", { name: ch.name })}
+                  data-move={ch.id}
                   disabled={i === 0 || order.isPending}
-                  onClick={() => order.mutate(move(ids, i, i - 1))}
+                  onClick={() => moveTo(i, true)}
                 >
                   <ArrowUp />
                 </Button>
@@ -66,8 +83,9 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
                   size="icon-sm"
                   variant="ghost"
                   aria-label={t("channels.moveDown", { name: ch.name })}
+                  data-move={ch.id}
                   disabled={i === ids.length - 1 || order.isPending}
-                  onClick={() => order.mutate(move(ids, i, i + 1))}
+                  onClick={() => moveTo(i, false)}
                 >
                   <ArrowDown />
                 </Button>

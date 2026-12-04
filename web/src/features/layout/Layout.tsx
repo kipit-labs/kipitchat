@@ -8,6 +8,7 @@ import { Separator } from "@kipit-labs/kipitidy/separator";
 
 import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { focusHeading } from "@/lib/focus";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
 
 /**
@@ -37,11 +38,7 @@ export function Layout() {
       first.current = false;
       return;
     }
-    // The first heading shown: on phones a channel's, its community's column being hidden.
-    const headings = [...(main.current?.querySelectorAll<HTMLElement>("h1, h2") ?? [])];
-    const heading = headings.find((h) => h.getClientRects().length > 0) ?? main.current;
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus({ preventScroll: true });
+    focusHeading(main.current);
   }, [pathname]);
   return (
     <div className="flex h-svh overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">

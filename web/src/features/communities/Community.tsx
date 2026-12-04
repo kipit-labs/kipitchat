@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -17,11 +17,26 @@ import {
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { errorMessage } from "@/lib/errors";
+import { useHeadingFocus } from "@/lib/focus";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+
+const wideQuery = "(min-width: 1024px)";
+
+/** Whether the screen is lg or wider: the members a column beside the channel rather than a sheet. */
+function useWide() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const m = matchMedia(wideQuery);
+      m.addEventListener("change", onChange);
+      return () => m.removeEventListener("change", onChange);
+    },
+    () => matchMedia(wideQuery).matches,
+  );
+}
 
 /**
  * What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted).
@@ -60,6 +75,9 @@ export function Community() {
   const q = useCommunity(id);
   const [members, setMembers] = useState(true);
   const [sheet, setSheet] = useState(false);
+  const wide = useWide();
+  const toggle = useRef<HTMLButtonElement>(null);
+  useHeadingFocus(!q.isPending);
   const channel = q.data?.channels.find((c) => c.id === channelId);
   const name = q.data?.name;
   useEffect(() => {
@@ -69,7 +87,6 @@ export function Community() {
   if (q.isPending) return <Loading className="flex-1 items-center" />;
   if (q.isError) return <CommunityGone />;
   const c = q.data;
-  const toggleMembers = () => (matchMedia("(min-width: 1024px)").matches ? setMembers(!members) : setSheet(true));
   return (
     <div className="flex min-h-0 flex-1">
       <section
@@ -106,12 +123,14 @@ export function Community() {
           </h2>
           <Tip content={t("home.members")}>
             <Button
+              ref={toggle}
               size="icon-sm"
               variant="ghost"
               aria-label={t("home.members")}
-              aria-controls="members"
-              aria-expanded={members}
-              onClick={toggleMembers}
+              aria-controls={wide ? "members" : sheet ? "members-sheet" : undefined}
+              aria-expanded={wide ? members : sheet}
+              aria-haspopup={wide ? undefined : "dialog"}
+              onClick={() => (wide ? setMembers(!members) : setSheet(true))}
             >
               <Users />
             </Button>
@@ -144,7 +163,14 @@ export function Community() {
         </div>
       </aside>
       <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
-        <ResponsiveSheetContent>
+        <ResponsiveSheetContent
+          id="members-sheet"
+          onCloseAutoFocus={(e) => {
+            // Back to the button, which a tap doesn't focus (Safari).
+            e.preventDefault();
+            toggle.current?.focus();
+          }}
+        >
           <ResponsiveSheetHeader>
             <ResponsiveSheetTitle>{t("home.members")}</ResponsiveSheetTitle>
           </ResponsiveSheetHeader>
