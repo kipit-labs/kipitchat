@@ -25,11 +25,14 @@ type userRow struct {
 	BannedAt        *time.Time
 	BanReason       string
 	CreatedAt       time.Time
-	TOTPSecret      string     `bun:"totp_secret"`
-	LinkOwed        bool       `bun:"link_owed"`
-	MFA             bool       `bun:"mfa,scanonly"`
-	LastSignInAt    *time.Time `bun:"last_sign_in_at,scanonly"`
-	Groups          []groupRow `bun:"rel:has-many,join:id=user_id"`
+	TOTPSecret      string `bun:"totp_secret"`
+	LinkOwed        bool   `bun:"link_owed"`
+	// SessionsRevokedAt and KipitidBanned are kipitid's, for the sign-ins it made before them.
+	SessionsRevokedAt *time.Time
+	KipitidBanned     bool
+	MFA               bool       `bun:"mfa,scanonly"`
+	LastSignInAt      *time.Time `bun:"last_sign_in_at,scanonly"`
+	Groups            []groupRow `bun:"rel:has-many,join:id=user_id"`
 }
 
 type groupRow struct {
@@ -42,7 +45,7 @@ type groupRow struct {
 func newUserRow(u domain.User) userRow {
 	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, Username: u.Username,
 		PasswordHash: u.PasswordHash, Language: u.Language, BannedAt: tsp(u.BannedAt), BanReason: u.BanReason, CreatedAt: u.CreatedAt,
-		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed}
+		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed, SessionsRevokedAt: tsp(u.SessionsRevokedAt), KipitidBanned: u.KipitidBanned}
 }
 
 // domain lists groups as an empty list rather than nil, for the JSON.
@@ -54,7 +57,7 @@ func (r userRow) domain() domain.User {
 	return domain.User{Account: accounts.Account{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name,
 		Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups, Language: r.Language, BannedAt: r.BannedAt,
 		BanReason: r.BanReason, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA, LastSignInAt: r.LastSignInAt,
-		LinkOwed: r.LinkOwed}}
+		LinkOwed: r.LinkOwed}, SessionsRevokedAt: r.SessionsRevokedAt, KipitidBanned: r.KipitidBanned}
 }
 
 type sessionRow struct {

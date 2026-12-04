@@ -6,6 +6,7 @@ require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/kipit-labs/kipitid/accounts v0.1.2
 	github.com/kipit-labs/kipitid/client v0.5.0
+	github.com/kipit-labs/kipitid/social v0.2.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/pressly/goose/v3 v3.28.0
 	github.com/uptrace/bun v1.2.18
@@ -25,7 +26,6 @@ require (
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
-	github.com/kipit-labs/kipitid/social v0.2.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mfridman/interpolate v0.0.2 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect

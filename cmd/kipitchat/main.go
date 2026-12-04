@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,11 +16,13 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
+	kipitidclient "github.com/kipit-labs/kipitid/client"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitchat/internal/delivery/http"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
@@ -100,6 +103,46 @@ type wired struct {
 	handler http.Handler
 	// wait returns once the emails on their way are sent.
 	wait func()
+	// sync pulls kipitid's changes now, nil when not connected to it.
+	sync func(context.Context) error
+}
+
+// connect is kipitid's sync, when cfg's provider is kipitid: the puller the accounts module's links go through.
+// Nothing when the provider isn't kipitid, or there is none; an error when it can't be told (waiting for the issuer
+// first), or when kipitid's sync wrote the database, so the app doesn't run on a copy of kipitid's people that no
+// longer follows it.
+func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger) (*kipitidclient.Puller, error) {
+	people := st.People(cfg.OIDCIssuer)
+	// A database kipitid's sync wrote holds its people: their bans and deletions would no longer reach it.
+	disconnected := func() (*kipitidclient.Puller, error) {
+		if cur, err := people.Cursor(ctx); err != nil {
+			return nil, err
+		} else if cur != (kipitidclient.Cursor{}) {
+			return nil, errors.New("this database holds kipitid's people: it runs connected to kipitid only")
+		}
+		return nil, nil
+	}
+	if cfg.OIDCIssuer == "" {
+		return disconnected()
+	}
+	// The sync's own client: the API's signs people in. Each try is a new one: a client gives a failed discovery
+	// again for a while instead of asking.
+	var c *kipitidclient.Client
+	ok, err := waitForIssuer(ctx, func(ctx context.Context) (bool, error) {
+		c = kipitidclient.New(kipitidclient.Config{Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			AppURL: cfg.AppURL, SecureCookies: cfg.CookieSecure}, nil)
+		return c.IsKipitid(ctx)
+	}, sleep, log)
+	if err != nil {
+		return nil, fmt.Errorf("can't tell whether the provider is kipitid: %w", err)
+	}
+	if !ok {
+		return disconnected()
+	}
+	puller := c.Puller(people, kipitid.NoFriendships{})
+	puller.Log = log
+	log.Info("connected to kipitid: its bans, sign-outs and deletions reach kipitchat")
+	return puller, nil
 }
 
 // deviceKeySetting holds the key signing the known-device cookies, hex, made on first start: a restart doesn't forget
@@ -123,7 +166,7 @@ func deviceKey(ctx context.Context, st domain.SettingRepository) ([]byte, error)
 }
 
 // wire builds the app on an open store: the use cases, the API and the web app behind the real-IP and
-// security-header middleware.
+// security-header middleware. Connected to kipitid, its sync runs until ctx ends.
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger) (wired, error) {
 	opts := accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
 		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", KeyName: "KIPITCHAT_SECRET_KEY",
@@ -152,20 +195,45 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	if opts.DeviceKey, err = deviceKey(ctx, st); err != nil {
 		return wired{}, err
 	}
+	puller, err := connect(ctx, cfg, st, log)
+	if err != nil {
+		return wired{}, err
+	}
 	if cfg.OIDCIssuer != "" {
 		opts.Home = &accounts.Provider{Name: hostOf(cfg.OIDCIssuer), Issuer: cfg.OIDCIssuer}
 		log.Info("OpenID Connect sign-in on", "issuer", cfg.OIDCIssuer, "local_login", !cfg.LocalLoginOff)
 	}
-	acc := accounts.New[domain.User](st, opts)
+	if puller != nil {
+		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
+	}
+	acc := accounts.New[domain.User](users.Repo{AccountRepository: st, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}
-	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st), PasskeysOff: opts.Passkeys == nil}
+	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil}
+	app := wired{wait: acc.Wait}
+	if puller != nil {
+		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.
+		app.sync = func(ctx context.Context) error {
+			if err := puller.Sync(ctx); err != nil {
+				return err
+			}
+			return acc.FinishLinks(ctx)
+		}
+		services.Poke = puller.Poke
+		services.Kipitid = true
+		go func() {
+			if err := app.sync(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("kipitid's first sync", "err", err)
+			}
+			puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
+		}()
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/", httpdelivery.New(services, cfg, log))
 	mux.Handle("/", web.Handler())
-	handler := httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure))
-	return wired{handler: handler, wait: acc.Wait}, nil
+	app.handler = httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure))
+	return app, nil
 }
 
 // noSecondFactor logs, as an error, a server where admins can't open the admin pages: they need a second factor, and

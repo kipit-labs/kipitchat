@@ -31,6 +31,8 @@ type testApp struct {
 	// wait returns once the emails under way are sent.
 	wait func()
 	st   *sqlite.Store
+	// sync pulls kipitid's changes now, nil when not connected to it.
+	sync func(context.Context) error
 }
 
 // newTestApp serves wire() on a fresh database.
@@ -66,7 +68,7 @@ func serveStore(t *testing.T, st *sqlite.Store, set func(*config.Config)) *testA
 	}
 	srv := httptest.NewServer(w.handler)
 	t.Cleanup(srv.Close)
-	return &testApp{url: srv.URL, wait: w.wait, st: st}
+	return &testApp{url: srv.URL, wait: w.wait, st: st, sync: w.sync}
 }
 
 // client is one browser: it keeps its session cookie.

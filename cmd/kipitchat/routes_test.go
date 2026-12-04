@@ -66,6 +66,7 @@ var ownRoutes = map[string]access{
 	"GET /api/health":             public,
 	"GET /api/auth/oidc/start":    public,
 	"GET /api/auth/oidc/callback": public,
+	"POST /api/kipitid/poke":      public,
 }
 
 func path(pattern string) string {

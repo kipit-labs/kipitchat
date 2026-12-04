@@ -21,6 +21,7 @@
   "errors": {
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
-    "invalid_language": "Pick English or French."
+    "invalid_language": "Pick English or French.",
+    "profile_at_provider": "Your name and language are kept at your sign-in provider: change them there."
   }
 }
