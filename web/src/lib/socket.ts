@@ -78,6 +78,7 @@ export class Socket {
     ws.onclose = (e) => {
       if (this.stopped || this.ws !== ws) return;
       this.hooks.onClose(e.code);
+      if (e.code === SIGNED_OUT) return; // the app finds itself signed out and shows sign-in
       this.timer = setTimeout(() => this.connect(), backoff(this.tries++));
     };
   }
