@@ -66,6 +66,7 @@ function push(out: Node[], nodes: Node[]) {
 const marks: Record<string, "b" | "i" | "s"> = { "**": "b", "~~": "s", "*": "i", _: "i" };
 const escapable = new Set([..."*_~`[]@\\"]);
 const space = /\s/;
+const word = /[\p{L}\p{N}]/u;
 const mentionName = /[\p{L}\p{N}_.-]+/uy;
 
 /** The inline nodes of s, at depth; links only where links is true (not inside another link's text). */
@@ -113,9 +114,11 @@ function inline(s: string, depth: number, links: boolean): Node[] {
       }
     }
     const mark = s.startsWith("**", i) ? "**" : s.startsWith("~~", i) ? "~~" : ch === "*" || ch === "_" ? ch : "";
-    if (mark && depth < maxDepth && s[i + mark.length] && !space.test(s[i + mark.length])) {
-      // The closer: the next mark with something before it that isn't a space.
-      const end = find(mark, i + mark.length + 1, (at) => !space.test(s[at - 1]));
+    // _ only between words: my_var_name stays text.
+    const opens = mark !== "_" || i === 0 || !word.test(s[i - 1]);
+    if (mark && opens && depth < maxDepth && s[i + mark.length] && !space.test(s[i + mark.length])) {
+      // The closer: the next mark with something before it that isn't a space (and for _, no word after it).
+      const end = find(mark, i + mark.length + 1, (at) => !space.test(s[at - 1]) && (mark !== "_" || !word.test(s[at + 1] ?? "")));
       if (end > 0) {
         i = emit(i, { t: marks[mark], c: inline(s.slice(i + mark.length, end), depth + 1, links) }, end + mark.length);
         continue;
