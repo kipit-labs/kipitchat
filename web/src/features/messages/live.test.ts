@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { keys } from "@/features/communities/api";
 
-import { flatten, messagesKey, type Message, type Pages } from "./api";
-import { apply } from "./live";
+import { flatten, messagesKey, messagesQuery, type Message, type Page, type Pages } from "./api";
+import { apply, live } from "./live";
 
 const msg = (id: string, body = "hi"): Message => ({
   id,
@@ -56,5 +56,25 @@ describe("apply", () => {
     const left = flatten(qc.getQueryData<Pages>(messagesKey("c")));
     expect(left.map((m) => m.body)).toEqual(["re"]);
     expect(left[0].reply_to).toMatchObject({ deleted: true, body: "" });
+  });
+});
+
+describe("live", () => {
+  it("keeps what comes while a channel is fetched", async () => {
+    const qc = new QueryClient();
+    const cache = live(qc, "me");
+    let answer!: () => void;
+    const fetching = qc.fetchInfiniteQuery({
+      ...messagesQuery("c"),
+      queryFn: () => new Promise<Page>((resolve) => (answer = () => resolve({ messages: [msg("1")], older: false, newer: false }))),
+    });
+    cache.receive({ t: "message.new", d: msg("2", "meanwhile") });
+    cache.receive({ t: "message.new", d: msg("1") }); // in the result too: once
+    answer();
+    await fetching;
+    expect(bodies(qc)).toEqual(["hi", "meanwhile"]);
+    cache.receive({ t: "message.new", d: msg("3", "after") });
+    expect(bodies(qc)).toEqual(["hi", "meanwhile", "after"]);
+    cache.stop();
   });
 });
