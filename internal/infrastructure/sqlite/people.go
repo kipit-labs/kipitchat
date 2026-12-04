@@ -61,10 +61,22 @@ func of(column string) string {
 	return column + " IN (SELECT user_id FROM identities WHERE issuer = ? AND subject = ?)"
 }
 
-// DeleteUser deletes the user as their own account deletion does: every table with a user column cascades.
+// DeleteUser deletes the user as their own account deletion does: every table with a user column cascades, the
+// communities they own pass on (handOnOwned).
 func (p People) DeleteUser(ctx context.Context, subject string) error {
-	_, err := p.s.db.NewDelete().Model((*userRow)(nil)).Where(of("u.id"), p.issuer, subject).Exec(ctx)
-	return mapErr(err)
+	return p.s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var ids []string
+		if err := tx.NewSelect().Model((*userRow)(nil)).Column("id").Where(of("u.id"), p.issuer, subject).Scan(ctx, &ids); err != nil {
+			return mapErr(err)
+		}
+		for _, id := range ids {
+			if err := handOnOwned(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		_, err := tx.NewDelete().Model((*userRow)(nil)).Where(of("u.id"), p.issuer, subject).Exec(ctx)
+		return mapErr(err)
+	})
 }
 
 // RevokeSessions ends the user's sessions from before: with a sid, those signed in from that kipitid session and those

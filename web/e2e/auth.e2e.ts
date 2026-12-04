@@ -15,6 +15,7 @@ test("a member joins through an invite, signs out and back in", async ({ page, a
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // Back where the member signed out.
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+  await expect(page.getByText("the communities you own pass to their oldest admin or member")).toBeVisible();
   expect((await page.request.get("/api/me")).ok()).toBe(true);
 });
 

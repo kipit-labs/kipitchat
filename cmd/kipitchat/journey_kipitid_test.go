@@ -191,6 +191,29 @@ func TestJourneyKipitidLeaveKeepsBans(t *testing.T) {
 	want(t, "join, banned", bo.do("POST", "/api/invites/"+i.Code, nil, nil), http.StatusForbidden, "banned_from_community")
 }
 
+// An owner leaving kipitchat, or deleted at kipitid, passes their community to its oldest member.
+func TestJourneyKipitidOwnerGoes(t *testing.T) {
+	w := connected(t)
+	ana, bo, cy := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo"), w.signIn("sub-cy", "Cy")
+	var c community
+	want(t, "create", ana.do("POST", "/api/communities", map[string]string{"name": "Club"}, &c), http.StatusCreated)
+	i := newInvite(t, ana, c.ID, map[string]int{})
+	joins(t, bo, i.Code)
+	joins(t, cy, i.Code)
+
+	want(t, "ana leaves", ana.do("DELETE", "/api/me", map[string]string{"password": ""}, nil), http.StatusNoContent)
+	want(t, "bo's", bo.do("GET", "/api/communities/"+c.ID, nil, &c), http.StatusOK)
+	if c.Role != "owner" {
+		t.Errorf("bo's community = %+v", c)
+	}
+	w.k.DeleteUser("sub-bo")
+	w.pull()
+	want(t, "cy's", cy.do("GET", "/api/communities/"+c.ID, nil, &c), http.StatusOK)
+	if c.Role != "owner" || c.OwnerID != me(t, cy).ID {
+		t.Errorf("cy's community = %+v", c)
+	}
+}
+
 // An account made before kipitchat knew kipitid links on a sign-in there with its password, taking kipitid's profile;
 // one held while kipitid signs the person out everywhere links nothing.
 func TestJourneyKipitidLink(t *testing.T) {

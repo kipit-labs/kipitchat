@@ -106,19 +106,45 @@ func (s *Store) SetRole(ctx context.Context, communityID, userID string, role do
 // HandOn makes the member to the owner and the owner from an admin: ErrNotFound unless from is the owner and to a
 // member.
 func (s *Store) HandOn(ctx context.Context, communityID, from, to string) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		q := func(user, set, was string) error {
-			return affected(tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", set).
-				Where("community_id = ? AND user_id = ?", communityID, user).Where(was).Exec(ctx))
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return handOn(ctx, tx, communityID, from, to) })
+}
+
+func handOn(ctx context.Context, tx bun.Tx, communityID, from, to string) error {
+	q := func(user, set, was string) error {
+		return affected(tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", set).
+			Where("community_id = ? AND user_id = ?", communityID, user).Where(was).Exec(ctx))
+	}
+	if err := q(from, string(domain.RoleAdmin), "role = 'owner'"); err != nil {
+		return err
+	}
+	if err := q(to, string(domain.RoleOwner), notOwner); err != nil {
+		return err
+	}
+	return affected(tx.NewUpdate().Model((*communityRow)(nil)).Set("owner_id = ?", to).Where("id = ?", communityID).Exec(ctx))
+}
+
+// handOnOwned gives each community the user owns to its oldest admin, else its oldest member, and deletes one with
+// nobody else in it: in the transaction deleting the user, which communities.owner_id would refuse otherwise.
+func handOnOwned(ctx context.Context, tx bun.Tx, userID string) error {
+	var owned []string
+	if err := tx.NewSelect().Model((*communityRow)(nil)).Column("id").Where("owner_id = ?", userID).Scan(ctx, &owned); err != nil {
+		return mapErr(err)
+	}
+	for _, id := range owned {
+		var heirs []string
+		if err := tx.NewSelect().Model((*memberRow)(nil)).Column("user_id").Where("community_id = ? AND user_id != ?", id, userID).
+			OrderExpr("role = 'admin' DESC, joined_at, user_id").Limit(1).Scan(ctx, &heirs); err != nil {
+			return mapErr(err)
 		}
-		if err := q(from, string(domain.RoleAdmin), "role = 'owner'"); err != nil {
+		if len(heirs) == 0 {
+			if _, err := tx.NewDelete().Model((*communityRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil {
+				return mapErr(err)
+			}
+		} else if err := handOn(ctx, tx, id, userID, heirs[0]); err != nil {
 			return err
 		}
-		if err := q(to, string(domain.RoleOwner), notOwner); err != nil {
-			return err
-		}
-		return affected(tx.NewUpdate().Model((*communityRow)(nil)).Set("owner_id = ?", to).Where("id = ?", communityID).Exec(ctx))
-	})
+	}
+	return nil
 }
 
 // BanUser takes the user out of the community and bans them, or updates the reason of a ban. ErrConflict for the

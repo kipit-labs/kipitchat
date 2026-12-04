@@ -325,3 +325,14 @@ func TestJourneyChannels(t *testing.T) {
 	want(t, "delete again", p.admin.do("DELETE", "/api/channels/"+voice.ID, nil, nil), http.StatusNotFound, "not_found")
 	want(t, "rename the community", p.admin.do("PATCH", base, map[string]string{"name": ""}, nil), http.StatusBadRequest, "invalid_community_name")
 }
+
+// An owner deleting their account passes the community to its admin.
+func TestJourneyOwnerDeletesAccount(t *testing.T) {
+	p := newPeople(t)
+	want(t, "delete", p.owner.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
+	var c community
+	want(t, "the admin's", p.admin.do("GET", "/api/communities/"+p.id, nil, &c), http.StatusOK)
+	if c.Role != "owner" || c.OwnerID != p.adminID {
+		t.Errorf("community = %+v", c)
+	}
+}

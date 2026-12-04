@@ -3,8 +3,8 @@
 CREATE TABLE communities (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
-    -- A community has an owner: deleting their account deletes it.
-    owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    -- A community has an owner: deleting their account first passes it on (handOnOwned), so a deletion that forgets fails.
+    owner_id   TEXT NOT NULL REFERENCES users (id),
     created_at TEXT NOT NULL
 ) STRICT;
 

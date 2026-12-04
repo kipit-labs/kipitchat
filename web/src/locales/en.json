@@ -149,6 +149,9 @@
     "members_other": "{{count}} members",
     "join": "Join community"
   },
+  "me": {
+    "owned": "When your account goes, the communities you own pass to their oldest admin or member."
+  },
   "errors": {
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
