@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,14 +16,23 @@ import {
 } from "@kipit-labs/kipitidy/responsive-sheet";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
-import { useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { errorMessage } from "@/lib/errors";
+
+import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
-/** What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted). */
+/**
+ * What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted).
+ * Their list of communities is refreshed, so the rail drops it.
+ */
 export function CommunityGone() {
   const { t } = useTranslation();
+  const qc = useQueryClient();
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: keys.communities });
+  }, [qc]);
   return (
     <div className="flex flex-1 flex-col items-center justify-center p-6">
       <h1 className="sr-only">{t("community.notFound")}</h1>
@@ -180,6 +190,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
 export function MemberList({ id }: { id: string }) {
   const { t } = useTranslation();
   const q = useMembers(id);
+  if (q.isError) return <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
   if (!q.data) return <Loading />;
   return (
     <ul aria-label={t("home.members")} className="space-y-3">

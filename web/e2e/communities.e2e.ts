@@ -69,7 +69,7 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
 
 // Bo joins through an invite link; the owner makes Bo admin, bans Bo (who can't come back until the ban is lifted),
 // then kicks Bo, who may join again.
-test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo }) => {
+test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo, phone }) => {
   await createCommunity(page, "Chess");
   await openSettings(page);
   await page.getByRole("button", { name: "Create invite link" }).click();
@@ -99,8 +99,10 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await page.getByRole("menuitem", { name: "Ban" }).click();
   await page.getByRole("alertdialog", { name: "Ban Bo?" }).getByRole("button", { name: "Ban" }).click();
   await expect(page.getByRole("list", { name: "Bans" }).getByRole("listitem").filter({ hasText: "Bo" })).toBeVisible();
-  await bo.reload();
+  // Bo, still on the settings, goes back to the community in the app: gone, and off the rail.
+  await (phone ? bo.getByRole("link", { name: "Back" }) : mainNav(bo).getByRole("link", { name: "Chess" })).click();
   await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
+  await expect(mainNav(bo).getByRole("link", { name: "Chess" })).toHaveCount(0);
   await joinAs(bo);
   await expect(bo.getByRole("alert")).toHaveText("You are banned from this community.");
 
