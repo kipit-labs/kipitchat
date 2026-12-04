@@ -224,9 +224,15 @@ func TestLeaveUser(t *testing.T) {
 	if err := s.LeaveUser(ctx, ana.ID); !domain.IsKind(err, domain.ErrConflict) {
 		t.Errorf("the last admin: %v", err)
 	}
-	if _, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "al@example.com", Name: "Al", Groups: []string{accounts.GroupAdmin}}}); err != nil {
+	al, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "al@example.com", Name: "Al", Groups: []string{accounts.GroupAdmin}}})
+	if err != nil {
 		t.Fatal(err)
 	}
+	club, banned := newCommunity(t, s, al.ID), newCommunity(t, s, al.ID)
+	if _, err := s.JoinCommunity(ctx, invite(t, s, club, al.ID, domain.CommunityInvite{}), ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	isKind(t, "ban", s.BanUser(ctx, domain.Ban{CommunityID: banned, UserID: ana.ID, By: al.ID, Reason: "spam"}), nil)
 	if err := s.LeaveUser(ctx, ana.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +245,12 @@ func TestLeaveUser(t *testing.T) {
 	}
 	if i, err := s.GetIdentity(ctx, idp, "sub-ana"); err != nil || i.UserID != ana.ID {
 		t.Errorf("her identity = %+v, %v", i, err)
+	}
+	if _, err := s.Member(ctx, club, ana.ID); !domain.IsKind(err, domain.ErrNotFound) {
+		t.Errorf("her membership: %v", err)
+	}
+	if bans, err := s.Bans(ctx, banned); err != nil || len(bans) != 1 || bans[0].UserID != ana.ID || bans[0].Reason != "spam" {
+		t.Errorf("her ban = %+v, %v", bans, err)
 	}
 	bo, _ := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "bo@example.com", Name: "Bo", PasswordHash: "h"}})
 	if err := s.LeaveUser(ctx, bo.ID); err != nil {
