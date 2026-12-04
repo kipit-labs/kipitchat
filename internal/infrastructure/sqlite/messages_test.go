@@ -155,18 +155,15 @@ func join(ss []string) string {
 	return out
 }
 
-// A deleted account's messages are emptied and no longer anyone's, on every way an account goes; leaving kipitchat
-// keeps them, and so does leaving a community. A deletion that forgets them fails.
+// A deleted account's messages are emptied and no longer anyone's, on every way an account goes, leaving kipitchat
+// included; leaving a community keeps them. A deletion that forgets them fails.
 func TestMessagesOfGoneAccounts(t *testing.T) {
 	ctx := context.Background()
-	for name, c := range map[string]struct {
-		del   func(s *Store, ana string) error
-		keeps bool
-	}{
-		"own deletion":      {del: func(s *Store, ana string) error { return s.DeleteUser(ctx, ana) }},
-		"at kipitid":        {del: func(s *Store, _ string) error { return s.People(idp).DeleteUser(ctx, "sub-ana") }},
-		"leave, not linked": {del: func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) }},
-		"leave, linked":     {del: func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) }, keeps: true},
+	for name, del := range map[string]func(s *Store, ana string) error{
+		"own deletion":      func(s *Store, ana string) error { return s.DeleteUser(ctx, ana) },
+		"at kipitid":        func(s *Store, _ string) error { return s.People(idp).DeleteUser(ctx, "sub-ana") },
+		"leave, not linked": func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) },
+		"leave, linked":     func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newStore(t)
@@ -181,16 +178,10 @@ func TestMessagesOfGoneAccounts(t *testing.T) {
 			said := post(t, s, gen, ana, "mine", "")
 			answer := post(t, s, gen, bo, "yours", said)
 
-			isKind(t, "gone", c.del(s, ana), nil)
+			isKind(t, "gone", del(s, ana), nil)
 			m, err := s.Message(ctx, gen, said)
 			isKind(t, "her message", err, nil)
 			r, _ := s.Message(ctx, gen, answer)
-			if c.keeps {
-				if m.AuthorID != ana || m.AuthorName != "Ana" || m.Body != "mine" || m.DeletedAt != nil || r.ReplyTo.Deleted {
-					t.Errorf("left, her message = %+v", m)
-				}
-				return
-			}
 			if m.AuthorID != "" || m.AuthorName != "" || m.Body != "" || m.DeletedAt == nil || !r.ReplyTo.Deleted || r.Body != "yours" {
 				t.Errorf("deleted, her message = %+v, the reply = %+v", m, r)
 			}
@@ -211,7 +202,7 @@ func TestMessagesOfGoneAccounts(t *testing.T) {
 	}
 }
 
-// A person kipitid's sync made, who wrote before leaving kipitchat, hands their messages over to the account linking
+// A person kipitid's sync made, who wrote as that person, hands their messages over to the account linking
 // to them.
 func TestHandOverMessages(t *testing.T) {
 	ctx := context.Background()

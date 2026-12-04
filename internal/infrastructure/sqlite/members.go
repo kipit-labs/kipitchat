@@ -55,9 +55,9 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
 // person, with their identity and their community bans; the communities they own pass on (handOnOwned) (leaving
-// kipitchat leaves its communities, it doesn't lift a ban). Their messages stay theirs: messages.author_id is checked
-// at commit, once the user is back. An account with no identity is only deleted, its messages emptied. One transaction reads the identities and
-// decides, so a link at the same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
+// kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied, as on every deletion
+// (eraseMessagesOf): what they had on kipitchat goes. An account with no identity is only deleted. One transaction
+// reads the identities and decides, so a link at the same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
 func (s *Store) LeaveUser(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var u userRow
@@ -82,10 +82,8 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := tx.NewSelect().Model(&bans).Where("user_id = ?", id).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
-		if len(is) == 0 {
-			if err := eraseMessagesOf(ctx, tx, id); err != nil {
-				return err
-			}
+		if err := eraseMessagesOf(ctx, tx, id); err != nil {
+			return err
 		}
 		if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil || len(is) == 0 {
 			return mapErr(err)
