@@ -1,0 +1,53 @@
+package domain
+
+import (
+	"context"
+	"time"
+)
+
+// Message is a post in a text channel. Deleting one keeps its row with an empty body, so the replies to it still
+// point somewhere and say it is gone.
+type Message struct {
+	ID          string `json:"id"`
+	ChannelID   string `json:"channel_id"`
+	CommunityID string `json:"community_id"`
+	// AuthorID is "" once the author's account is deleted: their messages are emptied then.
+	AuthorID   string `json:"author_id"`
+	AuthorName string `json:"author_name"`
+	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
+	Nonce     string     `json:"-"`
+	Body      string     `json:"body"`
+	ReplyTo   *Reply     `json:"reply_to"`
+	CreatedAt time.Time  `json:"created_at"`
+	EditedAt  *time.Time `json:"edited_at"`
+	DeletedAt *time.Time `json:"-"`
+}
+
+// Reply is what a message shows of the one it replies to: its start, or that it was deleted.
+type Reply struct {
+	ID         string `json:"id"`
+	AuthorID   string `json:"author_id"`
+	AuthorName string `json:"author_name"`
+	Body       string `json:"body"`
+	Deleted    bool   `json:"deleted"`
+}
+
+// MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.
+type MessageRepository interface {
+	// CreateMessage saves m, replying to m.ReplyTo.ID if set; ErrConflict when its author already sent one with its
+	// nonce.
+	CreateMessage(ctx context.Context, m Message) error
+	// Message is the message id of the channel, a deleted one too.
+	Message(ctx context.Context, channelID, id string) (Message, error)
+	// MessageByNonce is the message the author sent with nonce.
+	MessageByNonce(ctx context.Context, authorID, nonce string) (Message, error)
+	// Messages are the channel's that aren't deleted, oldest first: the limit newest before before ("" for the
+	// newest), or with after the limit oldest after it.
+	Messages(ctx context.Context, channelID, before, after string, limit int) ([]Message, error)
+	// EditMessage has by, its author and a member of the community still, change its body: ErrNotFound otherwise, for
+	// a deleted message too.
+	EditMessage(ctx context.Context, channelID, id, by, body string) error
+	// DeleteMessage has by, its author still a member or an admin of the community, empty it: ErrNotFound otherwise,
+	// for a deleted message too.
+	DeleteMessage(ctx context.Context, channelID, id, by string) error
+}

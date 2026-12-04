@@ -1,0 +1,231 @@
+package sqlite
+
+import (
+	"context"
+	"testing"
+
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/client"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
+)
+
+// general is the id of the community's first channel.
+func general(t *testing.T, s *Store, community string) string {
+	t.Helper()
+	chs, err := s.Channels(context.Background(), community)
+	if err != nil || len(chs) == 0 {
+		t.Fatalf("channels = %v, %v", chs, err)
+	}
+	return chs[0].ID
+}
+
+// post saves a message of author's in channel, replying to reply ("" for none), and returns its id.
+func post(t *testing.T, s *Store, channel, author, body, reply string) string {
+	t.Helper()
+	m := domain.Message{ID: ids.New(), ChannelID: channel, AuthorID: author, Nonce: ids.New(), Body: body}
+	if reply != "" {
+		m.ReplyTo = &domain.Reply{ID: reply}
+	}
+	isKind(t, "post "+body, s.CreateMessage(context.Background(), m), nil)
+	return m.ID
+}
+
+// member makes user a member of the community.
+func member(t *testing.T, s *Store, community, owner, user string) {
+	t.Helper()
+	_, err := s.JoinCommunity(context.Background(), invite(t, s, community, owner, domain.CommunityInvite{}), user)
+	isKind(t, "join", err, nil)
+}
+
+func TestMessages(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, cy := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy")
+	club, other := newCommunity(t, s, ana), newCommunity(t, s, cy)
+	gen, elsewhere := general(t, s, club), general(t, s, other)
+	member(t, s, club, ana, bo)
+
+	first := post(t, s, gen, ana, "hello", "")
+	m, err := s.Message(ctx, gen, first)
+	if err != nil || m.Body != "hello" || m.AuthorName != "Ana" || m.CommunityID != club || m.ReplyTo != nil || m.CreatedAt.IsZero() {
+		t.Fatalf("message = %+v, %v", m, err)
+	}
+	_, err = s.Message(ctx, elsewhere, first)
+	isKind(t, "under another channel", err, domain.ErrNotFound)
+
+	// The nonce is the author's key: once only, and it finds the message again.
+	dup := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: m.Nonce, Body: "again"}
+	isKind(t, "same nonce", s.CreateMessage(ctx, dup), domain.ErrConflict)
+	if got, err := s.MessageByNonce(ctx, ana, m.Nonce); err != nil || got.ID != first {
+		t.Errorf("by nonce = %+v, %v", got, err)
+	}
+	_, err = s.MessageByNonce(ctx, bo, m.Nonce)
+	isKind(t, "someone else's nonce", err, domain.ErrNotFound)
+	isKind(t, "no channel", s.CreateMessage(ctx, domain.Message{ID: ids.New(), ChannelID: "nope", AuthorID: ana, Nonce: "n", Body: "x"}),
+		domain.ErrNotFound)
+	isKind(t, "reply to nothing", s.CreateMessage(ctx, domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: "n",
+		Body: "x", ReplyTo: &domain.Reply{ID: "nope"}}), domain.ErrNotFound)
+
+	reply := post(t, s, gen, bo, "hi Ana", first)
+	if m, _ := s.Message(ctx, gen, reply); m.ReplyTo == nil || m.ReplyTo.ID != first || m.ReplyTo.Body != "hello" ||
+		m.ReplyTo.AuthorName != "Ana" || m.ReplyTo.AuthorID != ana || m.ReplyTo.Deleted {
+		t.Errorf("reply = %+v", m.ReplyTo)
+	}
+	third := post(t, s, gen, ana, "third", "")
+	post(t, s, elsewhere, cy, "not here", "")
+
+	page := func(before, after string, limit int) []string {
+		ms, err := s.Messages(ctx, gen, before, after, limit)
+		isKind(t, "messages", err, nil)
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.Body)
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		got  []string
+		want string
+	}{
+		"newest":         {page("", "", 2), "hi Ana,third"},
+		"before":         {page(third, "", 1), "hi Ana"},
+		"after":          {page("", first, 1), "hi Ana"},
+		"all":            {page("", "", 50), "hello,hi Ana,third"},
+		"before the end": {page(first, "", 50), ""},
+	} {
+		if got := join(c.got); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+
+	// Only the author edits, a member still; a deleted message isn't edited.
+	isKind(t, "edit, not the author", s.EditMessage(ctx, gen, first, bo, "x"), domain.ErrNotFound)
+	isKind(t, "edit under another channel", s.EditMessage(ctx, elsewhere, first, ana, "x"), domain.ErrNotFound)
+	isKind(t, "edit", s.EditMessage(ctx, gen, first, ana, "hello all"), nil)
+	if m, _ := s.Message(ctx, gen, first); m.Body != "hello all" || m.EditedAt == nil {
+		t.Errorf("edited = %+v", m)
+	}
+	boSays := post(t, s, gen, bo, "bo's", "")
+	isKind(t, "kick bo", s.RemoveMember(ctx, club, bo, ana), nil)
+	isKind(t, "edit, kicked", s.EditMessage(ctx, gen, boSays, bo, "x"), domain.ErrNotFound)
+	isKind(t, "delete, kicked", s.DeleteMessage(ctx, gen, boSays, bo), domain.ErrNotFound)
+	if m, _ := s.Message(ctx, gen, boSays); m.Body != "bo's" || m.AuthorName != "Bo" {
+		t.Errorf("a kicked member's message stays: %+v", m)
+	}
+
+	// The author or an admin deletes; the rank is the one at the write.
+	member(t, s, club, ana, bo)
+	isKind(t, "delete, a member not the author", s.DeleteMessage(ctx, gen, first, bo), domain.ErrNotFound)
+	isKind(t, "admin bo", s.SetRole(ctx, club, bo, domain.RoleAdmin, ana), nil)
+	isKind(t, "delete, an admin", s.DeleteMessage(ctx, gen, third, bo), nil)
+	isKind(t, "member bo", s.SetRole(ctx, club, bo, domain.RoleMember, ana), nil)
+	isKind(t, "delete, demoted", s.DeleteMessage(ctx, gen, reply, ana), nil) // ana is its admin, still
+	isKind(t, "delete, the author", s.DeleteMessage(ctx, gen, boSays, bo), nil)
+	isKind(t, "delete twice", s.DeleteMessage(ctx, gen, boSays, bo), domain.ErrNotFound)
+	isKind(t, "delete, an outsider", s.DeleteMessage(ctx, gen, first, cy), domain.ErrNotFound)
+	isKind(t, "edit deleted", s.EditMessage(ctx, gen, boSays, bo, "x"), domain.ErrNotFound)
+	if got := join(page("", "", 50)); got != "hello all" {
+		t.Errorf("after deletes: %s", got)
+	}
+	// A reply to a deleted message says so.
+	late := post(t, s, gen, bo, "about third", third)
+	if m, _ := s.Message(ctx, gen, late); m.ReplyTo == nil || !m.ReplyTo.Deleted || m.ReplyTo.Body != "" {
+		t.Errorf("reply to deleted = %+v", m.ReplyTo)
+	}
+
+	if ids, err := s.MemberIDs(ctx, club); err != nil || len(ids) != 2 {
+		t.Errorf("member ids = %v, %v", ids, err)
+	}
+	// Deleting the channel takes its messages, replies included.
+	isKind(t, "delete channel", s.DeleteChannel(ctx, gen), nil)
+	_, err = s.Message(ctx, gen, first)
+	isKind(t, "after the channel", err, domain.ErrNotFound)
+}
+
+func join(ss []string) string {
+	out := ""
+	for i, s := range ss {
+		if i > 0 {
+			out += ","
+		}
+		out += s
+	}
+	return out
+}
+
+// A deleted account's messages are emptied and no longer anyone's, on every way an account goes; leaving kipitchat
+// keeps them, and so does leaving a community. A deletion that forgets them fails.
+func TestMessagesOfGoneAccounts(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		del   func(s *Store, ana string) error
+		keeps bool
+	}{
+		"own deletion":      {del: func(s *Store, ana string) error { return s.DeleteUser(ctx, ana) }},
+		"at kipitid":        {del: func(s *Store, _ string) error { return s.People(idp).DeleteUser(ctx, "sub-ana") }},
+		"leave, not linked": {del: func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) }},
+		"leave, linked":     {del: func(s *Store, ana string) error { return s.LeaveUser(ctx, ana) }, keeps: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+			if name != "leave, not linked" {
+				_, err := s.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: ana, Issuer: idp, Subject: "sub-ana"})
+				isKind(t, "link", err, nil)
+			}
+			club := newCommunity(t, s, bo)
+			gen := general(t, s, club)
+			member(t, s, club, bo, ana)
+			said := post(t, s, gen, ana, "mine", "")
+			answer := post(t, s, gen, bo, "yours", said)
+
+			isKind(t, "gone", c.del(s, ana), nil)
+			m, err := s.Message(ctx, gen, said)
+			isKind(t, "her message", err, nil)
+			r, _ := s.Message(ctx, gen, answer)
+			if c.keeps {
+				if m.AuthorID != ana || m.AuthorName != "Ana" || m.Body != "mine" || m.DeletedAt != nil || r.ReplyTo.Deleted {
+					t.Errorf("left, her message = %+v", m)
+				}
+				return
+			}
+			if m.AuthorID != "" || m.AuthorName != "" || m.Body != "" || m.DeletedAt == nil || !r.ReplyTo.Deleted || r.Body != "yours" {
+				t.Errorf("deleted, her message = %+v, the reply = %+v", m, r)
+			}
+		})
+	}
+
+	s := newStore(t)
+	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	club := newCommunity(t, s, bo)
+	member(t, s, club, bo, ana)
+	post(t, s, general(t, s, club), ana, "mine", "")
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", ana); err == nil {
+		t.Error("a deletion that forgets her messages went through")
+	}
+	isKind(t, "leave the community", s.RemoveMember(ctx, club, ana, ana), nil)
+	if ms, _ := s.Messages(ctx, general(t, s, club), "", "", 50); len(ms) != 1 || ms[0].AuthorName != "Ana" {
+		t.Errorf("after leaving the community: %+v", ms)
+	}
+}
+
+// A person kipitid's sync made, who wrote before leaving kipitchat, hands their messages over to the account linking
+// to them.
+func TestHandOverMessages(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	p := s.People(idp)
+	isKind(t, "person", p.UpsertUser(ctx, client.User{Subject: "sub-ana", Name: "Ana K"}), nil)
+	person, err := bySubject(s, "sub-ana")
+	isKind(t, "person", err, nil)
+	bo := newUser(t, s, "Bo")
+	club := newCommunity(t, s, bo)
+	said := post(t, s, general(t, s, club), person.ID, "from before", "")
+	ana := newUser(t, s, "Ana")
+	isKind(t, "hand over", s.HandOver(ctx, accounts.ExternalIdentity{UserID: ana, Issuer: idp, Subject: "sub-ana"}), nil)
+	if m, _ := s.Message(ctx, general(t, s, club), said); m.AuthorID != ana || m.Body != "from before" {
+		t.Errorf("message = %+v", m)
+	}
+}

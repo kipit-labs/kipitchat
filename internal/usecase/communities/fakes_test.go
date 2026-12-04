@@ -209,3 +209,11 @@ func (f *fakeRepo) JoinCommunity(ctx context.Context, code, user string) (domain
 	f.members[i.CommunityID] = append(f.members[i.CommunityID], domain.Member{CommunityID: i.CommunityID, UserID: user, Role: domain.RoleMember})
 	return f.communities[i.CommunityID], f.err
 }
+
+func (f *fakeRepo) MemberIDs(_ context.Context, community string) ([]string, error) {
+	var ids []string
+	for _, m := range f.members[community] {
+		ids = append(ids, m.UserID)
+	}
+	return ids, f.err
+}

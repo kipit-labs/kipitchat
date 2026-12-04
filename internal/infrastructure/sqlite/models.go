@@ -255,3 +255,34 @@ type channelRow struct {
 func (r channelRow) domain() domain.Channel {
 	return domain.Channel{ID: r.ID, CommunityID: r.CommunityID, Kind: domain.ChannelKind(r.Kind), Name: r.Name, Position: r.Position}
 }
+
+type messageRow struct {
+	bun.BaseModel `bun:"table:messages,alias:msg"`
+
+	ID        string `bun:"id,pk"`
+	ChannelID string
+	AuthorID  string `bun:"author_id,nullzero"` // NULL once the author's account is deleted
+	Nonce     string
+	Body      string
+	ReplyTo   string `bun:"reply_to,nullzero"`
+	CreatedAt time.Time
+	EditedAt  *time.Time
+	DeletedAt *time.Time
+	// From the channel, the authors and the message replied to.
+	CommunityID     string `bun:"community_id,scanonly"`
+	AuthorName      string `bun:"author_name,scanonly"`
+	ReplyAuthorID   string `bun:"reply_author_id,scanonly,nullzero"`
+	ReplyAuthorName string `bun:"reply_author_name,scanonly"`
+	ReplyBody       string `bun:"reply_body,scanonly"`
+	ReplyDeleted    bool   `bun:"reply_deleted,scanonly"`
+}
+
+func (r messageRow) domain() domain.Message {
+	m := domain.Message{ID: r.ID, ChannelID: r.ChannelID, CommunityID: r.CommunityID, AuthorID: r.AuthorID, AuthorName: r.AuthorName,
+		Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
+	if r.ReplyTo != "" {
+		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, Body: r.ReplyBody,
+			Deleted: r.ReplyDeleted}
+	}
+	return m
+}
