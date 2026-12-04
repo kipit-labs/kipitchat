@@ -287,6 +287,8 @@ func TestJourneyCommunityInvites(t *testing.T) {
 	want(t, "unbanned joins", join(p.banned, adminInvite.Code), http.StatusOK)
 	want(t, "demote the admin", p.owner.do("PATCH", base+"/members/"+p.adminID, map[string]string{"role": "member"}, nil), http.StatusNoContent)
 	want(t, "a former admin's invite", join(p.outsider, adminInvite.Code), http.StatusNotFound, "community_invite_invalid")
+	want(t, "admin again", p.owner.do("PATCH", base+"/members/"+p.adminID, map[string]string{"role": "admin"}, nil), http.StatusNoContent)
+	want(t, "their old invite, still", join(p.outsider, adminInvite.Code), http.StatusNotFound, "community_invite_invalid")
 
 	var mine []community
 	p.kicked.do("GET", "/api/communities", nil, &mine)

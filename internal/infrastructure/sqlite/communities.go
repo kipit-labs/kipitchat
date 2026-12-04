@@ -89,18 +89,37 @@ func (s *Store) CountMembers(ctx context.Context, communityID string) (int, erro
 // notOwner keeps a statement on members off the owner, whatever the use case read before.
 const notOwner = "role != 'owner'"
 
+// RemoveMember takes a member other than the owner out, and their invites with them.
 func (s *Store) RemoveMember(ctx context.Context, communityID, userID string) error {
-	return affected(s.db.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", communityID, userID).
-		Where(notOwner).Exec(ctx))
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", communityID, userID).
+			Where(notOwner).Exec(ctx)); err != nil {
+			return err
+		}
+		return revokeInvitesOf(ctx, tx, communityID, userID)
+	})
 }
 
-// SetRole gives admin or member; "owner" is HandOn's.
+// SetRole gives admin or member; "owner" is HandOn's. A member no longer an admin loses their invites.
 func (s *Store) SetRole(ctx context.Context, communityID, userID string, role domain.Role) error {
 	if role == domain.RoleOwner {
 		return domain.ErrInvalid
 	}
-	return affected(s.db.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", role).
-		Where("community_id = ? AND user_id = ?", communityID, userID).Where(notOwner).Exec(ctx))
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", role).
+			Where("community_id = ? AND user_id = ?", communityID, userID).Where(notOwner).Exec(ctx)); err != nil || role != domain.RoleMember {
+			return err
+		}
+		return revokeInvitesOf(ctx, tx, communityID, userID)
+	})
+}
+
+// revokeInvitesOf revokes the user's invites to the community: an invite is an admin's word, and dies with their
+// admin role, for good (made an admin again, they make new ones). Deleting the user deletes them.
+func revokeInvitesOf(ctx context.Context, tx bun.Tx, communityID, userID string) error {
+	_, err := tx.NewUpdate().Model((*communityInviteRow)(nil)).Set("revoked_at = ?", now()).
+		Where("community_id = ? AND created_by = ? AND revoked_at IS NULL", communityID, userID).Exec(ctx)
+	return mapErr(err)
 }
 
 // HandOn makes the member to the owner and the owner from an admin: ErrNotFound unless from is the owner and to a
@@ -162,9 +181,11 @@ func (s *Store) BanUser(ctx context.Context, b domain.Ban) error {
 				return cmpErr(err, domain.ErrConflict)
 			}
 		}
-		_, err = tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason, CreatedAt: now()}).
-			On("CONFLICT (community_id, user_id) DO UPDATE").Set("reason = EXCLUDED.reason").Exec(ctx)
-		return foreignKey(err)
+		if _, err = tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason, CreatedAt: now()}).
+			On("CONFLICT (community_id, user_id) DO UPDATE").Set("reason = EXCLUDED.reason").Exec(ctx); err != nil {
+			return foreignKey(err)
+		}
+		return revokeInvitesOf(ctx, tx, b.CommunityID, b.UserID)
 	})
 }
 
