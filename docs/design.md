@@ -1,0 +1,237 @@
+# kipitchat design
+
+A self-hosted chat in the spirit of Discord, made to stay small: communities with text and voice channels, live
+messages, mentions that push to your phone. Built on the kipitfit pattern: one Go binary, SQLite, the React app
+embedded, voice included in the same process. A PWA, so one app runs on phones and desktops.
+
+| Topic | Decision |
+|---|---|
+| Backend | kipitfit pattern: Go, SQLite, bun, goose; one process, one replica |
+| Instance | one instance holds many communities (one SQLite file, `community_id` on everything) |
+| Realtime | one WebSocket per signed-in tab, events fanned out by an in-memory hub |
+| Voice | WebRTC, an SFU inside the binary (pion), audio only in v1, signalling over the same WebSocket |
+| Client | PWA, React 19 + `@kipit-labs/kipitidy`, desktop and mobile layouts from day one |
+| Languages | English + French from day one |
+| Accounts | the shared `kipitid/accounts` module (kipitid's own account rules), as kipitid, kipitfit and kipitrek; kipitid sign-in optional |
+| Sign-up | invite-only unless the hoster enables registration |
+| Colour | orange `#ff9f1c`, slot 7 (the centre dot of the K, where its arms meet) |
+| Deploy | kipitiny: HTTP through `expose`, the voice port published (`ports`) |
+| RAM | budgets checked by tests, client and server (see Memory budgets) |
+
+## Screens
+
+Two layouts from one app, chosen by width.
+
+- **Desktop (≥ 1024 px)** — four columns: community rail (icons), channel list (text channels, then voice channels
+  with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list
+  while connected (mute, deafen, leave, who is talking).
+- **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
+  screen, members behind a button. The voice bar stays above the composer while connected.
+- **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
+  the last read. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
+  (Shift+Enter newline on desktop; a send button on phones).
+- **Voice channel** — the people in it, a ring while each talks, mute and deafen per person; joining needs one tap,
+  so the browser's microphone prompt follows a user gesture.
+- **Community settings** — name, icon, channels (add, rename, reorder, delete), members and roles, invite links.
+- **Me** — profile, devices for push and what pushes (mentions, all messages per channel, nothing), sessions,
+  passkeys, language, theme, delete account. Shared with kipitfit where kipitidy has the pieces.
+
+## Features in v1, and what waits
+
+### Communities and channels
+- Anyone signed in creates a community and becomes its owner. Roles: owner, admin, member. Admins manage channels,
+  invites and members (kick, ban); only the owner deletes the community or hands ownership on.
+- Joining is by invite link (`/i/{code}`): optional expiry and use limit, revocable. A banned account can't rejoin.
+- Channels are `text` or `voice`, ordered, all visible to every member in v1 (no private channels yet).
+
+### Messages
+- Send, edit (author), delete (author, or an admin), reply to a message. Body up to 4000 characters.
+- A small markdown subset rendered by our own parser: bold, italic, strikethrough, inline code, code blocks, links,
+  mentions (`@user`, `@everyone` for admins). No HTML, ever.
+- Unread state per channel (last read message id), mention counts on the channel and the community icon.
+- History loads 50 at a time going up; the client keeps at most 200 per channel in memory (see Memory budgets).
+- Typing indicators.
+
+### Voice
+- Join one voice channel at a time; mute, deafen, who is talking, per-person volume on your side.
+- Push-to-talk on desktop while the tab has focus (a browser can't take keys from other apps).
+- Up to 25 people per voice channel in v1.
+
+### Push
+- Mentions, replies to you and (if you turn it on for a channel) every message push to your devices, in your
+  language, unless the tab with that channel is visible. Uses kipitfit's Web Push code unchanged.
+
+### Later, not in v1
+- Direct messages and group DMs (a channel with no community; the data model leaves room).
+- Pictures and files (local disk first, an S3 bucket later through the same media port as kipitfit).
+- Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
+  link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
+
+## Architecture
+
+Same layers and rules as kipitfit (see `CLAUDE.md`): dependencies point inward, enforced by depguard. Entities and
+ports in `internal/domain`, the logic in `internal/usecase/<area>`, adapters in `internal/infrastructure`, handlers
+in `internal/delivery/http`; `cmd/kipitchat` wires them.
+
+```
+cmd/kipitchat/       main.go: config, open db, wire, serve (HTTP and the voice port)
+internal/
+  config/            env → Config (KIPITCHAT_*)
+  ids/               ULIDs
+  domain/            entities, ports, coded errors, permission rules
+  usecase/           auth, communities, channels, messages, reads, voice, push, exports
+  infrastructure/
+    sqlite/          bun models and repositories; WAL, 1 conn, goose, pre-migrate snapshot
+      migrations/
+    security/        bcrypt, as kipitfit
+    webpush/         Web Push sender, as kipitfit
+    sfu/             pion/webrtc: peer connections, track forwarding, the UDP/TCP muxes
+  delivery/
+    http/            net/http ServeMux, JSON, auth middleware
+    ws/              the WebSocket: auth, the hub, events in and out
+web/                 React app, go:embed web/dist
+  src/features/      layout, communities, channels, messages, voice, me, auth, invites
+  src/lib/           API client, socket client, markdown parser, unread store
+```
+
+- **The hub** lives in memory: it knows which connections belong to which user and which communities each user is
+  in. A use case that changes something (`messages.Send`) returns the event; the hub sends it to the members
+  online. One replica, so no broker; the published voice port forces one replica on kipitiny anyway.
+- **Reconnects don't replay.** The socket sends `hello` after every connect; the client then refetches the open
+  channel and the unread counts over HTTP. Simpler than an event log, and a dropped socket loses nothing that is
+  stored.
+- **Voice is an SFU, not a mesh.** Each person sends one Opus stream up; the server forwards it to the others
+  without decoding (no transcoding, little CPU). The voice use case owns the rules (who may join, the 25 cap, mute
+  state); `infrastructure/sfu` owns pion behind a domain port, so use-case tests run on a fake.
+- **Voice networking.** All voice traffic goes through one UDP port (ICE UDP mux, `KIPITCHAT_VOICE_PORT`, default
+  7881) with ICE over TCP on the same port number as a fallback for networks that block UDP. The server announces
+  `KIPITCHAT_PUBLIC_IP` as its candidate (it runs in a container behind the host). The server has a public address,
+  so clients behind NAT reach it without TURN; TURN waits until a real network needs it.
+
+### Stack
+- Go 1.26, `net/http` ServeMux patterns, `log/slog`; `github.com/coder/websocket` for the socket;
+  `github.com/pion/webrtc/v4` for voice.
+- SQLite via `modernc.org/sqlite` (no CGO), bun queries, goose migrations.
+- Accounts, sessions, invites, passkeys, mail: `kipitid/accounts` (see Shared accounts); kipitid sign-in:
+  `kipitid/client`; friends if ever needed: `kipitid/social`.
+- Web Push from kipitfit (RFC 8291 + VAPID, stdlib).
+- React 19 + Vite + TypeScript, Tailwind v4, `@kipit-labs/kipitidy` imported per file, TanStack Query for HTTP data,
+  react-router, a virtualized message list (`@tanstack/react-virtual`).
+- react-i18next with `en.json` + `fr.json`; API and socket errors carry a `code`; tests fail on a missing key.
+- PWA: manifest and icons, a hand-written service worker as kipitfit's (app shell offline, `/api` never cached for
+  messages: an old message list would look live).
+- Image `ghcr.io/kipit-labs/kipitchat`, deployed on kipitiny with `ports: ["7881:7881/udp", "7881:7881/tcp"]` and
+  `/data` on a volume; kipitiny's backups cover the SQLite file.
+
+## Shared accounts
+
+kipitid, kipitfit, kipitrek and kipitchat run the same account logic, from the `accounts` module in the kipitid repo
+(kipitid#74): kipitid's own account rules, the most complete copy (setup token, invites, registration, sessions,
+resets, email verification, bans, passkeys, second factors, audit), generic over each app's user type, with
+`accountstest` (the contract every storage adapter passes), `accountshttp` (the routes, cookie and limiter) and
+`@kipit-labs/accounts` (the pages). An app keeps only its SQL, migrations, its own user columns and wiring.
+
+Order (kipitid#74): kipitid's server moves onto the module first, its tests unchanged; then provider sign-in and
+linking, `accountshttp`, the UI package; then kipitfit, kipitrek (which converges on the same behaviour: setup token,
+invites table) and kipitchat.
+
+## Data model
+
+SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `push_subscriptions`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's |
+| `communities` | name, icon, owner_id | |
+| `members` | community_id, user_id, role (owner\|admin\|member), nick, joined_at | primary key (community_id, user_id) |
+| `bans` | community_id, user_id, by, reason | |
+| `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential |
+| `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
+| `messages` | channel_id, author_id, body, reply_to, edited_at, deleted_at | a delete keeps the row with an empty body, so replies still point somewhere |
+| `mentions` | message_id, user_id | written on send and edit, from the parsed body; drives mention counts and push |
+| `read_states` | user_id, channel_id, last_read_id | unread = messages with id > last_read_id |
+| `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | default mentions |
+
+Voice state (who is in which channel, mute) stays in memory: it means nothing after a restart.
+
+## HTTP API and socket
+
+JSON, session cookie, as kipitfit. Planned:
+
+| Method | Path | Does |
+|---|---|---|
+| GET POST | `/api/communities` | yours; create one |
+| GET PATCH DELETE | `/api/communities/{id}` | with its channels and your unread counts; owner deletes |
+| GET DELETE | `/api/communities/{id}/members[/{user}]` | list; kick (admin) or leave (yourself) |
+| PUT DELETE | `/api/communities/{id}/bans/{user}` | admin |
+| GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
+| GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
+| POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
+| GET | `/api/channels/{id}/messages?before=&after=` | 50 a page |
+| POST PATCH DELETE | `/api/channels/{id}/messages[/{msg}]` | `POST` takes a client ULID, so a resend after a dropped network is idempotent |
+| PUT | `/api/channels/{id}/read` | `{last_read_id}` |
+| PUT | `/api/channels/{id}/notify` | `{level}` |
+| GET | `/api/ws` | the WebSocket |
+
+Socket frames are JSON `{"t": "<type>", "d": {…}}`. Server to client: `hello`, `message.new`, `message.edit`,
+`message.delete`, `typing`, `read` (from your other devices), `channel.*`, `member.*`, `community.*`,
+`voice.state`, `voice.answer`, `voice.candidate`, `error`. Client to server: `typing`, `voice.join`, `voice.offer`,
+`voice.candidate`, `voice.mute`, `voice.leave`. Sending messages stays on HTTP, so it has status codes, retries and
+the same tests as every other write.
+
+## Rules of the domain
+
+- **Permissions** are one function in `domain` (`Can(member, action)`), tested as a table; handlers and the hub
+  both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
+- **Rate limits** per user: 5 messages per 5 s per channel, 10 invites joined per hour; answer `rate_limited` with
+  `retry_after`.
+- **Mentions** come from the parsed body, never from the client's list. `@everyone` from a non-admin is plain text.
+- **Edits** keep no history in v1; `edited_at` shows "(edited)".
+- **Leaving voice** happens on `voice.leave`, on socket close, and when ICE fails for 15 s.
+
+## Memory budgets
+
+The reason kipitchat exists, so tests hold the numbers (to tune once there is a build):
+
+- **Client:** a Playwright test opens a channel with 10 000 messages, scrolls to the top and back, and fails if the
+  JS heap (`performance.memory`, Chromium) passes 60 MB.
+- **Server:** a Go benchmark holds 1 000 idle sockets and fails above 30 MB of heap; one with 25 people in a voice
+  channel reports heap and CPU per person.
+- No library goes in for a few lines: markdown, emoji shortcodes and the time format are our own small code with
+  vitest tests.
+
+## Testing
+
+kipitfit's five layers and rules, unchanged (`make cover`, `make e2e`, `make lint` pass before a change is done),
+plus:
+
+- **Socket contract:** `internal/delivery/ws` tests on the real store: who gets which event, nothing for
+  non-members, auth on connect.
+- **Voice journey:** `cmd/kipitchat/journey_voice_test.go` joins two pion clients through the real `wire()` and
+  checks audio packets reach the other one.
+- **UI voice:** Playwright in Chromium with fake media (`--use-fake-device-for-media-stream`): two pages join a voice
+  channel and see each other talking. WebKit runs the text journeys; voice on an iPhone is tested by hand.
+- Two-browser journeys for live messages: one page sends, the other sees it without reloading.
+
+## Build order
+
+One PR stack per phase.
+
+0. **`kipitid/accounts` and `@kipit-labs/accounts`** — in the kipitid repo (kipitid#74, see Shared accounts);
+   kipitid, then kipitfit and kipitrek move onto them.
+1. **Skeleton from kipitfit** — config, ids, sqlite, accounts from the module, kipitid sign-in, middleware, embed,
+   React shell with both layouts, i18n with the missing-key tests. Docker image, CI, release workflow. Deployed on
+   kipitiny. Slot 7 added to the kipit-labs site.
+2. **Communities and channels** — create, invite links, join, roles, kick and ban, channels.
+3. **Messages and the socket** — send, edit, delete, reply, history, the hub, typing, the markdown parser, the
+   client memory cap and the client RAM test.
+4. **Unreads and push** — read states, mention counts, notify levels, Web Push.
+5. **Voice** — SFU, signalling, join and leave, mute and deafen, talking ring, push-to-talk, the voice journeys.
+   Tested on a real iPhone and Android phone before it's called done.
+6. **PWA polish** — install card, offline shell, server memory benchmarks.
+7. **After v1** — DMs, then pictures and files.
+
+## Open questions
+
+- **iPhone voice in the background** — iOS may stop the microphone when the PWA leaves the screen; to measure in
+  phase 5, and say so in the app if it does.
