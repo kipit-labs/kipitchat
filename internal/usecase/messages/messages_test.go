@@ -3,6 +3,7 @@ package messages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,28 @@ func TestSendRateLimited(t *testing.T) {
 	send(t, s, "mem", "later")
 }
 
+// Across channels, 10 messages per 5 seconds per person.
+func TestSendRateLimitedAcrossChannels(t *testing.T) {
+	s, _, _ := club(t)
+	at := time.Now()
+	s.sends.Now = func() time.Time { return at }
+	s.allSends.Now = s.sends.Now
+	for i, ch := range []string{"gen", "gen", "gen", "gen", "chat", "chat", "chat", "chat", "news", "news"} {
+		if _, _, err := s.Send(ctx, "mem", ch, Draft{Nonce: fmt.Sprint(i), Body: "x"}); err != nil {
+			t.Fatalf("message %d: %v", i, err)
+		}
+	}
+	_, _, err := s.Send(ctx, "mem", "news", Draft{Nonce: "eleventh", Body: "x"})
+	var ce *domain.Error
+	if !errors.As(err, &ce) || ce.Code != "rate_limited" {
+		t.Fatalf("eleventh: %v", err)
+	}
+	at = at.Add(sendWindow)
+	if _, _, err := s.Send(ctx, "mem", "news", Draft{Nonce: "later", Body: "x"}); err != nil {
+		t.Errorf("later: %v", err)
+	}
+}
+
 // Only the author edits; the author or an admin deletes; a deleted message is gone for both.
 func TestEditAndDelete(t *testing.T) {
 	s, msgs, members := club(t)
@@ -162,6 +185,7 @@ func TestHistoryAndTyping(t *testing.T) {
 	for i := range PageSize + 2 {
 		all = append(all, send(t, s, []string{"own", "adm", "mem"}[i%3], strings.Repeat("m", i+1)))
 		s.sends.Now = func() time.Time { return time.Now().Add(time.Duration(i) * sendWindow) }
+		s.allSends.Now = s.sends.Now
 	}
 	page, err := s.History(ctx, "mem", "gen", "", "")
 	if err != nil || len(page) != PageSize || page[0].ID != all[2].ID || page[PageSize-1].ID != all[PageSize+1].ID {

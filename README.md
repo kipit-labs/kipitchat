@@ -155,7 +155,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
-| POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel (`rate_limited`). |
+| POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
