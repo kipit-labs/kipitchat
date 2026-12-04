@@ -1,0 +1,64 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link2Off, Users } from "lucide-react";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useParams } from "react-router";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
+import { Loading } from "@kipit-labs/kipitidy/loading";
+
+import { errorMessage } from "@/lib/errors";
+import { Page } from "@/features/layout/Layout";
+
+import { communitiesApi, keys } from "./api";
+
+/** An invite link (/i/{code}): the community it leads to, its size, and joining it. */
+export function Invite() {
+  const { t } = useTranslation();
+  const { code = "" } = useParams();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const preview = useQuery({ queryKey: ["invite", code], queryFn: () => communitiesApi.preview(code) });
+  const join = useMutation({
+    meta: { error: false },
+    mutationFn: () => communitiesApi.join(code),
+    onSuccess: async (c) => {
+      await qc.invalidateQueries({ queryKey: keys.communities });
+      void navigate(`/c/${c.id}`, { replace: true });
+    },
+  });
+  const name = preview.data?.name;
+  useEffect(() => {
+    document.title = `${name ?? t("invite.title")} · kipitchat`;
+  }, [name, t]);
+
+  return (
+    <Page>
+      {preview.isPending ? (
+        <Loading />
+      ) : preview.isError ? (
+        <div className="py-12">
+          <h1 className="sr-only">{t("invite.title")}</h1>
+          <EmptyState icon={Link2Off} title={t("invite.invalid")} description={errorMessage(preview.error)} />
+        </div>
+      ) : (
+        <div className="mx-auto flex max-w-sm flex-col items-center gap-4 py-12 text-center">
+          <p className="text-sm text-muted-foreground">{t("invite.invited")}</p>
+          <h1 className="font-heading text-2xl font-semibold wrap-break-word">{preview.data.name}</h1>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Users className="size-4" aria-hidden />
+            {t("invite.members", { count: preview.data.members })}
+          </p>
+          <Button className="w-full" loading={join.isPending} onClick={() => join.mutate()}>
+            {t("invite.join")}
+          </Button>
+          {join.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {errorMessage(join.error)}
+            </p>
+          )}
+        </div>
+      )}
+    </Page>
+  );
+}

@@ -14,6 +14,9 @@ import { App } from "./App";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { AdminInvites, AdminLayout, AdminMembers } from "./features/admin/Admin";
+import { Community } from "./features/communities/Community";
+import { Invite } from "./features/communities/Invite";
+import { CommunitySettings } from "./features/communities/settings/Settings";
 import { Home } from "./features/layout/Home";
 import { Me } from "./features/me/Me";
 
@@ -51,6 +54,10 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: "settings", element: <Me /> },
+      { path: "c/:community", element: <Community /> },
+      { path: "c/:community/settings", element: <CommunitySettings /> },
+      { path: "c/:community/:channel", element: <Community /> },
+      { path: "i/:code", element: <Invite /> },
       {
         path: "admin",
         element: <AdminLayout />,

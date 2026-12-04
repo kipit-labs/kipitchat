@@ -1,6 +1,9 @@
 {
   "common": {
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer"
   },
   "nav": {
     "main": "Principal",
@@ -17,6 +20,137 @@
     "noChannelDescription": "Choisissez un salon pour le lire et y écrire.",
     "members": "Membres",
     "noMembers": "Les membres de la communauté s'affichent ici."
+  },
+  "communities": {
+    "title": "Communautés",
+    "name": "Nom",
+    "create": "Créer une communauté",
+    "createTitle": "Créer une communauté",
+    "createDescription": "Elle sera à vous, avec un premier salon, general. Invitez du monde une fois créée.",
+    "createSubmit": "Créer"
+  },
+  "community": {
+    "notFound": "Communauté introuvable",
+    "notFoundDescription": "Elle n'existe pas, ou vous n'en faites pas partie.",
+    "settings": "Réglages de la communauté",
+    "channels": "Salons",
+    "textChannels": "Salons textuels",
+    "voiceChannels": "Salons vocaux",
+    "backToChannels": "Retour aux salons",
+    "general": "Général",
+    "renamed": "Communauté renommée",
+    "dangerZone": "Zone de danger",
+    "delete": "Supprimer la communauté",
+    "deleteTitle": "Supprimer {{name}} ?",
+    "deleteDescription": "La communauté disparaît pour tout le monde, avec ses salons, ses membres et ses invitations. C'est définitif.",
+    "typeName": "Tapez « {{name}} » pour confirmer",
+    "leave": "Quitter la communauté",
+    "leaveTitle": "Quitter {{name}} ?",
+    "leaveDescription": "Il vous faudra une nouvelle invitation pour revenir."
+  },
+  "channel": {
+    "messagesSoon": "Pas encore de messages",
+    "messagesSoonDescription": "Les messages arrivent dans la prochaine version de kipitchat.",
+    "voiceSoon": "La voix arrive plus tard",
+    "voiceSoonDescription": "Les salons vocaux ouvrent dans une version ultérieure de kipitchat."
+  },
+  "roles": {
+    "owner": "Propriétaire",
+    "admin": "Admin",
+    "member": "Membre"
+  },
+  "channels": {
+    "title": "Salons",
+    "add": "Ajouter un salon",
+    "addTitle": "Ajouter un salon",
+    "name": "Nom du salon",
+    "kind": "Type",
+    "text": "Textuel",
+    "voice": "Vocal",
+    "moveUp": "Monter {{name}}",
+    "moveDown": "Descendre {{name}}",
+    "rename": "Renommer {{name}}",
+    "renameTitle": "Renommer {{name}}",
+    "delete": "Supprimer {{name}}",
+    "deleteTitle": "Supprimer {{name}} ?",
+    "deleteDescription": "Le salon disparaît pour tout le monde. C'est définitif.",
+    "none": "Aucun salon pour l'instant."
+  },
+  "invites": {
+    "title": "Liens d'invitation",
+    "description": "Toute personne qui a un lien rejoint la communauté. Un lien cesse de marcher une fois révoqué, expiré ou épuisé, ou quand la personne qui l'a créé n'est plus admin.",
+    "expiresAfter": "Expire après",
+    "maxUses": "Utilisations max",
+    "noLimit": "Sans limite",
+    "create": "Créer un lien d'invitation",
+    "live": "Liens d'invitation",
+    "copy": "Copier le lien",
+    "copied": "Lien copié",
+    "revoke": "Révoquer",
+    "revokeOf": "Révoquer {{link}}",
+    "revokeTitle": "Révoquer ce lien d'invitation ?",
+    "revokeDescription": "Plus personne ne pourra rejoindre avec.",
+    "none": "Aucun lien d'invitation pour l'instant.",
+    "usesOf_one": "{{count}} utilisation sur {{max}}",
+    "usesOf_many": "{{count}} utilisations sur {{max}}",
+    "usesOf_other": "{{count}} utilisations sur {{max}}",
+    "uses_one": "{{count}} utilisation",
+    "uses_many": "{{count}} utilisations",
+    "uses_other": "{{count}} utilisations",
+    "expires": "expire le {{date}}",
+    "never": "n'expire jamais",
+    "age": {
+      "0": "Jamais",
+      "1800": "30 minutes",
+      "3600": "1 heure",
+      "86400": "1 jour",
+      "604800": "7 jours"
+    }
+  },
+  "members": {
+    "you": "Vous",
+    "actions": "Actions pour {{name}}",
+    "done": "C'est fait",
+    "make": {
+      "admin": "Nommer admin",
+      "member": "Rendre membre",
+      "owner": "Céder la propriété"
+    },
+    "kick": "Expulser",
+    "ban": "Bannir",
+    "confirm": {
+      "owner": {
+        "title": "Céder la communauté à {{name}} ?",
+        "description": "{{name}} en devient propriétaire, et vous admin. Seule cette personne pourra vous la rendre.",
+        "submit": "Céder"
+      },
+      "kick": {
+        "title": "Expulser {{name}} ?",
+        "description": "{{name}} quitte la communauté, et peut revenir avec une invitation.",
+        "submit": "Expulser"
+      },
+      "ban": {
+        "title": "Bannir {{name}} ?",
+        "description": "{{name}} quitte la communauté, et ne peut plus revenir tant que le bannissement tient.",
+        "submit": "Bannir"
+      }
+    }
+  },
+  "bans": {
+    "title": "Bannissements",
+    "description": "Les personnes bannies ne peuvent pas revenir, même avec une invitation.",
+    "none": "Personne n'est banni.",
+    "lift": "Lever le bannissement",
+    "liftOf": "Lever le bannissement de {{name}}"
+  },
+  "invite": {
+    "title": "Invitation",
+    "invalid": "Cette invitation ne marche pas",
+    "invited": "Vous êtes invité à rejoindre",
+    "members_one": "{{count}} membre",
+    "members_many": "{{count}} membres",
+    "members_other": "{{count}} membres",
+    "join": "Rejoindre la communauté"
   },
   "errors": {
     "generic": "Une erreur s'est produite",

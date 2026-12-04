@@ -1,16 +1,22 @@
+import { useQuery } from "@tanstack/react-query";
 import { Hash, MessagesSquare, Users } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
+import { communitiesApi, initials, keys } from "@/features/communities/api";
+import { CreateCommunity } from "@/features/communities/Rail";
+
 /**
- * A community's columns: its channels, the open channel, and who is in it (toggled). From lg side by side; on phones
- * the channels alone, a channel opening full screen. Empty until communities and channels come (phases 2 and 3).
+ * Home: your communities, and from lg the empty channel and members columns beside them (members toggled). On phones
+ * the communities alone; each opens its own columns (Community).
  */
 export function Home() {
   const { t } = useTranslation();
+  const communities = useQuery({ queryKey: keys.communities, queryFn: communitiesApi.list });
   const [members, setMembers] = useState(true);
   return (
     <div className="flex min-h-0 flex-1">
@@ -21,7 +27,29 @@ export function Home() {
           </h1>
         </header>
         <div className="flex-1 overflow-y-auto p-3">
-          <EmptyState icon={Users} title={t("home.noCommunity")} description={t("home.noCommunityDescription")} />
+          {communities.data?.length ? (
+            <ul aria-labelledby="channels-title" className="space-y-1">
+              {communities.data.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/c/${c.id}`} className="flex h-10 items-center gap-3 rounded-md px-2 text-sm font-medium hover:bg-accent">
+                    <span aria-hidden className="flex size-8 items-center justify-center rounded-lg bg-muted text-xs font-semibold">
+                      {initials(c.name)}
+                    </span>
+                    <span className="truncate">{c.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            communities.data && (
+              <EmptyState
+                icon={Users}
+                title={t("home.noCommunity")}
+                description={t("home.noCommunityDescription")}
+                action={<CreateCommunity trigger={<Button>{t("communities.create")}</Button>} />}
+              />
+            )
+          )}
         </div>
       </section>
       <section aria-labelledby="channel-title" className="hidden min-w-0 flex-1 flex-col lg:flex">

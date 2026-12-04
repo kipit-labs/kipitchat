@@ -1,6 +1,9 @@
 {
   "common": {
-    "retry": "Retry"
+    "retry": "Retry",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete"
   },
   "nav": {
     "main": "Main",
@@ -17,6 +20,134 @@
     "noChannelDescription": "Pick a channel to read and write in it.",
     "members": "Members",
     "noMembers": "Who is in the community shows here."
+  },
+  "communities": {
+    "title": "Communities",
+    "name": "Name",
+    "create": "Create a community",
+    "createTitle": "Create a community",
+    "createDescription": "You'll own it, with a first channel, general. Invite people once it's made.",
+    "createSubmit": "Create"
+  },
+  "community": {
+    "notFound": "Community not found",
+    "notFoundDescription": "It doesn't exist, or you're not in it.",
+    "settings": "Community settings",
+    "channels": "Channels",
+    "textChannels": "Text channels",
+    "voiceChannels": "Voice channels",
+    "backToChannels": "Back to channels",
+    "general": "General",
+    "renamed": "Community renamed",
+    "dangerZone": "Danger zone",
+    "delete": "Delete community",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "The community goes for everyone, with its channels, members and invites. This can't be undone.",
+    "typeName": "Type \"{{name}}\" to confirm",
+    "leave": "Leave community",
+    "leaveTitle": "Leave {{name}}?",
+    "leaveDescription": "You'll need a new invite to come back."
+  },
+  "channel": {
+    "messagesSoon": "No messages yet",
+    "messagesSoonDescription": "Messages come in the next version of kipitchat.",
+    "voiceSoon": "Voice comes later",
+    "voiceSoonDescription": "Voice channels open in a later version of kipitchat."
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member"
+  },
+  "channels": {
+    "title": "Channels",
+    "add": "Add channel",
+    "addTitle": "Add a channel",
+    "name": "Channel name",
+    "kind": "Kind",
+    "text": "Text",
+    "voice": "Voice",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "rename": "Rename {{name}}",
+    "renameTitle": "Rename {{name}}",
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "The channel goes for everyone. This can't be undone.",
+    "none": "No channel yet."
+  },
+  "invites": {
+    "title": "Invite links",
+    "description": "Anyone with a link joins the community. A link stops working when it's revoked, expires or is used up, or when whoever made it is no longer an admin.",
+    "expiresAfter": "Expires after",
+    "maxUses": "Max uses",
+    "noLimit": "No limit",
+    "create": "Create invite link",
+    "live": "Invite links",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "revoke": "Revoke",
+    "revokeOf": "Revoke {{link}}",
+    "revokeTitle": "Revoke this invite link?",
+    "revokeDescription": "Nobody can join with it any more.",
+    "none": "No invite link yet.",
+    "usesOf_one": "{{count}} of {{max}} use",
+    "usesOf_other": "{{count}} of {{max}} uses",
+    "uses_one": "{{count}} use",
+    "uses_other": "{{count}} uses",
+    "expires": "expires {{date}}",
+    "never": "never expires",
+    "age": {
+      "0": "Never",
+      "1800": "30 minutes",
+      "3600": "1 hour",
+      "86400": "1 day",
+      "604800": "7 days"
+    }
+  },
+  "members": {
+    "you": "You",
+    "actions": "Actions for {{name}}",
+    "done": "Done",
+    "make": {
+      "admin": "Make admin",
+      "member": "Make member",
+      "owner": "Hand on ownership"
+    },
+    "kick": "Kick",
+    "ban": "Ban",
+    "confirm": {
+      "owner": {
+        "title": "Hand {{name}} the community?",
+        "description": "{{name}} becomes its owner, and you an admin. Only they can give it back.",
+        "submit": "Hand on"
+      },
+      "kick": {
+        "title": "Kick {{name}}?",
+        "description": "{{name}} leaves the community, and can join again with an invite.",
+        "submit": "Kick"
+      },
+      "ban": {
+        "title": "Ban {{name}}?",
+        "description": "{{name}} leaves the community, and can't join again until the ban is lifted.",
+        "submit": "Ban"
+      }
+    }
+  },
+  "bans": {
+    "title": "Bans",
+    "description": "Banned people can't join again, even with an invite.",
+    "none": "Nobody is banned.",
+    "lift": "Lift ban",
+    "liftOf": "Lift the ban of {{name}}"
+  },
+  "invite": {
+    "title": "Invite",
+    "invalid": "This invite doesn't work",
+    "invited": "You're invited to join",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "join": "Join community"
   },
   "errors": {
     "generic": "Something went wrong",
