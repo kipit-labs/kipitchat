@@ -1,0 +1,170 @@
+package ws
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+const (
+	// StatusSignedOut closes a socket whose session ended: the client signs in again rather than reconnect.
+	StatusSignedOut websocket.StatusCode = 4001
+	// writeTimeout bounds a write to a client.
+	writeTimeout = 10 * time.Second
+	// typingEvery is how often a socket's typing frames are passed on, at most.
+	typingEvery = time.Second
+)
+
+// conn is one socket: a reader of the client's frames, and a writer of its events, which the hub queues in out.
+type conn struct {
+	h                 *Hub
+	ws                *websocket.Conn
+	user, name, token string
+	out               chan []byte
+	// drop ends the socket without a word: Serve returns.
+	drop    context.CancelFunc
+	typed   time.Time
+	closing sync.Once
+}
+
+// Serve upgrades r to the socket of user, whose session token is token, and serves it until either side closes it.
+// The upgrade checks the Origin is the app's own host. ErrTooManySockets, before upgrading, for a user who holds
+// enough already.
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, user, name, token string) error {
+	if h.full(user) {
+		return ErrTooManySockets
+	}
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return nil // Accept answered: a cross-origin request, or not a WebSocket one
+	}
+	defer func() { _ = ws.CloseNow() }()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	c := &conn{h: h, ws: ws, user: user, name: name, token: token, out: make(chan []byte, h.o.Buffer), drop: cancel}
+	if !h.add(c) { // another socket of theirs opened meanwhile
+		_ = ws.Close(websocket.StatusTryAgainLater, ErrTooManySockets.Code)
+		return nil
+	}
+	defer h.remove(c)
+	ws.SetReadLimit(h.o.ReadLimit)
+	c.send(encode(Hello, map[string]string{"user_id": user}))
+	go c.write(ctx)
+	c.read(ctx)
+	return nil
+}
+
+// send queues an event; a client that doesn't read fast enough to leave room is dropped at once, so the hub never
+// waits.
+func (c *conn) send(b []byte) {
+	select {
+	case c.out <- b:
+	default:
+		c.drop()
+	}
+}
+
+// close closes the socket with code, without waiting for the client: Serve ends once the read fails.
+func (c *conn) close(code websocket.StatusCode, reason string) {
+	c.closing.Do(func() { go func() { _ = c.ws.Close(code, reason) }() })
+}
+
+func (c *conn) write(ctx context.Context) {
+	defer c.drop()
+	beat := time.NewTicker(c.h.o.Heartbeat)
+	defer beat.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case b := <-c.out:
+			wctx, done := context.WithTimeout(ctx, writeTimeout)
+			err := c.ws.Write(wctx, websocket.MessageText, b)
+			done()
+			if err != nil {
+				return
+			}
+		case <-beat.C:
+			pctx, done := context.WithTimeout(ctx, c.h.o.Heartbeat)
+			err := c.ws.Ping(pctx)
+			done()
+			if err != nil {
+				c.close(websocket.StatusGoingAway, "no heartbeat")
+				return
+			}
+			c.checkSession(ctx)
+		}
+	}
+}
+
+// checkSession closes the socket if its session ended.
+func (c *conn) checkSession(ctx context.Context) {
+	if _, err := c.h.o.Authenticate(ctx, c.token); domain.IsKind(err, domain.ErrUnauthorized) {
+		c.close(StatusSignedOut, "signed out")
+	} else if err != nil && ctx.Err() == nil {
+		c.h.o.Log.Warn("hub: session check", "err", err)
+	}
+}
+
+func (c *conn) read(ctx context.Context) {
+	for {
+		typ, b, err := c.ws.Read(ctx) // a frame over ReadLimit closes the socket
+		if err != nil {
+			return
+		}
+		var f struct {
+			T string
+			D json.RawMessage
+		}
+		if typ != websocket.MessageText || json.Unmarshal(b, &f) != nil || f.T != Typing {
+			c.fail(errInvalidFrame)
+			continue
+		}
+		var d struct {
+			ChannelID string `json:"channel_id"`
+		}
+		if err := json.Unmarshal(f.D, &d); err != nil {
+			c.fail(errInvalidFrame)
+			continue
+		}
+		c.typing(ctx, d.ChannelID)
+	}
+}
+
+// typing tells the channel's community I'm typing there, if I may write in it, at most every typingEvery.
+func (c *conn) typing(ctx context.Context, channelID string) {
+	if time.Since(c.typed) < typingEvery {
+		return
+	}
+	c.typed = time.Now()
+	community, err := c.h.o.Typing(ctx, c.user, channelID)
+	if err != nil {
+		c.fail(err)
+		return
+	}
+	c.h.Publish(ctx, community, Typing, map[string]string{"community_id": community, "channel_id": channelID, "user_id": c.user,
+		"name": c.name}, c.user)
+}
+
+// fail answers a frame with the error's code.
+func (c *conn) fail(err error) {
+	code := accountshttp.CodeInternal
+	var ce *domain.Error
+	switch {
+	case errors.As(err, &ce):
+		code = ce.Code
+	case domain.IsKind(err, domain.ErrNotFound):
+		code = accountshttp.CodeNotFound
+	default:
+		c.h.o.Log.Error("hub: frame", "err", err)
+	}
+	c.send(encode(Error, map[string]string{"code": code}))
+}
