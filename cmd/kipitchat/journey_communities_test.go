@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"testing"
@@ -103,6 +104,7 @@ func TestJourneyCommunityAccess(t *testing.T) {
 		// For the member, the admin and the owner; outsiders get notFound (or outsiders when set).
 		member, admin, owner int
 		outsiders            int
+		banned               int    // for the banned, when it isn't outsiders
 		before               func() // before an allowed call
 		path2                func() string
 	}
@@ -144,6 +146,8 @@ func TestJourneyCommunityAccess(t *testing.T) {
 			admin: 201, owner: 201},
 		{method: "PATCH", path: "/api/channels/" + general, body: map[string]string{"name": "general"}, member: forbidden, admin: 200, owner: 200},
 		{method: "DELETE", member: forbidden, admin: 204, owner: 204, path2: scratch},
+		// Last: outsiders join.
+		{method: "POST", path: "/api/invites/" + invite.Code, member: 200, admin: 200, owner: 200, outsiders: 200, banned: forbidden},
 	}
 	for _, r := range rows {
 		path := r.path
@@ -155,7 +159,7 @@ func TestJourneyCommunityAccess(t *testing.T) {
 				name string
 				c    *client
 				want int
-			}{{"outsider", p.outsider, r.outsiders}, {"banned", p.banned, r.outsiders}, {"kicked", p.kicked, r.outsiders},
+			}{{"outsider", p.outsider, r.outsiders}, {"banned", p.banned, cmp.Or(r.banned, r.outsiders)}, {"kicked", p.kicked, r.outsiders},
 				{"member", p.member, r.member}, {"admin", p.admin, r.admin}, {"owner", p.owner, r.owner}}
 			for _, who := range callers {
 				status := who.want
@@ -180,7 +184,9 @@ func TestJourneyCommunityAccess(t *testing.T) {
 				switch {
 				case res.status != status:
 					t.Errorf("%s: %d %s, want %d", who.name, res.status, res, status)
-				case status == notFound && res.code() != "not_found", status == forbidden && res.code() != "not_allowed":
+				case who.c == p.banned && r.banned != no && res.code() != "banned_from_community":
+					t.Errorf("%s: code %s", who.name, res.code())
+				case status == notFound && res.code() != "not_found", status == forbidden && who.c != p.banned && res.code() != "not_allowed":
 					t.Errorf("%s: code %s", who.name, res.code())
 				}
 			}
