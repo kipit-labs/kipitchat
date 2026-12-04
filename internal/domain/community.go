@@ -141,8 +141,7 @@ type CommunityRepository interface {
 	// HandOn makes member to the owner, and the owner from an admin, in one go.
 	HandOn(ctx context.Context, communityID, from, to string) error
 
-	// BanUser bans b's user and takes them out of the community, never the owner (ErrConflict); ErrNotFound for no
-	// such user.
+	// BanUser takes b's user, a member, out of the community and bans them, never the owner: ErrNotFound otherwise.
 	BanUser(ctx context.Context, b Ban) error
 	Unban(ctx context.Context, communityID, userID string) error
 	Bans(ctx context.Context, communityID string) ([]Ban, error)

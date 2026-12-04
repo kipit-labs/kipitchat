@@ -125,13 +125,13 @@ func TestBans(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	isKind(t, "ban the owner", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: ana, By: ana}), domain.ErrConflict)
+	isKind(t, "ban the owner", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: ana, By: ana}), domain.ErrNotFound)
 	isKind(t, "ban no one", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: "nope", By: ana}), domain.ErrNotFound)
 	isKind(t, "ban", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: bo, By: ana, Reason: "spam"}), nil)
 	isKind(t, "banned is out", func() error { _, err := s.Member(ctx, club, bo); return err }(), domain.ErrNotFound)
-	isKind(t, "ban again, new reason", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: bo, By: ana, Reason: "flood"}), nil)
+	isKind(t, "ban again", s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: bo, By: ana, Reason: "flood"}), domain.ErrNotFound)
 	bans, err := s.Bans(ctx, club)
-	if err != nil || len(bans) != 1 || bans[0].UserID != bo || bans[0].Name != "Bo" || bans[0].Reason != "flood" || bans[0].By != ana {
+	if err != nil || len(bans) != 1 || bans[0].UserID != bo || bans[0].Name != "Bo" || bans[0].Reason != "spam" || bans[0].By != ana {
 		t.Fatalf("bans = %+v, %v", bans, err)
 	}
 	_, err = s.JoinCommunity(ctx, code, bo)
@@ -235,8 +235,12 @@ func TestChannels(t *testing.T) {
 	if chs, _ := s.Channels(ctx, club); chs[0].ID != news.ID || chs[2].ID != voice.ID {
 		t.Fatalf("ordered = %+v", chs)
 	}
-	for _, order := range [][]string{{news.ID, general.ID}, {news.ID, news.ID, voice.ID}, {news.ID, general.ID, voice.ID, "x"}, nil} {
+	for _, order := range [][]string{{news.ID, general.ID}, {news.ID, news.ID, voice.ID}, nil} {
 		isKind(t, "bad order", s.OrderChannels(ctx, club, order), domain.ErrInvalid)
+	}
+	otherChs, _ := s.Channels(ctx, newCommunity(t, s, newUser(t, s, "Bo")))
+	for _, foreign := range []string{"x", otherChs[0].ID} {
+		isKind(t, "order with "+foreign, s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID, foreign}), domain.ErrNotFound)
 	}
 
 	isKind(t, "rename", s.RenameChannel(ctx, news.ID, "announcements"), nil)

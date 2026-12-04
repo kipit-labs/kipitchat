@@ -166,24 +166,16 @@ func handOnOwned(ctx context.Context, tx bun.Tx, userID string) error {
 	return nil
 }
 
-// BanUser takes the user out of the community and bans them, or updates the reason of a ban. ErrConflict for the
-// owner, ErrNotFound for no such user.
+// BanUser takes a member out of the community and bans them: ErrNotFound for the owner or someone not a member.
 func (s *Store) BanUser(ctx context.Context, b domain.Ban) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", b.CommunityID, b.UserID).
-			Where(notOwner).Exec(ctx)
-		if err != nil {
+		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("community_id = ? AND user_id = ?", b.CommunityID, b.UserID).
+			Where(notOwner).Exec(ctx)); err != nil {
+			return err
+		}
+		if _, err := tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason,
+			CreatedAt: now()}).Exec(ctx); err != nil {
 			return mapErr(err)
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			if owner, err := tx.NewSelect().Model((*communityRow)(nil)).Where("id = ? AND owner_id = ?", b.CommunityID, b.UserID).
-				Exists(ctx); err != nil || owner {
-				return cmpErr(err, domain.ErrConflict)
-			}
-		}
-		if _, err = tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason, CreatedAt: now()}).
-			On("CONFLICT (community_id, user_id) DO UPDATE").Set("reason = EXCLUDED.reason").Exec(ctx); err != nil {
-			return foreignKey(err)
 		}
 		return revokeInvitesOf(ctx, tx, b.CommunityID, b.UserID)
 	})

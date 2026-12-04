@@ -53,6 +53,11 @@ func (s *Store) OrderChannels(ctx context.Context, communityID string, ids []str
 		if err := tx.NewSelect().Model((*channelRow)(nil)).Column("id").Where("community_id = ?", communityID).Scan(ctx, &have); err != nil {
 			return mapErr(err)
 		}
+		for _, id := range ids {
+			if !slices.Contains(have, id) {
+				return domain.ErrNotFound // another community's, or none
+			}
+		}
 		want := slices.Clone(ids)
 		slices.Sort(have)
 		slices.Sort(want)
