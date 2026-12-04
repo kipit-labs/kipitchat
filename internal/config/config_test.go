@@ -30,6 +30,26 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// Secure cookies follow the app URL's scheme unless set.
+func TestCookieSecure(t *testing.T) {
+	for _, tc := range []struct {
+		appURL, set string
+		want        bool
+	}{
+		{"", "", false},
+		{"http://chat.example.com", "", false},
+		{"https://chat.example.com", "", true},
+		{"https://chat.example.com", "false", false},
+		{"http://chat.example.com", "true", true},
+	} {
+		t.Setenv("KIPITCHAT_APP_URL", tc.appURL)
+		t.Setenv("KIPITCHAT_COOKIE_SECURE", tc.set)
+		if c, err := Load(); err != nil || c.CookieSecure != tc.want {
+			t.Errorf("%q with %q: %v, %v", tc.appURL, tc.set, c.CookieSecure, err)
+		}
+	}
+}
+
 func TestSMTPPort(t *testing.T) {
 	if c, err := Load(); err != nil || c.SMTPPort != 587 || c.SMTPSecurity != "starttls" {
 		t.Errorf("defaults: %d %q %v", c.SMTPPort, c.SMTPSecurity, err)
