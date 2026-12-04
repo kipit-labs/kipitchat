@@ -197,7 +197,8 @@ type Typist = { name: string; until: number };
 function Live({ channel, me }: { channel: string; me: string }) {
   const { t, i18n } = useTranslation();
   const socket = useSocket();
-  const [said, setSaid] = useState("");
+  // What was said last; n alternates a trailing space, so the same words said twice are read out twice.
+  const [said, setSaid] = useState({ text: "", n: 0 });
   const [typists, setTypists] = useState<Map<string, Typist>>(new Map());
   useEffect(() => {
     if (!socket) return;
@@ -208,7 +209,8 @@ function Live({ channel, me }: { channel: string; me: string }) {
         const { user_id: id, name = "" } = d;
         setTypists((m) => new Map(m).set(id, { name, until: Date.now() + typingFor }));
       } else if (f.t === "message.new" && d.author_id !== me) {
-        setSaid(t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: plain(parse(d.body ?? "")).slice(0, 300) }));
+        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: plain(parse(d.body ?? "")).slice(0, 300) });
+        setSaid((s) => ({ text, n: s.n + 1 }));
         setTypists((m) => {
           if (!m.has(d.author_id!)) return m;
           const n = new Map(m);
@@ -228,7 +230,7 @@ function Live({ channel, me }: { channel: string; me: string }) {
   return (
     <>
       <p role="status" className="sr-only">
-        {said}
+        {said.text + (said.n % 2 ? "\u00a0" : "")}
       </p>
       <p className="h-5 shrink-0 truncate px-4 text-xs text-muted-foreground">
         {names.length > 3

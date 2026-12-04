@@ -177,7 +177,7 @@
     "list": "Messages de #{{channel}}",
     "empty": "Pas encore de messages",
     "emptyDescription": "Écrivez le premier message de #{{channel}}.",
-    "actions": "Actions sur le message de {{name}}",
+    "actions": "Actions sur le message de {{name}} à {{time}} : {{text}}",
     "reply": "Répondre",
     "edit": "Modifier",
     "edited": "(modifié)",

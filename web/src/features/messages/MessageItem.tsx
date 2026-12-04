@@ -26,6 +26,12 @@ export type Actions = {
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
+/** The start of a body, as plain text: what tells a message's menu from the next one's. */
+const excerpt = (body: string) => {
+  const text = [...plain(parse(body.slice(0, 200)))]; // a short slice: cheap on every render
+  return text.length > 40 ? `${text.slice(0, 40).join("")}…` : text.join("");
+};
+
 /**
  * A message in the list: its author and time when it starts a group (another author, 5 minutes later, another day, or
  * a reply), what it replies to, its body, and an actions menu (reply, and edit or delete when allowed).
@@ -77,7 +83,7 @@ export function MessageItem({
       <div className="absolute top-0.5 right-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" data-actions={m.id} aria-label={t("messages.actions", { name })}>
+            <Button size="icon-sm" variant="ghost" aria-label={t("messages.actions", { name, time, text: excerpt(m.body) })}>
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
