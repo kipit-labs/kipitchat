@@ -9,10 +9,8 @@ import (
 )
 
 // liveCommunityInvite holds for a community_invites row (alias ci) that still lets people in: not revoked, expired
-// nor used up, and its maker still an admin of the community (an invite is an admin's word).
-const liveCommunityInvite = `ci.revoked_at IS NULL AND (ci.expires_at IS NULL OR ci.expires_at > ?) AND (ci.max_uses = 0 OR ci.uses < ci.max_uses)
-	AND EXISTS (SELECT 1 FROM members AS mk WHERE mk.community_id = ci.community_id AND mk.user_id = ci.created_by
-		AND mk.role IN ('owner', 'admin'))`
+// nor used up. Its maker losing their admin role revoked it (revokeInvitesOf).
+const liveCommunityInvite = `ci.revoked_at IS NULL AND (ci.expires_at IS NULL OR ci.expires_at > ?) AND (ci.max_uses = 0 OR ci.uses < ci.max_uses)`
 
 func (s *Store) CreateCommunityInvite(ctx context.Context, i domain.CommunityInvite) error {
 	row := communityInviteRow{Code: i.Code, CommunityID: i.CommunityID, CreatedBy: i.CreatedBy, MaxUses: i.MaxUses,

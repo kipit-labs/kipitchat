@@ -146,7 +146,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at | primary key (community_id, user_id); a nick comes when something shows one |
 | `bans` | community_id, user_id, banned_by, reason | |
-| `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential |
+| `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
 | `messages` | channel_id, author_id, body, reply_to, edited_at, deleted_at | a delete keeps the row with an empty body, so replies still point somewhere |
 | `mentions` | message_id, user_id | written on send and edit, from the parsed body; drives mention counts and push |

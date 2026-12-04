@@ -152,7 +152,7 @@ func TestBans(t *testing.T) {
 func TestCommunityInvites(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)
-	ana, bo, cy, di := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy"), newUser(t, s, "Di")
+	ana, bo, cy := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy")
 	club := newCommunity(t, s, ana)
 	past, future := time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
 
@@ -185,15 +185,29 @@ func TestCommunityInvites(t *testing.T) {
 		t.Errorf("uses = %d", i.Uses)
 	}
 
-	// Bo's invite stops when bo stops being an admin.
-	isKind(t, "make bo admin", s.SetRole(ctx, club, bo, domain.RoleAdmin), nil)
-	bos := invite(t, s, club, bo, domain.CommunityInvite{})
-	if _, err := s.JoinCommunity(ctx, bos, cy); err != nil {
-		t.Fatal(err)
+	// An admin's invites die with their admin role, however it goes, and stay dead once they are an admin again.
+	for name, lose := range map[string]func(string) error{
+		"demoted": func(u string) error { return s.SetRole(ctx, club, u, domain.RoleMember) },
+		"kicked":  func(u string) error { return s.RemoveMember(ctx, club, u) },
+		"banned":  func(u string) error { return s.BanUser(ctx, domain.Ban{CommunityID: club, UserID: u, By: ana}) },
+	} {
+		u := newUser(t, s, name)
+		_, err := s.JoinCommunity(ctx, many, u)
+		isKind(t, name+" joins", err, nil)
+		isKind(t, name+" made admin", s.SetRole(ctx, club, u, domain.RoleAdmin), nil)
+		code := invite(t, s, club, u, domain.CommunityInvite{})
+		_, err = s.JoinCommunity(ctx, code, newUser(t, s, name+" 1"))
+		isKind(t, name+"'s invite", err, nil)
+		isKind(t, name, lose(u), nil)
+		if name == "demoted" {
+			isKind(t, "admin again", s.SetRole(ctx, club, u, domain.RoleAdmin), nil)
+		}
+		_, err = s.JoinCommunity(ctx, code, newUser(t, s, name+" 2"))
+		isKind(t, name+"'s invite after", err, domain.ErrNotFound)
 	}
-	isKind(t, "demote bo", s.SetRole(ctx, club, bo, domain.RoleMember), nil)
-	_, err = s.JoinCommunity(ctx, bos, di)
-	isKind(t, "a former admin's invite", err, domain.ErrNotFound)
+	if i, _ := s.CommunityInvite(ctx, many); i.Code != many {
+		t.Errorf("ana's invite went too: %+v", i)
+	}
 }
 
 func TestChannels(t *testing.T) {

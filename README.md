@@ -142,7 +142,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | DELETE | `/api/communities/{id}/members/{user}` | admin, or yourself | Kicks someone you outrank (they may join again), or leaves; the owner can't leave (`owner_cannot_leave`). |
 | GET | `/api/communities/{id}/bans` | admin | The bans. |
 | PUT DELETE | `/api/communities/{id}/bans/{user}` | admin | `{reason?}`: bans someone you outrank (out of the community, can't join again), or lifts the ban. |
-| GET POST | `/api/communities/{id}/invites` | admin | The invites that still let people in; make one: `{max_uses?, expires_in?}` (0 for no limit; up to 1000 uses and 30 days, in seconds). An invite stops when its maker is no longer admin. |
+| GET POST | `/api/communities/{id}/invites` | admin | The invites that still let people in; make one: `{max_uses?, expires_in?}` (0 for no limit; up to 1000 uses and 30 days, in seconds). An invite is revoked for good when its maker stops being an admin (demoted, kicked, banned, gone). |
 | DELETE | `/api/communities/{id}/invites/{code}` | admin | Revokes it. |
 | GET | `/api/invites/{code}` | none | The invite link's preview: `{name, members}`; `community_invite_invalid` once used up, expired or revoked. |
 | POST | `/api/invites/{code}` | session | Joins (`banned_from_community` for a banned person); a member already lands in it without using the invite. 10 tries an hour per person (`rate_limited`). |
