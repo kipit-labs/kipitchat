@@ -3,6 +3,7 @@ module github.com/kipit-labs/kipitchat
 go 1.26.11
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/kipit-labs/kipitid/accounts v0.1.2
 	github.com/kipit-labs/kipitid/client v0.5.0

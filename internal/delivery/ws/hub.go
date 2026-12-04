@@ -1,0 +1,179 @@
+// Package ws is the WebSocket: one per signed-in tab, and the hub that sends each event to the members of its
+// community online. Nothing goes through it that isn't stored: a client that missed events refetches over HTTP.
+package ws
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+// Event types the server sends.
+const (
+	Hello         = "hello"
+	MessageNew    = "message.new"
+	MessageEdit   = "message.edit"
+	MessageDelete = "message.delete"
+	Typing        = "typing"
+	MemberRemove  = "member.remove"
+	Error         = "error"
+)
+
+var (
+	ErrTooManySockets = domain.Coded(domain.ErrLimited, "too_many_sockets", "too many tabs open: close one")
+	// errInvalidFrame answers a frame the server doesn't take.
+	errInvalidFrame = domain.Coded(domain.ErrInvalid, "invalid_frame", "the server doesn't take this frame")
+)
+
+// Frame is what goes over the socket, either way.
+type Frame struct {
+	T string `json:"t"`
+	D any    `json:"d"`
+}
+
+// Options are what the hub asks of the app, and its limits.
+type Options struct {
+	// Authenticate is the user id of a session token still valid; an error of kind domain.ErrUnauthorized when it no
+	// longer is.
+	Authenticate func(ctx context.Context, token string) (string, error)
+	// Audience are the members of a community: only they get its events.
+	Audience func(ctx context.Context, communityID string) ([]string, error)
+	// Typing is the community of the channel me types in, an error when me may not.
+	Typing func(ctx context.Context, me, channelID string) (communityID string, err error)
+	Log    *slog.Logger
+
+	// PerUser is how many sockets a user may hold at once (8), one per tab.
+	PerUser int
+	// Buffer is how many events a socket holds while its client reads (64): a client slower than that is dropped.
+	Buffer int
+	// ReadLimit is the biggest frame a client may send, in bytes (4096).
+	ReadLimit int64
+	// Heartbeat is how often the server pings each client and checks its session (30 s); a client that hasn't
+	// answered a ping in Heartbeat is dropped.
+	Heartbeat time.Duration
+}
+
+// Hub knows each user's sockets.
+type Hub struct {
+	o     Options
+	mu    sync.Mutex
+	users map[string]map[*conn]struct{}
+}
+
+func New(o Options) *Hub {
+	o.PerUser = cmpOr(o.PerUser, 8)
+	o.Buffer = cmpOr(o.Buffer, 64)
+	o.ReadLimit = cmpOr(o.ReadLimit, 4096)
+	o.Heartbeat = cmpOr(o.Heartbeat, 30*time.Second)
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	return &Hub{o: o, users: map[string]map[*conn]struct{}{}}
+}
+
+func cmpOr[T comparable](v, def T) T {
+	var zero T
+	if v == zero {
+		return def
+	}
+	return v
+}
+
+// full is whether the user holds PerUser sockets already.
+func (h *Hub) full(user string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.users[user]) >= h.o.PerUser
+}
+
+// add counts c among its user's sockets, unless they hold PerUser already.
+func (h *Hub) add(c *conn) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cs := h.users[c.user]
+	if len(cs) >= h.o.PerUser {
+		return false
+	}
+	if cs == nil {
+		cs = map[*conn]struct{}{}
+		h.users[c.user] = cs
+	}
+	cs[c] = struct{}{}
+	return true
+}
+
+func (h *Hub) remove(c *conn) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.users[c.user], c)
+	if len(h.users[c.user]) == 0 {
+		delete(h.users, c.user)
+	}
+}
+
+// Count is how many sockets are open.
+func (h *Hub) Count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, cs := range h.users {
+		n += len(cs)
+	}
+	return n
+}
+
+// Publish sends the event to the community's members online but except: who they are is read now, so someone who
+// left, was kicked or banned gets nothing more of it.
+func (h *Hub) Publish(ctx context.Context, communityID, t string, d any, except string) {
+	ids, err := h.o.Audience(ctx, communityID)
+	if err != nil {
+		h.o.Log.Error("hub: audience", "community", communityID, "err", err)
+		return
+	}
+	b := encode(t, d)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, id := range ids {
+		if id == except {
+			continue
+		}
+		for c := range h.users[id] {
+			c.send(b)
+		}
+	}
+}
+
+// ToUser sends the event to every socket of the user's.
+func (h *Hub) ToUser(user, t string, d any) {
+	b := encode(t, d)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.users[user] {
+		c.send(b)
+	}
+}
+
+func encode(t string, d any) []byte {
+	b, _ := json.Marshal(Frame{T: t, D: d}) // the app's own values: they encode
+	return b
+}
+
+// Recheck closes the sockets whose session ended: kipitid banned, signed out or deleted their user. The heartbeat
+// checks each socket too, later.
+func (h *Hub) Recheck(ctx context.Context) {
+	h.mu.Lock()
+	var all []*conn
+	for _, cs := range h.users {
+		for c := range cs {
+			all = append(all, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range all {
+		c.checkSession(ctx)
+	}
+}
