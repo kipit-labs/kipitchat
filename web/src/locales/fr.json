@@ -1,0 +1,26 @@
+{
+  "common": {
+    "retry": "Réessayer"
+  },
+  "nav": {
+    "main": "Principal",
+    "home": "Accueil",
+    "settings": "Réglages",
+    "admin": "Admin",
+    "back": "Retour"
+  },
+  "home": {
+    "communities": "Communautés",
+    "noCommunity": "Aucune communauté pour l'instant",
+    "noCommunityDescription": "Les communautés que vous rejoignez et leurs salons s'affichent ici.",
+    "noChannel": "Aucun salon ouvert",
+    "noChannelDescription": "Choisissez un salon pour le lire et y écrire.",
+    "members": "Membres",
+    "noMembers": "Les membres de la communauté s'affichent ici."
+  },
+  "errors": {
+    "generic": "Une erreur s'est produite",
+    "network": "Serveur injoignable. Vérifiez votre connexion.",
+    "invalid_language": "Choisissez l'anglais ou le français."
+  }
+}
