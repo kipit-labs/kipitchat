@@ -228,6 +228,7 @@ One PR stack per phase.
 4. **Unreads and push** — read states, mention counts, notify levels, Web Push.
 5. **Voice** — SFU, signalling, join and leave, mute and deafen, talking ring, push-to-talk, the voice journeys.
    Tested on a real iPhone and Android phone before it's called done.
+   `Permissions-Policy` in `internal/delivery/http/headers.go` says `microphone=()` until then: open it to `(self)`.
 6. **PWA polish** — install card, offline shell, server memory benchmarks.
 7. **After v1** — DMs, then pictures and files.
 

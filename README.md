@@ -1,0 +1,146 @@
+<p align="center"><img src="web/public/icon.svg" alt="" width="96"></p>
+
+<h1 align="center">kipitchat</h1>
+
+<p align="center">
+  <b>Self-hosted chat that stays small.</b><br>
+  Communities with text and voice channels, live messages, mentions that push to your phone.
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/design.md">Design</a>
+</p>
+
+One Go binary with SQLite and the React app embedded, in the spirit of Discord, installed as a PWA on phones and
+desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
+
+**Status: skeleton.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile) and the shell has its
+desktop and phone layouts. Communities, channels, messages, voice and push come next; see
+[docs/design.md](docs/design.md) for the plan.
+
+## Quick start
+
+```sh
+docker compose up --build
+docker compose logs kipitchat | grep setup_token
+```
+
+Open http://localhost:8080, paste the setup token and create the admin account. Admin pages need a second factor:
+set `KIPITCHAT_SECRET_KEY` for authenticator apps, or use a passkey. Invite people from **Admin → Invites**: each
+invite is a link that works once, for 7 days. Set `KIPITCHAT_REGISTRATION_ENABLED=true` to let anyone sign up too.
+
+For development, run `make dev-api` and `make dev-web` side by side, then open http://localhost:5173 (Vite proxies
+`/api` to the Go server on :8080). The setup token is in the `make dev-api` output.
+
+## Configuration
+
+Environment variables, all optional:
+
+| Variable | Default | What |
+|---|---|---|
+| `KIPITCHAT_ADDR` | `:8080` | Listen address for the app and API. |
+| `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db`. Local disk only, never NFS/SMB. |
+| `KIPITCHAT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `KIPITCHAT_APP_URL` | `http://localhost:<port>` | Public URL, used in invite links. Passkeys are bound to its host name: they are off at an IP address, and browsers need HTTPS (or localhost). |
+| `KIPITCHAT_COOKIE_SECURE` | `true` with an `https://` app URL, else `false` | Secure `__Host-` session cookie and HSTS. Set `false` only to test over plain HTTP. |
+| `KIPITCHAT_REGISTRATION_ENABLED` | `false` | `true` lets anyone create an account once the admin exists; invites work either way. With email on, a sign-up confirms its address by a link first. |
+| `KIPITCHAT_SETUP_TOKEN` | random | Token required to create the first admin, instead of the one printed in the logs. |
+| `KIPITCHAT_SECRET_KEY` | none | Needed by admins: any long random string, sealing the authenticator apps' keys in the database. Admin pages need a second factor; without this key only a passkey can be one, and passkeys need `KIPITCHAT_APP_URL` at a host name (HTTPS or localhost). With neither, kipitchat logs an error at start and no admin can open the admin pages. Keep it: changing it breaks the authenticator apps turned on. |
+| `KIPITCHAT_REAL_IP_HEADER` | none | Header a reverse proxy puts the client IP in (`CF-Connecting-IP`, `X-Forwarded-For`). Needs `KIPITCHAT_TRUSTED_PROXIES`. |
+| `KIPITCHAT_TRUSTED_PROXIES` | none | Comma-separated CIDRs or IPs allowed to set that header. |
+| `KIPITCHAT_SMTP_HOST` | none | The SMTP server email goes through. Set, invites are emailed and "Forgot password?" mails a one-hour reset link; unset, no email at all. |
+| `KIPITCHAT_SMTP_PORT`, `KIPITCHAT_SMTP_SECURITY` | `587`, `starttls` | `starttls` (587), `tls` (465) or `none` (a relay on the same network, never with a password). |
+| `KIPITCHAT_SMTP_USERNAME`, `KIPITCHAT_SMTP_PASSWORD` | none | The sign-in, if the server wants one (PLAIN or LOGIN). |
+| `KIPITCHAT_SMTP_FROM` | none | The sender, e.g. `kipitchat <chat@example.com>`; required with a host. |
+| `KIPITCHAT_OIDC_ISSUER` | none | An OpenID Connect provider to sign in at, e.g. kipitid's `https://id.example.com`. The sign-in page then has a "Continue with id.example.com" button. |
+| `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
+| `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
+
+**Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
+signed in, members, bans and the audit log are the shared accounts module of kipitid
+(`github.com/kipit-labs/kipitid/accounts`, its routes `accountshttp`) and its pages (`@kipit-labs/accounts`), as in
+every kipit app. Admin pages need a second factor from the last 15 minutes. Over HTTPS the cookies are `__Host-` ones
+(`__Host-kipitchat_session`).
+
+**Signing in with kipitid.** The first sign-in makes the account and links it to the provider's issuer and subject.
+The `groups` claim makes the person admin or not, for that session only: `admin`, or `<client ID>:admin` (with the
+client ID `kipitchat`, `kipitchat:admin`). Admin pages need the provider's word that a second factor passed (`amr`
+holding `mfa`). Whoever a provider's `groups` claim puts in those groups is a kipitchat admin, so with another IdP make
+sure only your admins can be in them. Signing out of kipitchat signs out of the provider too. A first sign-in with
+the email of an account made here lands on "Link your existing account", which takes that account's password or a
+passkey, once.
+
+**What kipitid sends, and kipitchat honours.** When the issuer is kipitid (its discovery names
+`kipitid_changes_endpoint`), kipitchat keeps a copy of kipitid's people: it pulls kipitid's changes at start, every 5
+minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries nothing). From them:
+
+- **Profile:** the name and language of an account kipitid made or linked are kipitid's. `PATCH /api/me` refuses them
+  (`profile_at_provider`), and the account page links to kipitid's (`<issuer>/account?from=<client ID>`).
+- **Ban:** a ban at kipitid ends the person's sessions here and starts no new one until it is lifted.
+- **Sign-out everywhere:** ends the sessions made before it, and a sign-in kipitid made before it starts none.
+- **Sign-out of one kipitid session:** ends only the sessions signed in from it (the ID token's `sid`) and those that
+  kept none.
+- **Deletion:** deleting the account at kipitid deletes the user here, with everything of theirs; a snapshot after
+  kipitid is restored does too.
+- **Friendships:** kipitchat keeps none yet, so it drops them.
+
+Every person of kipitid's world is a user here, with no email until they sign in; they don't count as members.
+Deleting your account in kipitchat while linked to kipitid only leaves kipitchat: you stay a person of kipitid's world,
+and signing in again brings you back as the same user. A database kipitid's sync wrote refuses to start without
+kipitid as its issuer, since its bans and deletions would stop arriving. If kipitchat can't reach the issuer at start
+to tell whether it is kipitid, it waits, logging each try, and doesn't start if it still can't after 2 minutes.
+
+## Architecture
+
+Clean architecture: dependencies point inward, `domain` has no framework imports. depguard in `.golangci.yml`
+enforces the layers.
+
+```
+cmd/kipitchat/             composition root: wire(), the HTTP server
+internal/
+  domain/                  entities, repository ports, coded errors
+  usecase/users/           kipitchat's own profile rules (name, language)
+  infrastructure/
+    sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
+    security/              bcrypt password hashing, the sealing of authenticator apps' keys
+    passkeys/              WebAuthn
+    smtp/                  the mailer
+    kipitid/               kipitid's world for the accounts module: links, and the friendships it doesn't keep
+  delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
+  config/                  KIPITCHAT_* settings
+web/                       React app (src/features/<area>, src/lib); web/embed.go embeds web/dist
+```
+
+## API
+
+JSON over HTTP with a session cookie (`kipitchat_session`, `__Host-kipitchat_session` over HTTPS). Mutations from
+another origin are refused. Errors answer `{"error": "...", "code": "...", "params": {...}}`; the app shows
+`errors.<code>` from its catalogs.
+
+| Method | Path | Auth | Does |
+|---|---|---|---|
+| GET | `/api/health` | none | 204 when up. |
+| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, and `account?`, its account page when it is kipitid. |
+| | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, second factors, passkeys, sessions, invites, members, bans, the audit log. |
+| POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
+| GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |
+| GET | `/api/auth/oidc/callback` | the provider's code | Signs in or makes the account, then lands on `next`; the email of an account made here lands on `/link-account`; a failure lands on `/?external_error=<code>`. |
+| PATCH | `/api/me` | session | `{name?, language?}`: language `""` (follow the browser), `en` or `fr` (`invalid_language`). Connected to kipitid, an account linked to it edits them there: `403` `profile_at_provider`. |
+| DELETE | `/api/me` | session | The module's (`{password}`, or a fresh sign-in at kipitid for an account it made: `reauth_required`): deletes your account and signs you out; connected to kipitid, a linked account leaves kipitchat instead. `last_admin` for the last admin. |
+| POST | `/api/kipitid/poke` | none | Connected to kipitid: kipitid saying its people changed; `202`, and kipitchat pulls. |
+
+Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
+
+## Development
+
+`make test`, `make lint`, `make build` (binary in `bin/`), `make docker`. `make cover` runs every Go test with the race
+detector and fails under `COVERAGE_FLOOR`; CI runs it. The end-to-end journeys in `cmd/kipitchat/*_test.go` drive the
+real wiring over HTTP on a fresh SQLite database, and `routes_test.go` lists who may call each route. `make e2e`
+builds the app and runs the UI tests (`web/e2e`) with Playwright in its Docker image: WebKit at iPhone size and
+desktop Chromium, on the real binary, a fresh database and a fake kipitid. Rules for contributors (and Claude) are in
+[CLAUDE.md](CLAUDE.md).
+
+## License
+
+MIT.
