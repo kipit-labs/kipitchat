@@ -76,7 +76,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(ctx, token)
-			return u.ID, err
+			return u.Name, err
 		},
 		Typing: func(ctx context.Context, me, channelID string) (string, error) {
 			c, err := ms.Typing(ctx, me, channelID)

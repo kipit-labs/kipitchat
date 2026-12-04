@@ -234,7 +234,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(quietly(ctx), token)
-			return u.ID, err
+			return u.Name, err
 		},
 		Audience: cs.Audience,
 		Typing: func(ctx context.Context, me, channelID string) (string, error) {

@@ -54,7 +54,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 	})
 	mux.HandleFunc("GET /api/ws", func(w http.ResponseWriter, r *http.Request) {
 		u, _, _ := a.acc.User(r)
-		if err := hub.Serve(w, r, u.ID, u.Name, a.acc.SessionToken(r)); err != nil {
+		if err := hub.Serve(w, r, u.ID, a.acc.SessionToken(r)); err != nil {
 			a.fail(w, err)
 		}
 	})

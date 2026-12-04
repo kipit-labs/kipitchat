@@ -25,10 +25,10 @@ const (
 
 // conn is one socket: a reader of the client's frames, and a writer of its events, which the hub queues in out.
 type conn struct {
-	h                 *Hub
-	ws                *websocket.Conn
-	user, name, token string
-	out               chan []byte
+	h           *Hub
+	ws          *websocket.Conn
+	user, token string
+	out         chan []byte
 	// drop ends the socket without a word: Serve returns.
 	drop    context.CancelFunc
 	typed   time.Time
@@ -38,7 +38,7 @@ type conn struct {
 // Serve upgrades r to the socket of user, whose session token is token, and serves it until either side closes it.
 // The upgrade checks the Origin is the app's own host. ErrTooManySockets, before upgrading, for a user who holds
 // enough already.
-func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, user, name, token string) error {
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, user, token string) error {
 	if h.full(user) {
 		return ErrTooManySockets
 	}
@@ -49,7 +49,7 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, user, name, token st
 	defer func() { _ = ws.CloseNow() }()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	c := &conn{h: h, ws: ws, user: user, name: name, token: token, out: make(chan []byte, h.o.Buffer), drop: cancel}
+	c := &conn{h: h, ws: ws, user: user, token: token, out: make(chan []byte, h.o.Buffer), drop: cancel}
 	if !h.add(c) { // another socket of theirs opened meanwhile
 		_ = ws.Close(websocket.StatusTryAgainLater, ErrTooManySockets.Code)
 		return nil
@@ -105,13 +105,16 @@ func (c *conn) write(ctx context.Context) {
 	}
 }
 
-// checkSession closes the socket if its session ended.
-func (c *conn) checkSession(ctx context.Context) {
-	if _, err := c.h.o.Authenticate(ctx, c.token); domain.IsKind(err, domain.ErrUnauthorized) {
+// checkSession is the person's name, now, while the socket's session lasts; it closes the socket once the session
+// ended. ok is false then, or when the session can't be told.
+func (c *conn) checkSession(ctx context.Context) (name string, ok bool) {
+	name, err := c.h.o.Authenticate(ctx, c.token)
+	if domain.IsKind(err, domain.ErrUnauthorized) {
 		c.close(StatusSignedOut, "signed out")
 	} else if err != nil && ctx.Err() == nil {
 		c.h.o.Log.Warn("hub: session check", "err", err)
 	}
+	return name, err == nil
 }
 
 func (c *conn) read(ctx context.Context) {
@@ -145,13 +148,17 @@ func (c *conn) typing(ctx context.Context, channelID string) {
 		return
 	}
 	c.typed = time.Now()
+	name, ok := c.checkSession(ctx) // a session that ended types nothing; a rename shows at once
+	if !ok {
+		return
+	}
 	community, err := c.h.o.Typing(ctx, c.user, channelID)
 	if err != nil {
 		c.fail(err)
 		return
 	}
 	c.h.Publish(ctx, community, Typing, map[string]string{"community_id": community, "channel_id": channelID, "user_id": c.user,
-		"name": c.name}, c.user)
+		"name": name}, c.user)
 }
 
 // fail answers a frame with the error's code.
