@@ -22,6 +22,7 @@ describe("parse", () => {
     ["bare link", "see https://example.com.", [{ t: "text", v: "see " }, { t: "link", href: "https://example.com/", c: [{ t: "text", v: "https://example.com" }] }, { t: "text", v: "." }]],
     ["mention", "hi @Ana.", [{ t: "text", v: "hi " }, { t: "mention", v: "Ana" }, { t: "text", v: "." }]],
     ["not a mention", "a@b.c", [{ t: "text", v: "a@b.c" }]],
+    ["snake_case", "my_var_name and _this_", [{ t: "text", v: "my_var_name and " }, { t: "i", c: [{ t: "text", v: "this" }] }]],
     ["bidi controls", "a\u202eb\u2066c\u200fd", [{ t: "text", v: "abcd" }]],
     ["masked link", "[bank](https://evil.example/x)", [{ t: "link", href: "https://evil.example/x", c: [{ t: "text", v: "bank" }], host: "evil.example" }]],
     ["link named by its URL", "[https://a.example/](https://a.example/)", [{ t: "link", href: "https://a.example/", c: [{ t: "text", v: "https://a.example/" }] }]],
@@ -97,6 +98,8 @@ describe("Markdown", () => {
       "[".repeat(50_000) + "\n](https://a.example)",
       "(https://".repeat(12_500),
       "(https://a" + ")".repeat(50_000) + " (https://".repeat(5_000),
+      "_a".repeat(50_000),
+      "a_".repeat(50_000),
     ];
     for (const bomb of bombs) html(bomb.slice(0, 1000)); // warm up the JIT, which a cold CI runner pays on the first
     // Linear work takes a few ms here; quadratic would take seconds. The margin is for slow, shared runners.
