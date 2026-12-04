@@ -121,12 +121,11 @@ func (f *fakeRepo) HandOn(_ context.Context, community, from, to string) error {
 }
 
 func (f *fakeRepo) BanUser(_ context.Context, b domain.Ban) error {
-	if i := f.index(b.CommunityID, b.UserID); i >= 0 {
-		if f.members[b.CommunityID][i].Role == domain.RoleOwner {
-			return domain.ErrConflict
-		}
-		f.members[b.CommunityID] = slices.Delete(f.members[b.CommunityID], i, i+1)
+	i := f.index(b.CommunityID, b.UserID)
+	if i < 0 || f.members[b.CommunityID][i].Role == domain.RoleOwner {
+		return domain.ErrNotFound
 	}
+	f.members[b.CommunityID] = slices.Delete(f.members[b.CommunityID], i, i+1)
 	f.bans[[2]string{b.CommunityID, b.UserID}] = b
 	return f.err
 }

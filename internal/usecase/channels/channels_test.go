@@ -74,6 +74,9 @@ func (f *fakeChannels) OrderChannels(_ context.Context, _ string, ids []string) 
 	}
 	out := make([]domain.Channel, len(ids))
 	for i, id := range ids {
+		if f.find(id) < 0 {
+			return domain.ErrNotFound
+		}
 		out[i] = f.chs[f.find(id)]
 	}
 	f.chs = out

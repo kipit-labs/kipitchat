@@ -160,11 +160,11 @@ func TestBan(t *testing.T) {
 	is(t, "admin bans themself", s.Ban(ctx, "adm", id, "adm", ""), accounts.ErrSelf)
 	is(t, "long reason", s.Ban(ctx, "adm", id, "mem", strings.Repeat("a", accounts.MaxBanReason+1)), accounts.ErrReasonTooLong)
 	is(t, "admin bans a member", s.Ban(ctx, "adm", id, "mem", " spam "), nil)
-	is(t, "admin bans an outsider", s.Ban(ctx, "adm", id, "out", ""), nil)
+	is(t, "admin bans an outsider", s.Ban(ctx, "adm", id, "out", ""), domain.ErrNotFound)
 	_, err := s.Bans(ctx, "mem", id)
 	is(t, "banned lists bans", err, domain.ErrNotFound)
 	bans, err := s.Bans(ctx, "adm", id)
-	if err != nil || len(bans) != 2 {
+	if err != nil || len(bans) != 1 {
 		t.Fatalf("bans = %+v, %v", bans, err)
 	}
 

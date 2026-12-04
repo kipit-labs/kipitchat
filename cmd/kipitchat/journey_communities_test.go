@@ -134,7 +134,7 @@ func TestJourneyCommunityAccess(t *testing.T) {
 		{method: "GET", path: base + "/bans", member: forbidden, admin: 200, owner: 200},
 		{method: "PUT", path: base + "/bans/" + dummyID, body: map[string]string{}, member: forbidden, admin: 204, owner: 204, before: reset},
 		{method: "DELETE", path: base + "/bans/" + dummyID, member: forbidden, admin: 204, owner: 204,
-			before: func() { p.owner.do("PUT", base+"/bans/"+dummyID, map[string]string{}, nil) }},
+			before: func() { reset(); p.owner.do("PUT", base+"/bans/"+dummyID, map[string]string{}, nil) }},
 		{method: "GET", path: base + "/invites", member: forbidden, admin: 200, owner: 200},
 		{method: "POST", path: base + "/invites", body: map[string]int{"max_uses": 5}, member: forbidden, admin: 201, owner: 201},
 		{method: "DELETE", member: forbidden, admin: 204, owner: 204, path2: revocable},
@@ -190,6 +190,61 @@ func TestJourneyCommunityAccess(t *testing.T) {
 	want(t, "signed out list", p.app.client(t).do("GET", "/api/communities", nil, nil), http.StatusUnauthorized, "signed_out")
 	want(t, "owner deletes", p.owner.do("DELETE", base, nil, nil), http.StatusNoContent)
 	want(t, "member after the delete", p.member.do("GET", base, nil, nil), http.StatusNotFound, "not_found")
+}
+
+// An admin of one community reaches nothing of another through their own community's routes: its members, bans,
+// invites and channels are not found there.
+func TestJourneyCommunityIDOR(t *testing.T) {
+	p := newPeople(t)
+	base := "/api/communities/" + p.id
+	var b community
+	want(t, "other community", p.outsider.do("POST", "/api/communities", map[string]string{"name": "Other"}, &b), http.StatusCreated)
+	p.outsider.do("GET", "/api/communities/"+b.ID, nil, &b)
+	bInvite := newInvite(t, p.outsider, b.ID, map[string]int{})
+	bMember := p.app.join(t, p.instanceAdmin, "bmember@kipitchat.test", "B member")
+	bBanned := p.app.join(t, p.instanceAdmin, "bbanned@kipitchat.test", "B banned")
+	bMemberID, bBannedID := userID(t, bMember), userID(t, bBanned)
+	joins(t, bMember, bInvite.Code)
+	joins(t, bBanned, bInvite.Code)
+	want(t, "ban in B", p.outsider.do("PUT", "/api/communities/"+b.ID+"/bans/"+bBannedID, map[string]string{}, nil), http.StatusNoContent)
+	var a community
+	p.admin.do("GET", base, nil, &a)
+	aOrder := []string{}
+	for _, ch := range a.Channels {
+		aOrder = append(aOrder, ch.ID)
+	}
+	bChannel := b.Channels[0].ID
+
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PATCH", base + "/members/" + bMemberID, map[string]string{"role": "admin"}},
+		{"DELETE", base + "/members/" + bMemberID, nil},
+		{"PUT", base + "/bans/" + bMemberID, map[string]string{}},
+		{"DELETE", base + "/bans/" + bBannedID, nil},
+		{"DELETE", base + "/invites/" + bInvite.Code, nil},
+		{"PUT", base + "/channels/order", map[string][]string{"ids": append(aOrder, bChannel)}},
+		{"PUT", base + "/channels/order", map[string][]string{"ids": {bChannel}}},
+		{"PATCH", "/api/channels/" + bChannel, map[string]string{"name": "mine"}},
+		{"DELETE", "/api/channels/" + bChannel, nil},
+	} {
+		want(t, r.method+" "+r.path, p.admin.do(r.method, r.path, r.body, nil), http.StatusNotFound, "not_found")
+	}
+
+	var members []struct {
+		UserID string `json:"user_id"`
+	}
+	want(t, "B's members", p.outsider.do("GET", "/api/communities/"+b.ID+"/members", nil, &members), http.StatusOK)
+	var bans []struct {
+		UserID string `json:"user_id"`
+	}
+	want(t, "B's bans", p.outsider.do("GET", "/api/communities/"+b.ID+"/bans", nil, &bans), http.StatusOK)
+	want(t, "B's channels", p.outsider.do("GET", "/api/communities/"+b.ID, nil, &b), http.StatusOK)
+	if len(members) != 2 || len(bans) != 1 || len(b.Channels) != 1 || b.Channels[0].Name != "general" {
+		t.Errorf("B changed: %+v, %+v, %+v", members, bans, b)
+	}
+	want(t, "B's invite", p.member.do("GET", "/api/invites/"+bInvite.Code, nil, nil), http.StatusOK)
 }
 
 // The owner can't be kicked, banned nor leave; no one gives a role above their own or acts on someone they don't

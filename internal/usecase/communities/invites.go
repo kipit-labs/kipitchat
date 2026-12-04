@@ -35,16 +35,7 @@ func (s *Service) Ban(ctx context.Context, me, id, user, reason string) error {
 	if utf8.RuneCountInString(reason) > accounts.MaxBanReason {
 		return accounts.ErrReasonTooLong
 	}
-	actor, err := s.may(ctx, me, id, domain.ManageMembers)
-	if err != nil {
-		return err
-	}
-	if user == me {
-		return accounts.ErrSelf
-	}
-	if m, err := s.repo.Member(ctx, id, user); err == nil && !domain.Outranks(actor.Role, m.Role) {
-		return ErrNotAllowed
-	} else if err != nil && !domain.IsKind(err, domain.ErrNotFound) {
+	if _, err := s.target(ctx, me, id, user); err != nil {
 		return err
 	}
 	return s.repo.BanUser(ctx, domain.Ban{CommunityID: id, UserID: user, By: me, Reason: reason})
@@ -72,7 +63,7 @@ type InviteLimits struct {
 	ExpiresIn int `json:"expires_in"` // seconds
 }
 
-// CreateInvite makes an invite link to the community: an admin's. It works while its maker stays an admin.
+// CreateInvite makes an invite link to the community: an admin's. It is revoked when its maker stops being one.
 func (s *Service) CreateInvite(ctx context.Context, me, id string, l InviteLimits) (domain.CommunityInvite, error) {
 	if _, err := s.may(ctx, me, id, domain.ManageInvites); err != nil {
 		return domain.CommunityInvite{}, err

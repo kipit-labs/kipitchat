@@ -229,8 +229,10 @@ func TestLeaveUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	club, banned := newCommunity(t, s, al.ID), newCommunity(t, s, al.ID)
-	if _, err := s.JoinCommunity(ctx, invite(t, s, club, al.ID, domain.CommunityInvite{}), ana.ID); err != nil {
-		t.Fatal(err)
+	for _, c := range []string{club, banned} {
+		if _, err := s.JoinCommunity(ctx, invite(t, s, c, al.ID, domain.CommunityInvite{}), ana.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	isKind(t, "ban", s.BanUser(ctx, domain.Ban{CommunityID: banned, UserID: ana.ID, By: al.ID, Reason: "spam"}), nil)
 	if err := s.LeaveUser(ctx, ana.ID); err != nil {
