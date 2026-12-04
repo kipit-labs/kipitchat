@@ -3,6 +3,7 @@ package communities
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,9 @@ func TestCreateAndRead(t *testing.T) {
 	}
 	_, err = s.Members(ctx, "out", id)
 	is(t, "outsider lists members", err, domain.ErrNotFound)
+	if ids, err := s.Audience(ctx, id); err != nil || len(ids) != 3 || slices.Contains(ids, "out") {
+		t.Fatalf("audience = %v, %v", ids, err)
+	}
 	if cs, err := s.List(ctx, "adm"); err != nil || len(cs) != 1 || cs[0].Role != domain.RoleAdmin {
 		t.Fatalf("list = %+v, %v", cs, err)
 	}

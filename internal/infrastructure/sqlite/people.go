@@ -62,7 +62,7 @@ func of(column string) string {
 }
 
 // DeleteUser deletes the user as their own account deletion does: every table with a user column cascades, the
-// communities they own pass on (handOnOwned).
+// communities they own pass on (handOnOwned), their messages are emptied (eraseMessagesOf).
 func (p People) DeleteUser(ctx context.Context, subject string) error {
 	return p.s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var ids []string
@@ -71,6 +71,9 @@ func (p People) DeleteUser(ctx context.Context, subject string) error {
 		}
 		for _, id := range ids {
 			if err := handOnOwned(ctx, tx, id); err != nil {
+				return err
+			}
+			if err := eraseMessagesOf(ctx, tx, id); err != nil {
 				return err
 			}
 		}
