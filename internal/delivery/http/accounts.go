@@ -1,0 +1,49 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+	"github.com/kipit-labs/kipitid/client"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/usecase/users"
+)
+
+// publicRoutes are kipitchat's own routes reachable without a session, beside the accounts module's.
+var publicRoutes = []string{
+	"GET /api/health",
+	"GET " + client.StartPath,
+	"GET " + client.CallbackPath, // the browser's sign-in cookie and the provider's code are the credential
+}
+
+// mountAccounts serves the accounts module's routes (sign-in, sign-up, account, sessions, passkeys, second factors,
+// invites, members, audit) on mux.
+func (a *API) mountAccounts(mux *http.ServeMux, s Services) {
+	o := accountshttp.Options[domain.User]{Cookie: "kipitchat", Secure: a.cfg.CookieSecure, Log: a.log,
+		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
+		State:      a.state,
+		UpdateMe: func(ctx context.Context, me domain.User, decode func(any) error) (domain.User, error) {
+			var p users.Profile
+			if err := decode(&p); err != nil {
+				return domain.User{}, err
+			}
+			return s.Users.UpdateMe(ctx, me, p)
+		},
+		Public: publicRoutes, LocalOff: a.cfg.LocalLoginOff, MailOff: a.cfg.SMTPHost == "", PasskeysOff: s.PasskeysOff,
+		ProvidersOff: true}
+	if a.oidc != nil {
+		o.Home = home{a}
+	}
+	a.acc = accountshttp.Mount(mux, s.Accounts, o)
+}
+
+// state adds to the module's the provider people sign in at (its issuer URL: the sign-in page names its host).
+func (a *API) state(_ context.Context, st accounts.State[domain.User]) any {
+	return struct {
+		accounts.State[domain.User]
+		OIDC string `json:"oidc,omitempty"`
+	}{State: st, OIDC: a.cfg.OIDCIssuer}
+}

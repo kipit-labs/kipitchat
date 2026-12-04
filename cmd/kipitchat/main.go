@@ -1,0 +1,187 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
+
+	"github.com/kipit-labs/kipitchat/internal/config"
+	httpdelivery "github.com/kipit-labs/kipitchat/internal/delivery/http"
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitchat/internal/usecase/users"
+	"github.com/kipit-labs/kipitchat/web"
+)
+
+// version is set at build time (-ldflags "-X main.version=...").
+var version = "dev"
+
+func main() {
+	if err := serve(); err != nil {
+		slog.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func serve() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	cfg.Version = version
+
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
+		level = slog.LevelInfo
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	slog.SetDefault(log)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return err
+	}
+	st, err := sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	app, err := wire(ctx, cfg, st, log)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           app.handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("kipitchat listening", "addr", cfg.Addr, "version", version)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	err = srv.Shutdown(shutdown)
+	app.wait()
+	return err
+}
+
+// wired is the app wire built.
+type wired struct {
+	handler http.Handler
+	// wait returns once the emails on their way are sent.
+	wait func()
+}
+
+// deviceKeySetting holds the key signing the known-device cookies, hex, made on first start: a restart doesn't forget
+// the devices (and lock their owners out behind the per-email sign-in lock).
+const deviceKeySetting = "device_key"
+
+func deviceKey(ctx context.Context, st domain.SettingRepository) ([]byte, error) {
+	v, err := st.Setting(ctx, deviceKeySetting)
+	if err != nil {
+		return nil, err
+	}
+	if v == "" {
+		key := make([]byte, 32)
+		_, _ = rand.Read(key) // crypto/rand never fails
+		v = hex.EncodeToString(key)
+		if err := st.SetSetting(ctx, deviceKeySetting, v); err != nil {
+			return nil, err
+		}
+	}
+	return hex.DecodeString(v)
+}
+
+// wire builds the app on an open store: the use cases, the API and the web app behind the real-IP and
+// security-header middleware.
+func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger) (wired, error) {
+	opts := accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
+		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", KeyName: "KIPITCHAT_SECRET_KEY",
+		SetupToken: cfg.SetupToken, SetupTokenName: "KIPITCHAT_SETUP_TOKEN", AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled,
+		LocalOff: cfg.LocalLoginOff}
+	if v, err := passkeys.New(cfg.AppURL); err != nil {
+		log.Info("passkeys off", "err", err)
+	} else {
+		opts.Passkeys = v
+	}
+	if cfg.SMTPHost != "" { // else no email
+		sm, err := smtp.New(smtp.Config{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Security: cfg.SMTPSecurity, Username: cfg.SMTPUsername,
+			Password: cfg.SMTPPassword, From: cfg.SMTPFrom})
+		if err != nil {
+			return wired{}, err
+		}
+		opts.Mailer = sm
+	}
+	var err error
+	if cfg.SecretKey == "" {
+		log.Info("authenticator apps off: no KIPITCHAT_SECRET_KEY to seal their keys with; passkeys still serve as a second factor")
+	} else if opts.Secrets, err = security.NewSecrets(cfg.SecretKey); err != nil {
+		return wired{}, err
+	}
+	noSecondFactor(opts, log)
+	if opts.DeviceKey, err = deviceKey(ctx, st); err != nil {
+		return wired{}, err
+	}
+	if cfg.OIDCIssuer != "" {
+		opts.Home = &accounts.Provider{Name: hostOf(cfg.OIDCIssuer), Issuer: cfg.OIDCIssuer}
+		log.Info("OpenID Connect sign-in on", "issuer", cfg.OIDCIssuer, "local_login", !cfg.LocalLoginOff)
+	}
+	acc := accounts.New[domain.User](st, opts)
+	if err := acc.InitAuth(ctx); err != nil {
+		return wired{}, err
+	}
+	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st), PasskeysOff: opts.Passkeys == nil}
+	mux := http.NewServeMux()
+	mux.Handle("/api/", httpdelivery.New(services, cfg, log))
+	mux.Handle("/", web.Handler())
+	handler := httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure))
+	return wired{handler: handler, wait: acc.Wait}, nil
+}
+
+// noSecondFactor logs, as an error, a server where admins can't open the admin pages: they need a second factor, and
+// none can be set up here. kipitchat starts all the same, as kipitid does: members aren't held back. With local login
+// off, admins are the provider's, and its second factor counts.
+func noSecondFactor(opts accounts.Options[domain.User], log *slog.Logger) {
+	if opts.Secrets == nil && opts.Passkeys == nil && !opts.LocalOff {
+		log.Error("admins can't open the admin pages: they need a second factor and none can be set up. Set KIPITCHAT_SECRET_KEY " +
+			"(authenticator apps), or KIPITCHAT_APP_URL at a host name over HTTPS (passkeys)")
+	}
+}
+
+// hostOf is the provider's host, as the sign-in pages name it.
+func hostOf(issuer string) string {
+	if u, err := url.Parse(issuer); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return issuer
+}
