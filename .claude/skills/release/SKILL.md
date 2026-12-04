@@ -49,8 +49,11 @@ tag. Tags are bare semver, no `v` prefix.
 
    **TODO: the ops manifests for kipitchat don't exist yet** (no `clusters/homelab/infrastructure/kipitchat/`, no
    ArgoCD application). Until someone adds them, stop here, say so in the report, and end the release at the image.
-   They need one replica, `/data` on a persistent volume on local disk, and port 7881 UDP and TCP published for voice
-   (`docs/design.md`).
+   What they need is in `docs/design.md` (Stack), modelled on `minecraft/` there: one replica (`Recreate`), pinned to
+   `homelab/site: offsite` with the `homelab/region` toleration; HTTP through the Cloudflare tunnel to Traefik (an
+   ingress); `hostPort` 7881 UDP and TCP for voice with `KIPITCHAT_PUBLIC_IP` set to that node's public IP; `/data`
+   on a `local-path` volume, backed up by a nightly CronJob (`VACUUM INTO`, uploaded to Garage) since Velero doesn't
+   reach that node.
 
    Once they exist, pin the tag only now that the image exists:
    ```sh

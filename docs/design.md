@@ -15,7 +15,7 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 | Accounts | the shared `kipitid/accounts` module (kipitid's own account rules), as kipitid, kipitfit and kipitrek; kipitid sign-in optional |
 | Sign-up | invite-only unless the hoster enables registration |
 | Colour | orange `#ff9f1c`, slot 7 (the centre dot of the K, where its arms meet) |
-| Deploy | the homelab k3s cluster, by ArgoCD from the ops repo: HTTP through the ingress, the voice port published |
+| Deploy | the homelab k3s cluster, by ArgoCD from the ops repo: HTTP through the Cloudflare tunnel, voice on the offsite node's public IP (see Stack) |
 | RAM | budgets checked by tests, client and server (see Memory budgets) |
 
 ## Screens
@@ -106,7 +106,9 @@ web/                 React app, go:embed web/dist
 - **Voice networking.** All voice traffic goes through one UDP port (ICE UDP mux, `KIPITCHAT_VOICE_PORT`, default
   7881) with ICE over TCP on the same port number as a fallback for networks that block UDP. The server announces
   `KIPITCHAT_PUBLIC_IP` as its candidate (it runs in a container behind the host). The server has a public address,
-  so clients behind NAT reach it without TURN; TURN waits until a real network needs it.
+  so clients behind NAT reach it without TURN; TURN waits until a real network needs it. In the homelab the
+  Cloudflare tunnel carries only HTTP and the home connection blocks UDP, so the server runs on the offsite node and
+  publishes the port there (see Stack).
 
 ### Stack
 - Go 1.26, `net/http` ServeMux patterns, `log/slog`; `github.com/coder/websocket` for the socket;
@@ -120,9 +122,19 @@ web/                 React app, go:embed web/dist
 - react-i18next with `en.json` + `fr.json`; API and socket errors carry a `code`; tests fail on a missing key.
 - PWA: manifest and icons, a hand-written service worker as kipitfit's (app shell offline, `/api` never cached for
   messages: an old message list would look live).
-- Image `ghcr.io/kipit-labs/kipitchat`, deployed on the homelab k3s cluster as kipitfit is: a release pins the image
-  in the homelab ops repo, which ArgoCD syncs. One replica, `/data` on a persistent volume (local disk), port 7881
-  UDP and TCP published for voice.
+- Image `ghcr.io/kipit-labs/kipitchat` on the homelab k3s cluster: a release pins the image (tag and digest) in the
+  homelab ops repo, which ArgoCD syncs. One replica, `Recreate`.
+- **HTTP** comes through the Cloudflare tunnel to Traefik, like the other apps (an ingress, external-dns adds the
+  record).
+- **Voice** can't take that way: the tunnel carries no UDP and the home connection blocks it. So the pod runs as
+  minecraft does in the ops repo: pinned to the `homelab/site: offsite` node (tolerating its `homelab/region` taint),
+  port 7881 UDP and TCP published there with `hostPort`, and `KIPITCHAT_PUBLIC_IP` set to that node's public IP. A
+  NetworkPolicy lets in Traefik on the HTTP port and anyone on 7881.
+- **Data:** `/data` is a `local-path` volume on that node, which keeps the pod there. Longhorn and Velero's
+  node-agent don't run on it, so Velero's daily backup can't take the volume. A nightly CronJob on the same node
+  replaces it: `VACUUM INTO` a copy (consistent while the app writes) and upload it to a Garage S3 bucket, whose
+  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts. Both
+  come with the ops manifests, which don't exist yet.
 
 ## Shared accounts
 
@@ -157,14 +169,14 @@ Voice state (who is in which channel, mute) stays in memory: it means nothing af
 
 ## HTTP API and socket
 
-JSON, session cookie, as kipitfit. Planned:
+JSON, session cookie, as kipitfit.
 
 | Method | Path | Does |
 |---|---|---|
 | GET POST | `/api/communities` | yours; create one |
-| GET PATCH DELETE | `/api/communities/{id}` | with its channels and your unread counts; owner deletes |
+| GET PATCH DELETE | `/api/communities/{id}` | with its channels; owner deletes |
 | GET DELETE | `/api/communities/{id}/members[/{user}]` | list; kick (admin) or leave (yourself) |
-| PATCH | `/api/communities/{id}/members/{user}` | `{role}`: admin, below your own role; the owner giving `owner` hands it on |
+| PATCH | `/api/communities/{id}/members/{user}` | `{role}`: admin, to someone below your own role and never above your own role; the owner giving `owner` hands it on |
 | GET PUT DELETE | `/api/communities/{id}/bans[/{user}]` | admin |
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
