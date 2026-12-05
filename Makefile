@@ -7,7 +7,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 PLAYWRIGHT_VERSION = $(shell node -p "require('./web/node_modules/@playwright/test/package.json').version")
 DEV_ENV := KIPITCHAT_ADDR=:8080 KIPITCHAT_DATA_DIR=./data KIPITCHAT_LOG_LEVEL=debug KIPITCHAT_APP_URL=http://localhost:5173
 
-.PHONY: all build ui ui-stub dev-api dev-web test cover e2e lint docker clean
+.PHONY: all build ui ui-stub dev-api dev-web test cover e2e bench-memory lint docker clean
 
 all: build
 
@@ -43,6 +43,13 @@ e2e: build
 	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
 		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
 		node_modules/.bin/playwright test $(ARGS)
+
+# The server's memory (docs/design.md, Memory budgets): the whole server in a process of its own idle, with 1 000
+# sockets and fanning messages out to them; the hub's 1 000 idle sockets; a voice channel of 25 people. Linux (/proc).
+bench-memory: ui-stub
+	KIPITCHAT_BENCH_MEMORY=1 go test -count=1 -v -run '^TestServerMemory$$' ./cmd/kipitchat
+	go test -run - -bench IdleSockets ./internal/delivery/ws
+	go test -run - -bench VoiceRoom -benchtime 1x ./internal/infrastructure/sfu
 
 # gofmt, vet, the layer rules and file length (.golangci.yml), oxlint, types.
 lint: ui-stub
