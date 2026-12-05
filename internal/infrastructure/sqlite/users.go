@@ -158,14 +158,15 @@ func (s *Store) SetBan(ctx context.Context, id string, at *time.Time, reason str
 }
 
 // DeleteUser removes the account and everything of it: every table with a user column cascades, the communities it
-// owns pass on (handOnOwned), its messages are emptied (eraseMessagesOf). ErrConflict for the last admin (keepsAdmin).
+// owns pass on (handOnOwned), its messages are emptied and its unreads and push go (eraseUser). ErrConflict for the
+// last admin (keepsAdmin).
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	var res sql.Result
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := handOnOwned(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := eraseMessagesOf(ctx, tx, id); err != nil {
+		if err := eraseUser(ctx, tx, id); err != nil {
 			return err
 		}
 		var err error

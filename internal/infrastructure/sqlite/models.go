@@ -201,7 +201,9 @@ type memberRow struct {
 	UserID      string `bun:"user_id,pk"`
 	Role        string
 	JoinedAt    time.Time
-	Name        string `bun:"name,scanonly"`
+	// Notify is what the community pushes them; written alone (SetCommunityNotify), its default when they join.
+	Notify string `bun:"notify,scanonly"`
+	Name   string `bun:"name,scanonly"`
 }
 
 func (r memberRow) domain() domain.Member {
