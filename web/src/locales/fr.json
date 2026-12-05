@@ -255,6 +255,18 @@
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
   },
+  "gifs": {
+    "gif": "GIF",
+    "open": "Envoyer un GIF",
+    "picker": "GIF",
+    "search": "Rechercher sur KLIPY",
+    "trending": "GIF tendance",
+    "results": "GIF pour {{q}}",
+    "none": "Aucun GIF trouvé",
+    "poweredBy": "Fourni par KLIPY",
+    "play": "Lire {{title}}",
+    "sendFailed": "Impossible d'envoyer le GIF"
+  },
   "unreads": {
     "new": "Nouveaux messages",
     "unread": "non lu",

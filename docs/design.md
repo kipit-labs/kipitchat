@@ -17,6 +17,7 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 | Colour | orange `#ff9f1c`, slot 7 (the centre dot of the K, where its arms meet) |
 | Deploy | the homelab k3s cluster, by ArgoCD from the ops repo: HTTP through the Cloudflare tunnel, voice on the offsite node's public IP (see Stack) |
 | RAM | budgets checked by tests, client and server (see Memory budgets) |
+| GIFs | a picker on KLIPY, searched and streamed through the server only (see GIFs) |
 
 ## Screens
 
@@ -29,7 +30,12 @@ Two layouts from one app, chosen by width.
   screen, members behind a button. The voice bar sits at the foot of the channel list while connected; the voice
   channel's own page has the controls, push-to-talk a wide button to hold.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
-  the last read. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
+  the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
+  a blobatar of the user id until there are pictures) in a left column, then the name and time; the next ones line up
+  under its text, their time in that column on hover or focus. A reply has a one-line quote above it (a curved line
+  from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, when
+  loaded, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
+  a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones).
 - **Voice channel** — the people in it, a ring while each talks, mute, deafen, push-to-talk and leave; joining needs
   one tap (Join), so the browser's microphone prompt follows a user gesture. Screen readers hear who joins, leaves and
@@ -70,6 +76,37 @@ Two layouts from one app, chosen by width.
   permission only then, and subscribes the browser again each time the app loads, bound to the session it is signed
   in with. Uses kipitfit's Web Push code (VAPID keys made on first use, kept in `settings`, the private one sealed
   with `KIPITCHAT_SECRET_KEY` when set).
+
+### GIFs
+- A GIF button in the composer opens a picker: trending GIFs, or those matching what is typed once typing pauses
+  (300 ms), 24 at a time; arrows go through them, Enter or a tap sends one at once (replying if replying). A message
+  shows it at its aspect ratio, 300 px at most. With `prefers-reduced-motion`, GIFs show their first frame, playing
+  while hovered or from a tap (the picker's while hovered or focused).
+- **Provider: KLIPY** (docs.klipy.com), checked in December 2026. Tenor's API took no new clients from January 2026
+  and was shut down on 30 June 2026. GIPHY is alive, but its API rules forbid proxying API calls and media ("All
+  requests to GIPHY should be made directly from the client side"), caching, and changing its media URLs; it wants
+  client-side analytics pings, and a production key is paid, its price negotiated. KLIPY is free at production
+  (unlimited requests; a test key allows 100 an hour), its ads and analytics are optional and off by default, its
+  attribution light: "Search KLIPY" as the search's placeholder is required, "Powered by KLIPY" optional (both shown).
+  Its terms forbid server-side requests, proxying and caching unless KLIPY approves them in writing
+  (developers@klipy.com): the hoster asks before turning GIFs on for real use. Its licence isn't sublicensable, so
+  each instance uses its own key.
+- **Privacy:** browsers never reach KLIPY. The server searches (`GET /api/gifs`) and streams each GIF's files
+  (`GET /api/gifs/{slug}/{file}`), so KLIPY sees the instance's address only, never a viewer's; the CSP keeps
+  `img-src 'self' data:`. Both are under `/api`, which the service worker never caches; files are cached by the
+  browser (`private`, a week, immutable).
+- **Only KLIPY's GIFs:** a message stores the GIF's KLIPY slug, size and title in `messages.gif`, found by the server
+  from the slug the sender picked (`items?slugs=`); a client never gives a URL nor a size. KLIPY's media URLs can't be
+  derived from a slug, so the server keeps the last 4096 GIFs' URLs in memory, from searches and lookups, and asks
+  KLIPY again for one it forgot.
+- **The media proxy** (`infrastructure/klipy`) fetches only https URLs on KLIPY's media hosts (`static*.klipy.com`),
+  redirects included (3 at most, on those hosts or the API's), so it can't be pointed elsewhere (SSRF); only
+  `image/webp`, `image/gif` and `image/jpeg` come back, from kipitchat's origin with `sandbox` CSP and `nosniff`; a
+  file over 8 MB is refused, or cut at 8 MB when it doesn't say its length; 10 s for headers, a minute for a file.
+  It streams (a 32 KB buffer), never holding a file in memory. Signed-in people only, 30 searches and 600 files a
+  minute each. The key is in KLIPY's URL path: errors never carry the URL. `KIPITCHAT_GIF_API_KEY` turns it on;
+  without it the button is hidden and the routes answer `gifs_off`. Tests run on fake KLIPYs
+  (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
 
 ### Later, not in v1
 - Direct messages and group DMs (a channel with no community; the data model leaves room).
@@ -184,7 +221,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
-| `messages` | channel_id, author_id, nonce, body, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; a delete keeps the row with an empty body, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, gif, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; a delete keeps the row with an empty body and no gif, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
 | `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | a channel's own level; no row follows the community's (`members.notify`); goes with its channel |
@@ -207,7 +244,9 @@ JSON, session cookie, as kipitfit.
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
-| POST | `/api/channels/{id}/messages` | member: `{nonce, body, reply_to?}`; `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
+| GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
+| GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
+| POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}` |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
 | GET | `/api/unreads` | signed in: yours in every text channel of your communities, `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
@@ -257,7 +296,7 @@ except after `4001`, and catches up over HTTP on `hello`.
   both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
 - **Rate limits** per user: 5 messages per 5 s per channel and 10 across channels, 10 invites joined per hour;
   answer `rate_limited` with `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
-- **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`); a reply is to a message of the same
+- **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`), or none for a GIF, which can't be edited; a reply is to a message of the same
   channel that isn't deleted. Only the author edits; the author, an admin or the owner deletes, and the rank is
   checked in the write's own `WHERE` (the person still a member, the role still theirs), so a demotion or a kick
   racing it loses. Deleted, a message keeps its row with an empty body: a reply to it still shows, saying it was

@@ -62,6 +62,8 @@ Environment variables, all optional:
 | `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
 | `KIPITCHAT_VOICE_PORT` | `7881` | The voice port, UDP and TCP on the same number: publish both. `0` picks a free one (tests). |
 | `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
+| `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it there is no GIF button. See **GIFs** below. |
+| `KIPITCHAT_GIF_API_URL` | `https://api.klipy.com` | Another KLIPY API, for tests: GIF files then come only from its own host. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
 
 **Push** needs no setting: the VAPID keys are made on first use and kept in the database, the private one sealed
@@ -75,6 +77,14 @@ Google, Mozilla and Microsoft are accepted.
 without decoding. All of it goes through `KIPITCHAT_VOICE_PORT`, UDP, or TCP where UDP is blocked; there is no STUN
 nor TURN server, so a browser must reach `KIPITCHAT_PUBLIC_IP` on that port directly. Networks that allow only web
 ports (80 and 443) out, or only a web proxy, can't join voice; IPv6-only networks need NAT64, as phone networks have.
+
+**GIFs** come from KLIPY, through the server only: it searches for the picker and streams the GIFs' files, so
+browsers never reach KLIPY and viewers' addresses stay with the instance. It fetches files only from KLIPY's media
+hosts (`static*.klipy.com`, https, redirects included), 8 MB at most each, and serves them to signed-in people only,
+30 searches and 600 files a minute each. A message holds the GIF's KLIPY slug and size, found by the server: no
+client-given URL ever shows. Get a key at <https://partner.klipy.com/> (API Keys → Add Platform; a test key allows 100
+requests an hour, ask for production in the panel). KLIPY's terms ask for prior written approval of server-side
+requests, proxying and caching (developers@klipy.com): ask before turning it on for real use.
 
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
@@ -150,7 +160,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | Method | Path | Auth | Does |
 |---|---|---|---|
 | GET | `/api/health` | none | 204 when up. |
-| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, and `account?`, its account page when it is kipitid. |
+| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on. |
 | | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, second factors, passkeys, sessions, invites, members, bans, the audit log. |
 | POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
 | GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |
@@ -177,9 +187,11 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
 | GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
-| POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
-| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`. |
+| POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
+| GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
+| GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Cached privately for a week. 600 a minute per person. |
 | GET | `/api/unreads` | session | Yours in every text channel of your communities: `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
 | PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |
 | PUT | `/api/channels/{id}/notify` | member | `{level}`: `all`, `mentions`, `none`, or `""` to follow the community (`invalid_notify_level`). |

@@ -248,6 +248,18 @@
     "over_one": "{{count}} character too many",
     "over_other": "{{count}} characters too many"
   },
+  "gifs": {
+    "gif": "GIF",
+    "open": "Send a GIF",
+    "picker": "GIFs",
+    "search": "Search KLIPY",
+    "trending": "Trending GIFs",
+    "results": "GIFs for {{q}}",
+    "none": "No GIFs found",
+    "poweredBy": "Powered by KLIPY",
+    "play": "Play {{title}}",
+    "sendFailed": "Couldn't send the GIF"
+  },
   "unreads": {
     "new": "New messages",
     "unread": "unread",

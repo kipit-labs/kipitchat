@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SendHorizontal, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,8 +6,11 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Textarea } from "@kipit-labs/kipitidy/textarea";
 
 import { ApiError } from "@/lib/api";
+import { authQuery } from "@/lib/auth";
 
 import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, type Message, type Pages } from "./api";
+import { GifPicker } from "./GifPicker";
+import type { Gif } from "./gifs";
 import { useSocket } from "./live";
 
 /** How often typing is told to the others, at most. */
@@ -18,7 +21,7 @@ const thresholds = [200, 100, 50, 20, 10, 0];
 /**
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
- * it, with a way to stop.
+ * it, with a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
  */
 export function Composer({
   channel,
@@ -76,6 +79,19 @@ export function Composer({
       qc.setQueryData<Pages>(messagesKey(channel), (d) => updateMessage(d, m));
       setText("");
       onDone();
+    },
+  });
+  // A GIF goes on its own, leaving the draft as it is.
+  const gifs = useQuery(authQuery).data?.gifs;
+  const sendGif = useMutation({
+    mutationFn: (g: Gif) => messagesApi.send(channel, { nonce: nonce(), body: "", gif: g.slug, reply_to: reply?.id }),
+    retry,
+    meta: { error: t("gifs.sendFailed") },
+    onSuccess: (m) => {
+      qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
+      onSent();
+      onDone();
+      input.current?.focus();
     },
   });
   const busy = send.isPending || edit.isPending;
@@ -142,6 +158,7 @@ export function Composer({
             }
           }}
         />
+        {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate(g)} disabled={sendGif.isPending} />}
         <Button type="submit" size="icon" loading={busy} disabled={!text.trim() || left < 0} aria-label={t(editing ? "common.save" : "messages.send")}>
           <SendHorizontal />
         </Button>
