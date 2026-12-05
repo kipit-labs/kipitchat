@@ -104,10 +104,28 @@ func (q untouched) TouchSession(ctx context.Context, tokenHash string, at time.T
 // communities they were in are told, and drop their erased messages.
 type gone func(ctx context.Context, userID string) (tell func())
 
-// telling is the store as the accounts module sees it, telling of each account that goes (gone).
+// telling is the store as the accounts module sees it, telling of each account that goes (gone), and of each person
+// whose sessions it ended (ended).
 type telling struct {
 	domain.AccountRepository
-	gone gone
+	gone  gone
+	ended func(ctx context.Context, userID string)
+}
+
+func (r telling) DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error {
+	err := r.AccountRepository.DeleteUserSessions(ctx, userID, keepTokenHash)
+	if err == nil {
+		r.ended(ctx, userID)
+	}
+	return err
+}
+
+func (r telling) DeleteSessionByID(ctx context.Context, userID, id string) error {
+	err := r.AccountRepository.DeleteSessionByID(ctx, userID, id)
+	if err == nil {
+		r.ended(ctx, userID)
+	}
+	return err
 }
 
 func (r telling) DeleteUser(ctx context.Context, id string) error {
@@ -115,6 +133,7 @@ func (r telling) DeleteUser(ctx context.Context, id string) error {
 	err := r.AccountRepository.DeleteUser(ctx, id)
 	if err == nil {
 		tell()
+		r.ended(ctx, id)
 	}
 	return err
 }
@@ -124,6 +143,7 @@ func (r telling) LeaveUser(ctx context.Context, id string) error {
 	err := r.AccountRepository.LeaveUser(ctx, id)
 	if err == nil {
 		tell()
+		r.ended(ctx, id)
 	}
 	return err
 }

@@ -227,7 +227,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	if puller != nil {
 		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
 	}
-	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{untouched{st}, g}, Connected: puller != nil}, opts)
+	// Sessions ended here (a sign-out everywhere, a ban, a deletion) close their sockets at once.
+	ended := func(ctx context.Context, id string) { hub.Recheck(ctx, []string{id}) }
+	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{untouched{st}, g, ended}, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}
