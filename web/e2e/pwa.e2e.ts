@@ -59,7 +59,8 @@ test("the app opens offline and says so", async ({ page, context, account: _ }) 
   const stale = page.getByRole("status").getByText("You're offline: what you see may be out of date.");
   await context.setOffline(true);
   await expect(stale).toBeVisible();
-  await page.reload();
+  // The kept page is the server's response, its security headers with it.
+  expect((await page.reload())?.headers()["content-security-policy"]).toContain("default-src 'self'");
   await expect(page.getByRole("status").getByText("You're offline. kipitchat opens when the connection is back.")).toBeVisible();
   await expect(home(page)).toBeHidden();
   await context.setOffline(false);
