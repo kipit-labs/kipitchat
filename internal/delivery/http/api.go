@@ -19,6 +19,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
+	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
 
@@ -37,6 +38,8 @@ type Services struct {
 	// Messages are the channels' messages; Hub sends what changes to the members online.
 	Messages *messages.Service
 	Hub      *ws.Hub
+	// Push sends the pushes a message makes, and keeps the browsers they go to.
+	Push *push.Service
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
@@ -70,7 +73,8 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	}
 	a.mountAccounts(mux, s)
 	a.mountCommunities(mux, s.Communities, s.Channels)
-	a.mountMessages(mux, s.Messages, s.Hub)
+	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
+	a.mountPush(mux, s.Push)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, accountshttp.CodeNotFound, "no such endpoint", nil)
 	})

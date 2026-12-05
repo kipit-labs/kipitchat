@@ -102,6 +102,10 @@ var ownRoutes = map[string]access{
 	"PUT /api/channels/{id}/read":      member,
 	"PUT /api/channels/{id}/notify":    member,
 	"PUT /api/communities/{id}/notify": member,
+	// Push: your own browsers; another's endpoint is left alone (journey_push_test.go).
+	"GET /api/push":                 member,
+	"PUT /api/push/subscription":    member,
+	"DELETE /api/push/subscription": member,
 }
 
 func path(pattern string) string {

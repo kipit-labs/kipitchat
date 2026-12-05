@@ -19,7 +19,9 @@ const (
 	MessageEdit   = "message.edit"
 	MessageDelete = "message.delete"
 	Typing        = "typing"
-	MemberRemove  = "member.remove"
+	// Focus, from a tab, is the channel it shows while visible ("" for none): its person gets no push of it.
+	Focus        = "focus"
+	MemberRemove = "member.remove"
 	// Read is where a person is in a channel, to their sockets, after one of them read it.
 	Read = "read"
 	// Mention tells a person, on their sockets, that a message mentions them (on) or no longer does.
@@ -120,6 +122,25 @@ func (h *Hub) remove(c *conn) {
 	if len(h.users[c.user]) == 0 {
 		delete(h.users, c.user)
 	}
+}
+
+// focus notes the channel c's tab shows.
+func (h *Hub) focus(c *conn, channelID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c.focus = channelID
+}
+
+// Watching is whether a tab of the user's shows the channel, visible: a push of it would tell them nothing new.
+func (h *Hub) Watching(user, channelID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.users[user] {
+		if c.focus == channelID {
+			return true
+		}
+	}
+	return false
 }
 
 // Count is how many sockets are open.

@@ -7,11 +7,12 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
+	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 )
 
-// mountMessages serves a channel's messages and the socket. Each write goes to the community's members online, the
-// writer's other tabs included; the use cases tell who may do what.
-func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub) {
+// mountMessages serves a channel's messages, unreads and the socket. Each write goes to the community's members
+// online, the writer's other tabs included; a new message's pushes are queued. The use cases tell who may do what.
+func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub, pushes *push.Service) {
 	// publish sends an event even when the client that caused it went away.
 	publish := func(r *http.Request, community, t string, d any) {
 		hub.Publish(context.WithoutCancel(r.Context()), community, t, d, "")
@@ -32,6 +33,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			status = http.StatusCreated
 			publish(r, out.CommunityID, ws.MessageNew, out)
 			mentions(hub, out)
+			pushes.Message(out.ID)
 		}
 		a.reply(w, status, out, err)
 	})

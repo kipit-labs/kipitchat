@@ -15,12 +15,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
+	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 )
 
@@ -33,6 +35,45 @@ type testApp struct {
 	st   *sqlite.Store
 	// sync pulls kipitid's changes now, nil when not connected to it.
 	sync func(context.Context) error
+	// pushes are the pushes sent, instead of reaching push services.
+	pushes *fakePush
+}
+
+// fakePush records the pushes the app sends instead of reaching push services; gone endpoints answer as unsubscribed.
+type fakePush struct {
+	mu   sync.Mutex
+	sent []pushed
+	gone map[string]bool
+}
+
+type pushed struct {
+	endpoint string
+	domain.PushMessage
+}
+
+func (f *fakePush) NewVAPID() (domain.VAPID, error) {
+	return domain.VAPID{PublicKey: "BPublicKey", PrivateKey: "private"}, nil
+}
+
+func (f *fakePush) Send(_ context.Context, _ domain.VAPID, _ string, s domain.PushSubscription, m domain.PushMessage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone[s.Endpoint] {
+		return domain.ErrPushGone
+	}
+	f.sent = append(f.sent, pushed{s.Endpoint, m})
+	return nil
+}
+
+// sentPushes waits for the pushes under way and returns those sent since the last call, by endpoint.
+func (a *testApp) sentPushes() []pushed {
+	a.wait()
+	a.pushes.mu.Lock()
+	defer a.pushes.mu.Unlock()
+	out := a.pushes.sent
+	a.pushes.sent = nil
+	slices.SortFunc(out, func(x, y pushed) int { return strings.Compare(x.endpoint, y.endpoint) })
+	return out
 }
 
 // newTestApp serves wire() on a fresh database.
@@ -62,13 +103,14 @@ func serveStore(t *testing.T, st *sqlite.Store, set func(*config.Config)) *testA
 	t.Helper()
 	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitchat.test", SecretKey: "journey secret key"}
 	set(&cfg)
-	w, err := wire(t.Context(), cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	pushes := &fakePush{gone: map[string]bool{}}
+	w, err := wire(t.Context(), cfg, st, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(w.handler)
 	t.Cleanup(srv.Close)
-	return &testApp{url: srv.URL, wait: w.wait, st: st, sync: w.sync}
+	return &testApp{url: srv.URL, wait: w.wait, st: st, sync: w.sync, pushes: pushes}
 }
 
 // client is one browser: it keeps its session cookie.

@@ -21,6 +21,8 @@ const (
 	writeTimeout = 10 * time.Second
 	// typingEvery is how often a socket's typing frames are passed on, at most.
 	typingEvery = time.Second
+	// maxID is the longest channel id a frame may name: a ULID fits.
+	maxID = 64
 )
 
 // conn is one socket: a reader of the client's frames, and a writer of its events, which the hub queues in out.
@@ -33,6 +35,8 @@ type conn struct {
 	drop    context.CancelFunc
 	typed   time.Time
 	closing sync.Once
+	// focus is the channel the tab shows while visible, "" for none: no push of it then. Guarded by the hub's mu.
+	focus string
 }
 
 // Serve upgrades r to the socket of user, whose session token is token, and serves it until either side closes it.
@@ -127,18 +131,19 @@ func (c *conn) read(ctx context.Context) {
 			T string
 			D json.RawMessage
 		}
-		if typ != websocket.MessageText || json.Unmarshal(b, &f) != nil || f.T != Typing {
-			c.fail(errInvalidFrame)
-			continue
-		}
 		var d struct {
 			ChannelID string `json:"channel_id"`
 		}
-		if err := json.Unmarshal(f.D, &d); err != nil {
+		if typ != websocket.MessageText || json.Unmarshal(b, &f) != nil || f.T != Typing && f.T != Focus ||
+			json.Unmarshal(f.D, &d) != nil || len(d.ChannelID) > maxID {
 			c.fail(errInvalidFrame)
 			continue
 		}
-		c.typing(ctx, d.ChannelID)
+		if f.T == Focus {
+			c.h.focus(c, d.ChannelID)
+		} else {
+			c.typing(ctx, d.ChannelID)
+		}
 	}
 }
 

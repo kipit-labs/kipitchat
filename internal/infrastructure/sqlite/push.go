@@ -1,0 +1,108 @@
+package sqlite
+
+import (
+	"context"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
+)
+
+var _ domain.PushRepository = (*Store)(nil)
+
+type pushRow struct {
+	bun.BaseModel `bun:"table:push_subscriptions,alias:ps"`
+
+	ID        string `bun:"id,pk"`
+	UserID    string
+	SessionID string
+	Name      string
+	Endpoint  string
+	P256dh    string `bun:"p256dh"`
+	Auth      string
+	CreatedAt time.Time
+}
+
+func (r pushRow) domain() domain.PushSubscription {
+	return domain.PushSubscription{ID: r.ID, UserID: r.UserID, SessionID: r.SessionID, Name: r.Name, Endpoint: r.Endpoint, P256dh: r.P256dh,
+		Auth: r.Auth, CreatedAt: r.CreatedAt}
+}
+
+func (s *Store) ListPushSubscriptions(ctx context.Context, userID string) ([]domain.PushSubscription, error) {
+	var rows []pushRow
+	if err := s.db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at", "id").Scan(ctx); err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.PushSubscription, len(rows))
+	for i, r := range rows {
+		out[i] = r.domain()
+	}
+	return out, nil
+}
+
+func (s *Store) SavePushSubscription(ctx context.Context, p domain.PushSubscription, keep int) error {
+	r := pushRow{ID: ids.New(), UserID: p.UserID, SessionID: p.SessionID, Name: p.Name, Endpoint: p.Endpoint, P256dh: p.P256dh, Auth: p.Auth,
+		CreatedAt: now()}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewInsert().Model(&r).On("CONFLICT (endpoint) DO UPDATE").
+			Set("user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id, name = EXCLUDED.name, p256dh = EXCLUDED.p256dh").
+			Set("auth = EXCLUDED.auth, created_at = EXCLUDED.created_at").Exec(ctx); err != nil {
+			return foreignKey(err)
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id = ? AND id NOT IN
+			(SELECT id FROM push_subscriptions WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?)`, p.UserID, p.UserID, keep)
+		return mapErr(err)
+	})
+}
+
+func (s *Store) DeletePushSubscription(ctx context.Context, userID, endpoint string) error {
+	_, err := s.db.NewDelete().Model((*pushRow)(nil)).Where("user_id = ? AND endpoint = ?", userID, endpoint).Exec(ctx)
+	return mapErr(err)
+}
+
+func (s *Store) DeletePushEndpoint(ctx context.Context, endpoint string) error {
+	_, err := s.db.NewDelete().Model((*pushRow)(nil)).Where("endpoint = ?", endpoint).Exec(ctx)
+	return mapErr(err)
+}
+
+type pushTargetRow struct {
+	pushRow
+	Language      string
+	CommunityID   string
+	CommunityName string
+	ChannelID     string
+	ChannelName   string
+	AuthorName    string
+	Body          string
+}
+
+// pushTargets reads, for message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
+const pushTargets = `SELECT ps.*, u.language, c.id AS community_id, c.name AS community_name, ch.id AS channel_id,
+	ch.name AS channel_name, coalesce(au.name, '') AS author_name, msg.body
+	FROM messages AS msg
+	JOIN channels AS ch ON ch.id = msg.channel_id
+	JOIN communities AS c ON c.id = ch.community_id
+	LEFT JOIN users AS au ON au.id = msg.author_id
+	JOIN members AS mb ON mb.community_id = c.id AND mb.user_id != msg.author_id
+	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
+	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
+	JOIN sessions AS se ON se.id = ps.session_id AND se.user_id = ps.user_id AND se.expires_at > ?
+	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = ch.id
+	WHERE msg.id = ? AND msg.deleted_at IS NULL AND (coalesce(np.level, mb.notify) = 'all' OR coalesce(np.level, mb.notify) = 'mentions'
+		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))
+	ORDER BY ps.user_id, ps.created_at, ps.id`
+
+func (s *Store) PushTargets(ctx context.Context, messageID string) ([]domain.PushTarget, error) {
+	var rows []pushTargetRow
+	if err := s.db.NewRaw(pushTargets, now(), messageID).Scan(ctx, &rows); err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.PushTarget, len(rows))
+	for i, r := range rows {
+		out[i] = domain.PushTarget{Subscription: r.domain(), Language: r.Language, CommunityID: r.CommunityID, CommunityName: r.CommunityName,
+			ChannelID: r.ChannelID, ChannelName: r.ChannelName, AuthorName: r.AuthorName, Body: r.Body}
+	}
+	return out, nil
+}
