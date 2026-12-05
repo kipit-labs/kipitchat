@@ -10,6 +10,7 @@ import { Separator } from "@kipit-labs/kipitidy/separator";
 import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { focusHeading } from "@/lib/focus";
+import { useOnline } from "@/lib/online";
 import { rebindPush } from "@/lib/push";
 import { setTitle } from "@/lib/title";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
@@ -25,6 +26,7 @@ import { CallProvider } from "@/features/voice/CallProvider";
 export function Layout() {
   const { t } = useTranslation();
   const me = useMe();
+  const online = useOnline();
   const { pathname } = useLocation();
   useTitleBadge();
   const qc = useQueryClient();
@@ -75,6 +77,10 @@ export function Layout() {
         </RailLink>
       </nav>
       <main ref={main} className="flex min-w-0 flex-1 flex-col outline-none [&_h1]:outline-none">
+        {/* Kept on screen so the change is read out; what the app showed stays, said to be maybe out of date. */}
+        <p role="status" className="shrink-0 bg-muted text-center text-sm">
+          {!online && <span className="block px-4 py-1.5">{t("errors.offlineStale")}</span>}
+        </p>
         <SocketProvider>
           <CallProvider>
             <Outlet />

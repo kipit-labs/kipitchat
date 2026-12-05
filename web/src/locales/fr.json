@@ -194,6 +194,8 @@
   "errors": {
     "generic": "Une erreur s'est produite",
     "network": "Serveur injoignable. Vérifiez votre connexion.",
+    "offline": "Vous êtes hors ligne. kipitchat s'ouvrira au retour de la connexion.",
+    "offlineStale": "Vous êtes hors ligne : ce que vous voyez n'est peut-être plus à jour.",
     "invalid_language": "Choisissez l'anglais ou le français.",
     "profile_at_provider": "Votre nom et votre langue sont gérés chez votre fournisseur de connexion : modifiez-les là-bas.",
     "invalid_community_name": "Le nom d'une communauté fait de 1 à 100 caractères.",

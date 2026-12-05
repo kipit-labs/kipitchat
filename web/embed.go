@@ -24,6 +24,8 @@ func Handler() http.Handler {
 			if _, err := fs.Stat(dist, p); err == nil {
 				if strings.HasPrefix(p, "assets/") { // Vite hashes these filenames
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else { // sw.js, the manifest, icons: same names across releases, so checked each time
+					w.Header().Set("Cache-Control", "no-cache")
 				}
 				files.ServeHTTP(w, r)
 				return

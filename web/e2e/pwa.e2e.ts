@@ -43,3 +43,48 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
   if (!phone) await offerInstall(page);
   await expect(card(page)).toBeHidden();
 });
+
+/** The service worker controls the page: what it keeps opens the app with no signal. */
+async function controlled(page: Page) {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await expect(home(page)).toBeVisible();
+}
+
+// Once opened, the app opens again with no signal, says it's offline rather than showing old messages as live, and
+// carries on by itself when the signal is back.
+test("the app opens offline and says so", async ({ page, context, account: _ }) => {
+  await controlled(page);
+  const stale = page.getByRole("status").getByText("You're offline: what you see may be out of date.");
+  await context.setOffline(true);
+  await expect(stale).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("status").getByText("You're offline. kipitchat opens when the connection is back.")).toBeVisible();
+  await expect(home(page)).toBeHidden();
+  await context.setOffline(false);
+  await expect(home(page)).toBeVisible();
+  await expect(stale).toBeHidden();
+});
+
+// A release's index.html replaces the shell kept from the last one, and the last one's scripts go: no stuck version.
+test("a new release replaces the kept shell", async ({ page, request, account: _ }) => {
+  expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
+  await controlled(page);
+  await page.evaluate(async () => {
+    const html = { headers: { "Content-Type": "text/html" } };
+    await (await caches.open("shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
+    await (await caches.open("assets")).put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
+  });
+  await page.reload();
+  await expect(home(page)).toBeVisible();
+  const kept = () =>
+    page.evaluate(async () => ({
+      shell: (await (await caches.match("/", { cacheName: "shell" }))?.text())?.match(/\/assets\/index-[^"]+\.js/)?.[0],
+      assets: (await (await caches.open("assets")).keys()).map((r) => new URL(r.url).pathname),
+    }));
+  await expect.poll(async () => (await kept()).shell).toMatch(/^\/assets\/index-(?!old)/);
+  const { shell, assets } = await kept();
+  expect(assets).toContain(shell);
+  expect(assets).not.toContain("/assets/index-old.js");
+});

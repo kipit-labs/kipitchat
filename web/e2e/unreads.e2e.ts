@@ -96,8 +96,8 @@ test("notification levels are set from the bells by keyboard", async ({ page, ac
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0].notify).toBe("");
 });
 
-// Nothing asks to notify on load: the browser is asked only when the switch is tapped (here, refused), and the service
-// worker isn't registered before it's allowed. The browser's permission is stubbed: headless browsers refuse it outright.
+// Nothing asks to notify on load: the browser is asked only when the switch is tapped (here, refused), and nothing
+// subscribes before it's allowed. The browser's permission is stubbed: headless browsers refuse it outright.
 test("notifications are asked for only on a tap", async ({ page, account: _, phone }) => {
   await page.addInitScript(() => {
     if (!("Notification" in window)) return;
@@ -108,7 +108,8 @@ test("notifications are asked for only on a tap", async ({ page, account: _, pho
   });
   await page.reload();
   const asked = () => page.evaluate(() => (window as unknown as { asked?: number }).asked ?? 0);
-  const registered = () => page.evaluate(async () => "serviceWorker" in navigator && !!(await navigator.serviceWorker.getRegistration()));
+  const subscribed = () =>
+    page.evaluate(async () => "serviceWorker" in navigator && !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()));
   await openSettings(page);
   await expect(page.getByText("Get notified on this device")).toBeVisible();
   expect(await asked()).toBe(0);
@@ -122,5 +123,5 @@ test("notifications are asked for only on a tap", async ({ page, account: _, pho
   await toggle.click();
   await expect(page.getByText("Notifications are blocked for this site")).toBeVisible();
   expect(await asked()).toBe(1);
-  expect(await registered()).toBe(false);
+  expect(await subscribed()).toBe(false);
 });
