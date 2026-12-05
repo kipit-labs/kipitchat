@@ -1,0 +1,170 @@
+package voice
+
+import (
+	"context"
+	"sync"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+// fakeSFU keeps the peers it was asked to open, and their events.
+type fakeSFU struct {
+	mu      sync.Mutex
+	peers   map[string]fakePeer
+	answers []string
+	cands   int
+	fail    error
+}
+
+type fakePeer struct {
+	room, user      string
+	ev              domain.PeerEvents
+	muted, deafened bool
+}
+
+func newFakeSFU() *fakeSFU { return &fakeSFU{peers: map[string]fakePeer{}} }
+
+func (f *fakeSFU) Join(room, peer, user string, ev domain.PeerEvents) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail != nil {
+		return f.fail
+	}
+	f.peers[peer] = fakePeer{room: room, user: user, ev: ev}
+	ev.Offer("offer-" + peer)
+	return nil
+}
+
+func (f *fakeSFU) get(peer string) (fakePeer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.peers[peer]
+	if !ok {
+		return p, domain.ErrNotFound
+	}
+	return p, nil
+}
+
+func (f *fakeSFU) Answer(peer, sdp string) error {
+	if _, err := f.get(peer); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers = append(f.answers, sdp)
+	return nil
+}
+
+func (f *fakeSFU) Candidate(peer string, _ domain.ICECandidate) error {
+	if _, err := f.get(peer); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cands++
+	return nil
+}
+
+func (f *fakeSFU) Mute(peer string, muted, deafened bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.peers[peer]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	p.muted, p.deafened = muted, deafened
+	f.peers[peer] = p
+	return nil
+}
+
+func (f *fakeSFU) Leave(peer string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.peers, peer)
+}
+
+// byUser is the user's peer: its id and what it is.
+func (f *fakeSFU) byUser(user string) (string, fakePeer, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, p := range f.peers {
+		if p.user == user {
+			return id, p, true
+		}
+	}
+	return "", fakePeer{}, false
+}
+
+func (f *fakeSFU) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.peers)
+}
+
+// store holds the channels and who is a member of which community.
+type store struct {
+	domain.CommunityRepository
+	domain.ChannelRepository
+	mu       sync.Mutex
+	channels map[string]domain.Channel
+	members  map[string]bool // community/user
+}
+
+func (s *store) Channel(_ context.Context, id string) (domain.Channel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.channels[id]
+	if !ok {
+		return c, domain.ErrNotFound
+	}
+	return c, nil
+}
+
+func (s *store) Member(_ context.Context, community, user string) (domain.Member, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.members[community+"/"+user] {
+		return domain.Member{}, domain.ErrNotFound
+	}
+	return domain.Member{CommunityID: community, UserID: user, Role: domain.RoleMember}, nil
+}
+
+func (s *store) kick(community, user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.members, community+"/"+user)
+}
+
+// events records what the members would be told.
+type events struct {
+	mu    sync.Mutex
+	state []domain.Participant
+	left  []string
+}
+
+func (e *events) Events() Events {
+	return Events{
+		State: func(p domain.Participant) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.state = append(e.state, p)
+		},
+		Left: func(_, channel, user string) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.left = append(e.left, channel+"/"+user)
+		},
+	}
+}
+
+func (e *events) last() domain.Participant {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.state[len(e.state)-1]
+}
+
+func (e *events) lefts() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.left...)
+}
