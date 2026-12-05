@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 
 import { useSocket } from "@/features/messages/live";
 
-import { Call } from "./call";
+import { Call, pttKey } from "./call";
 import { CallContext } from "./useCall";
 
 /** The microphone, with the browser's echo cancelling: a call with speakers needs it. */
@@ -11,10 +11,6 @@ function microphone() {
     return Promise.reject(new TypeError("no WebRTC"));
   return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
 }
-
-/** Whether a key went to something one types in, where V is a letter, not push-to-talk. */
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /**
  * Holds the tab's voice call, under the socket that signals it, and plays the others' audio: the call goes on from
@@ -30,20 +26,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const off = socket?.on(call.receive);
     const online = () => call.online();
     const key = (e: KeyboardEvent) => {
-      if (e.code !== "KeyV" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
-      if (call.get().ptt) call.hold(e.type === "keydown");
+      const held = pttKey(e);
+      if (held !== undefined && call.get().ptt) call.hold(held);
     };
+    // A tab left lets go: its keyup goes to another window.
     const blur = () => call.hold(false);
+    const hidden = () => document.hidden && call.hold(false);
     addEventListener("online", online);
     addEventListener("keydown", key);
     addEventListener("keyup", key);
     addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       off?.();
       removeEventListener("online", online);
       removeEventListener("keydown", key);
       removeEventListener("keyup", key);
       removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hidden);
       call.leave();
     };
   }, [socket, call]);

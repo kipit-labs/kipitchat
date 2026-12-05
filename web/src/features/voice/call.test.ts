@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { Call, mediaError } from "./call";
+import { Call, mediaError, pttKey } from "./call";
 
 class FakeTrack {
   enabled = true;
@@ -192,5 +192,27 @@ describe("Call", () => {
     off();
     call.mute(false);
     expect(l).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pttKey", () => {
+  type More = Partial<Omit<KeyboardEvent, "target">> & { target?: { tagName: string; isContentEditable?: boolean } };
+  const key = (type: string, more: More = {}) =>
+    pttKey({ type, code: "KeyV", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, ...more } as never);
+
+  it("holds on V, outside text fields and without modifiers", () => {
+    expect(key("keydown")).toBe(true);
+    expect(key("keydown", { code: "KeyB" })).toBeUndefined();
+    expect(key("keydown", { repeat: true })).toBeUndefined();
+    expect(key("keydown", { ctrlKey: true })).toBeUndefined();
+    expect(key("keydown", { target: { tagName: "TEXTAREA" } })).toBeUndefined();
+    expect(key("keydown", { target: { tagName: "DIV", isContentEditable: true } })).toBeUndefined();
+    expect(key("keydown", { target: { tagName: "BUTTON" } })).toBe(true);
+  });
+
+  it("always lets go when V goes up: in the composer, or with Ctrl held", () => {
+    expect(key("keyup", { target: { tagName: "TEXTAREA" } })).toBe(false);
+    expect(key("keyup", { ctrlKey: true })).toBe(false);
+    expect(key("keyup", { code: "KeyB" })).toBeUndefined();
   });
 });
