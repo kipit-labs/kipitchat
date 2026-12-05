@@ -246,3 +246,31 @@ func TestExtraTrack(t *testing.T) {
 	})
 	heardMore(t, dan, "ana", 10) // her microphone still goes
 }
+
+func TestOutside(t *testing.T) {
+	cand := func(ip string) string { return "candidate:1 1 udp 2130706431 " + ip + " 50000 typ host" }
+	for ip, want := range map[string]bool{
+		"198.51.100.4": true, "2001:db8::1": true, "10.0.0.2": false, "192.168.1.3": false, "172.16.0.9": false,
+		"127.0.0.1": false, "169.254.1.1": false, "fe80::1": false, "fd00::1": false, "0.0.0.0": false,
+		"abcd.local": false,
+	} {
+		if got := outside(cand(ip)); got != want {
+			t.Errorf("%s: %v", ip, got)
+		}
+	}
+	if outside("nonsense") {
+		t.Error("nonsense taken")
+	}
+	// On a public address, the answer loses its candidates inside networks; on a private one, nothing is dropped.
+	sdp := "v=0\r\na=" + cand("192.168.1.3") + "\r\na=" + cand("198.51.100.4") + "\r\na=mid:0\r\n"
+	want := "v=0\r\na=" + cand("198.51.100.4") + "\r\na=mid:0\r\n"
+	if got := (&SFU{public: true}).reachable(sdp); got != want {
+		t.Errorf("public:\n%q", got)
+	}
+	if got := (&SFU{}).reachable(sdp); got != sdp {
+		t.Errorf("private:\n%q", got)
+	}
+	if !public("203.0.113.7") || public("127.0.0.1") || public("10.1.2.3") || public("") {
+		t.Error("public")
+	}
+}

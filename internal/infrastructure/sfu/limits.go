@@ -2,6 +2,7 @@ package sfu
 
 import (
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -88,4 +89,33 @@ func (c *cappedConn) Close() error {
 		c.l.mu.Unlock()
 	})
 	return c.Conn.Close()
+}
+
+// public is whether ip is an address of the internet's, not of a private network or the host.
+func public(ip string) bool {
+	a := net.ParseIP(ip)
+	return a != nil && a.IsGlobalUnicast() && !a.IsPrivate()
+}
+
+// outside is whether a client's ICE candidate is an address of the internet's. The server, on a public address,
+// checks no other: they would point its STUN at the networks it sits in. A client behind them still connects, by
+// its own checks (peer-reflexive).
+func outside(candidate string) bool {
+	c, err := ice.UnmarshalCandidate(candidate)
+	return err == nil && public(c.Address())
+}
+
+// reachable is a client's SDP without the candidates the server doesn't check (see outside), on a public address.
+func (s *SFU) reachable(sdp string) string {
+	if !s.public {
+		return sdp
+	}
+	lines := strings.SplitAfter(sdp, "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if c, ok := strings.CutPrefix(strings.TrimRight(l, "\r\n"), "a="); !ok || !strings.HasPrefix(c, "candidate:") || outside(c) {
+			kept = append(kept, l)
+		}
+	}
+	return strings.Join(kept, "")
 }
