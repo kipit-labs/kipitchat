@@ -22,6 +22,7 @@ import { setTitle } from "@/lib/title";
 import { TextChannel } from "@/features/messages/Channel";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
+import { VoiceBar, VoiceChannel, VoicePeople } from "@/features/voice/Voice";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
@@ -114,6 +115,7 @@ export function Community() {
           <Channels title={t("community.textChannels")} community={c} kind="text" />
           <Channels title={t("community.voiceChannels")} community={c} kind="voice" />
         </nav>
+        <VoiceBar />
       </section>
       <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
@@ -144,13 +146,11 @@ export function Community() {
         </header>
         {channel?.kind === "text" ? (
           <TextChannel key={channel.id} community={c} channel={channel} />
+        ) : channel ? (
+          <VoiceChannel key={channel.id} community={c} channel={channel} />
         ) : (
           <div className="flex flex-1 items-center justify-center p-6">
-            {channel ? (
-              <EmptyState icon={Volume2} title={t("channel.voiceSoon")} description={t("channel.voiceSoonDescription")} />
-            ) : (
-              <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
-            )}
+            <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
           </div>
         )}
       </section>
@@ -226,6 +226,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
                   </Badge>
                 )}
               </NavLink>
+              {kind === "voice" && <VoicePeople community={community.id} channel={ch} />}
             </li>
           );
         })}

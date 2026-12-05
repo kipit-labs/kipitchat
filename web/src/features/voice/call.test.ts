@@ -1,0 +1,196 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { Call, mediaError } from "./call";
+
+class FakeTrack {
+  enabled = true;
+  stopped = false;
+  onended?: () => void;
+  stop() {
+    this.stopped = true;
+  }
+}
+
+class FakePeer {
+  connectionState = "new";
+  closed = false;
+  tracks: unknown[] = [];
+  remote?: string;
+  localDescription?: { sdp: string };
+  onicecandidate?: (e: { candidate: { toJSON: () => unknown } | null }) => void;
+  ontrack?: (e: { streams: { id: string }[] }) => void;
+  onconnectionstatechange?: () => void;
+  addTrack(t: unknown) {
+    this.tracks.push(t);
+  }
+  async setRemoteDescription(d: { sdp: string }) {
+    if (d.sdp === "bad") throw new Error("bad offer");
+    this.remote = d.sdp;
+  }
+  async createAnswer() {
+    return { type: "answer", sdp: `answer to ${this.remote}` };
+  }
+  async setLocalDescription(d: { sdp: string }) {
+    this.localDescription = d;
+  }
+  close() {
+    this.closed = true;
+  }
+  state(s: string) {
+    this.connectionState = s;
+    this.onconnectionstatechange?.();
+  }
+}
+
+function setup(microphone?: () => Promise<MediaStream>) {
+  const track = new FakeTrack();
+  const peers: FakePeer[] = [];
+  const sent: [string, unknown][] = [];
+  const mic = { getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+  const call = new Call({
+    send: (t, d) => sent.push([t, d]),
+    microphone: microphone ?? vi.fn(async () => mic),
+    peer: () => {
+      const p = new FakePeer();
+      peers.push(p);
+      return p as unknown as RTCPeerConnection;
+    },
+  });
+  const types = () => sent.map(([t]) => t);
+  return { call, track, peers, sent, types, last: () => peers[peers.length - 1] };
+}
+
+const error = (name: string) => Object.assign(new Error(name), { name });
+
+describe("Call", () => {
+  it("joins, answers the server's offers and sends its candidates", async () => {
+    const { call, sent, last, types } = setup();
+    await call.join("k", "v", "lounge");
+    expect(call.get()).toMatchObject({ community: "k", channel: "v", name: "lounge", status: "joining" });
+    expect(sent[0]).toEqual(["voice.join", { channel_id: "v" }]);
+    expect(last().tracks).toHaveLength(1); // the microphone, before the offer
+    call.receive({ t: "voice.offer", d: { sdp: "offer" } });
+    await vi.waitFor(() => expect(sent).toContainEqual(["voice.answer", { sdp: "answer to offer" }]));
+    last().onicecandidate?.({ candidate: { toJSON: () => ({ candidate: "c" }) } });
+    last().onicecandidate?.({ candidate: null });
+    expect(types().filter((t) => t === "voice.candidate")).toHaveLength(1);
+    last().ontrack?.({ streams: [{ id: "bo" }] });
+    expect([...call.get().remotes.keys()]).toEqual(["bo"]);
+    last().state("connected");
+    expect(call.get().status).toBe("connected");
+  });
+
+  it("mutes, deafens and talks while push-to-talk is held", async () => {
+    const { call, track, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.mute(true);
+    expect(track.enabled).toBe(false);
+    expect(sent.at(-1)).toEqual(["voice.mute", { muted: true, deafened: false }]);
+    call.mute(false);
+    call.deafen(true);
+    expect(track.enabled).toBe(false);
+    expect(sent.at(-1)).toEqual(["voice.mute", { muted: false, deafened: true }]);
+    call.deafen(false);
+    expect(track.enabled).toBe(true);
+    call.setPtt(true);
+    expect(track.enabled).toBe(false);
+    call.hold(true);
+    expect(track.enabled).toBe(true);
+    call.hold(false);
+    expect(track.enabled).toBe(false);
+  });
+
+  it("leaves, letting the microphone go", async () => {
+    const { call, track, last, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.leave();
+    expect(sent.at(-1)).toEqual(["voice.leave", {}]);
+    expect(track.stopped).toBe(true);
+    expect(last().closed).toBe(true);
+    expect(call.get()).toMatchObject({ status: "idle", channel: undefined });
+    call.receive({ t: "voice.offer", d: { sdp: "late" } }); // out of the call: ignored
+    expect(last().remote).toBeUndefined();
+  });
+
+  it("tells why the microphone failed", async () => {
+    for (const [name, want] of [
+      ["NotAllowedError", "permission"],
+      ["NotFoundError", "no_device"],
+      ["NotReadableError", "no_device"],
+      ["TypeError", "unsupported"],
+    ]) {
+      const { call, sent } = setup(() => Promise.reject(error(name)));
+      await call.join("k", "v", "lounge");
+      expect(call.get()).toMatchObject({ status: "idle", error: want });
+      expect(sent).toEqual([]);
+      call.dismiss();
+      expect(call.get().error).toBeUndefined();
+    }
+    expect(mediaError("nope")).toBe("unsupported");
+  });
+
+  it("ends when the server ends it or the microphone goes", async () => {
+    const { call, track } = setup();
+    await call.join("k", "v", "lounge");
+    call.receive({ t: "voice.end", d: { code: "not_found" } });
+    expect(call.get()).toMatchObject({ status: "idle", error: "not_found", at: "v" });
+    expect(track.stopped).toBe(true);
+
+    const s = setup();
+    await s.call.join("k", "v", "lounge");
+    s.track.onended?.();
+    expect(s.call.get().error).toBe("device_lost");
+  });
+
+  it("joins again when the connection fails, the socket comes back or the network does, a few times", async () => {
+    const { call, peers, last, types, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.mute(true);
+    last().state("failed");
+    expect(sent.slice(-2)).toEqual([
+      ["voice.join", { channel_id: "v" }],
+      ["voice.mute", { muted: true, deafened: false }],
+    ]);
+    expect(call.get().status).toBe("reconnecting");
+    expect(peers[0].closed).toBe(true);
+    call.receive({ t: "hello", d: {} });
+    call.receive({ t: "voice.end", d: { code: "voice_ice_failed" } });
+    expect(peers).toHaveLength(4);
+    expect(types().filter((t) => t === "voice.join")).toHaveLength(4);
+    call.online();
+    expect(call.get()).toMatchObject({ status: "idle", error: "voice_ice_failed" });
+
+    // Connected, the count starts over; a connected call ignores the network coming back.
+    const s = setup();
+    await s.call.join("k", "v", "lounge");
+    s.last().state("failed");
+    s.last().state("connected");
+    s.call.online();
+    expect(s.peers).toHaveLength(2);
+    s.call.receive({ t: "voice.offer", d: { sdp: "bad" } });
+    await vi.waitFor(() => expect(s.peers).toHaveLength(3));
+  });
+
+  it("forgets a microphone that came after the call was left", async () => {
+    let grant: (m: MediaStream) => void = () => {};
+    const track = new FakeTrack();
+    const { call, sent } = setup(() => new Promise((r) => (grant = r)));
+    const joining = call.join("k", "v", "lounge");
+    call.leave();
+    grant({ getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream);
+    await joining;
+    expect(sent).toEqual([["voice.leave", {}]]);
+    expect(track.stopped).toBe(true);
+    expect(call.get().status).toBe("idle");
+  });
+
+  it("tells its listeners", async () => {
+    const { call } = setup();
+    const l = vi.fn();
+    const off = call.subscribe(l);
+    call.mute(true);
+    off();
+    call.mute(false);
+    expect(l).toHaveBeenCalledTimes(1);
+  });
+});

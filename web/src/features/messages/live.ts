@@ -3,6 +3,7 @@ import { createContext, use } from "react";
 
 import type { Frame, Socket } from "@/lib/socket";
 import { keys } from "@/features/communities/api";
+import { applyVoice } from "@/features/voice/api";
 
 import { addMessage, messagesKey, removeAuthor, removeMessage, updateMessage, type Message, type Pages } from "./api";
 import { applyUnread } from "./unreads";
@@ -34,6 +35,7 @@ export function live(qc: QueryClient, me: string) {
   return {
     receive(f: Frame) {
       applyUnread(qc, me, f); // the badges don't wait for a fetch of messages
+      applyVoice(qc, f);
       const channel = f.t.startsWith("message.") ? (f.d as { channel_id: string }).channel_id : undefined;
       if (channel && qc.getQueryState(messagesKey(channel))?.fetchStatus === "fetching") waiting.set(channel, [...(waiting.get(channel) ?? []), f]);
       else apply(qc, me, f);

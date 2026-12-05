@@ -23,7 +23,16 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: "setup.e2e.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "iphone", testIgnore: "setup.e2e.ts", dependencies: ["setup"], use: { ...devices["iPhone 13"] } },
-    { name: "desktop", testIgnore: "setup.e2e.ts", dependencies: ["setup"], use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "desktop",
+      testIgnore: "setup.e2e.ts",
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Chrome"],
+        // A fake microphone (a beep), granted without a prompt: voice calls on Chromium. WebKit has no fake devices.
+        launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+      },
+    },
   ],
   webServer: [
     // A fake kipitid (e2e/oidc.mjs) to sign in at, next to passwords.
@@ -35,6 +44,9 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         KIPITCHAT_ADDR: `:${port}`,
+        // The voice port, UDP and TCP, beside the app's; the browsers reach it on the loopback.
+        KIPITCHAT_VOICE_PORT: String(port + 100),
+        KIPITCHAT_PUBLIC_IP: "127.0.0.1",
         KIPITCHAT_DATA_DIR: "e2e-data",
         KIPITCHAT_APP_URL: `http://localhost:${port}`,
         KIPITCHAT_SETUP_TOKEN: SETUP_TOKEN,

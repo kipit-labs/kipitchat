@@ -15,6 +15,7 @@ import { setTitle } from "@/lib/title";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
+import { CallProvider } from "@/features/voice/CallProvider";
 
 /**
  * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
@@ -75,7 +76,9 @@ export function Layout() {
       </nav>
       <main ref={main} className="flex min-w-0 flex-1 flex-col outline-none [&_h1]:outline-none">
         <SocketProvider>
-          <Outlet />
+          <CallProvider>
+            <Outlet />
+          </CallProvider>
         </SocketProvider>
       </main>
     </div>

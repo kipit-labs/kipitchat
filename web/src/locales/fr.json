@@ -48,9 +48,40 @@
     "leaveTitle": "Quitter {{name}} ?",
     "leaveDescription": "Il vous faudra une nouvelle invitation pour revenir."
   },
-  "channel": {
-    "voiceSoon": "La voix arrive plus tard",
-    "voiceSoonDescription": "Les salons vocaux ouvrent dans une version ultérieure de kipitchat."
+  "voice": {
+    "join": "Rejoindre le vocal",
+    "joining": "Connexion…",
+    "reconnecting": "Reconnexion…",
+    "connected": "Connecté",
+    "idle": "Non connecté",
+    "mute": "Couper le micro",
+    "deafen": "Couper le son",
+    "leave": "Quitter le vocal",
+    "ptt": "Appuyer pour parler",
+    "hold": "Maintenir pour parler",
+    "holdHint": "Ou maintenez V",
+    "controls": "Commandes de l'appel",
+    "bar": "Appel vocal",
+    "people": "Dans le salon",
+    "peopleIn": "Dans {{name}}",
+    "inChannel_one": "{{count}} personne dans le salon",
+    "inChannel_many": "{{count}} personnes dans le salon",
+    "inChannel_other": "{{count}} personnes dans le salon",
+    "empty": "Personne ici",
+    "emptyDescription": "Rejoignez pour parler : les autres vous entendent en arrivant.",
+    "talking": "parle",
+    "muted": "micro coupé",
+    "deafened": "son coupé",
+    "joined": "{{name}} est arrivé·e",
+    "left": "{{name}} est parti·e",
+    "isTalking": "{{name}} parle",
+    "dismiss": "Fermer",
+    "errors": {
+      "permission": "L'accès au micro a été refusé. Autorisez-le dans les réglages du site du navigateur, puis rejoignez à nouveau.",
+      "no_device": "Aucun micro trouvé, ou une autre app l'utilise.",
+      "device_lost": "Le micro a été débranché : vous avez quitté l'appel.",
+      "unsupported": "Ce navigateur ne peut pas passer d'appels vocaux."
+    }
   },
   "roles": {
     "owner": "Propriétaire",
