@@ -341,7 +341,9 @@ func (s *SFU) Answer(id, sdp string) error {
 	p.neg.Lock()
 	err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp})
 	again := p.again
-	p.again = false
+	if err == nil { // a bad answer leaves the offer waiting, and the one wanted after it
+		p.again = false
+	}
 	p.neg.Unlock()
 	if err != nil {
 		return fmt.Errorf("%w: answer: %w", domain.ErrInvalid, err)
