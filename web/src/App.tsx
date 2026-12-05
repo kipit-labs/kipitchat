@@ -21,6 +21,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { isLanguage, setLanguage } from "@/i18n";
 import { fetcher } from "@/lib/api";
 import { authQuery, signedOutPaths } from "@/lib/auth";
+import { useOnline } from "@/lib/online";
 
 import { Layout } from "./features/layout/Layout";
 
@@ -60,17 +61,24 @@ function Screen() {
   const { t } = useTranslation();
   const auth = useQuery(authQuery);
   const { pathname } = useLocation();
+  const online = useOnline();
   const language = auth.data?.user?.language;
   // The account's language follows the user across devices.
   useEffect(() => {
     if (isLanguage(language)) setLanguage(language);
   }, [language]);
+  // Opened offline (the shell kept by sw.js), the app starts once the connection is back.
+  const { isError, refetch } = auth;
+  useEffect(() => {
+    if (online && isError) void refetch();
+  }, [online, isError, refetch]);
 
-  if (auth.isPending) return <Loading className="min-h-svh items-center" />;
-  if (auth.isError)
+  const offline = !online && !auth.data;
+  if (auth.isPending && !offline) return <Loading className="min-h-svh items-center" />;
+  if (auth.isError || !auth.data)
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 text-center">
-        <p>{t("errors.network")}</p>
+        <p role={offline ? "status" : undefined}>{t(offline ? "errors.offline" : "errors.network")}</p>
         <Button variant="outline" onClick={() => auth.refetch()}>
           {t("common.retry")}
         </Button>

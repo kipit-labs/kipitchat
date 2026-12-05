@@ -190,6 +190,8 @@
   "errors": {
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
+    "offline": "You're offline. kipitchat opens when the connection is back.",
+    "offlineStale": "You're offline: what you see may be out of date.",
     "invalid_language": "Pick English or French.",
     "profile_at_provider": "Your name and language are kept at your sign-in provider: change them there.",
     "invalid_community_name": "A community's name is 1 to 100 characters.",
