@@ -29,6 +29,7 @@ test("the home screen offers to install the app", async ({ page, account: _, pho
   await offerInstall(page);
   await card(page).getByRole("button", { name: "Install" }).click();
   await expect(card(page)).toBeHidden();
+  await expect(home(page)).toBeFocused(); // not dropped to the body with the button
   expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
 });
 
@@ -38,6 +39,7 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
   if (!phone) await offerInstall(page);
   await card(page).getByRole("button", { name: "Hide" }).click();
   await expect(card(page)).toBeHidden();
+  await expect(home(page)).toBeFocused();
   await page.reload();
   await expect(home(page)).toBeVisible();
   if (!phone) await offerInstall(page);
