@@ -41,6 +41,9 @@ func TestMentionsHostile(t *testing.T) {
 		"urls":     strings.Repeat("http://x", 12_500),
 		"ticks":    strings.Repeat("`a", 50_000),
 		"mentions": strings.Repeat("@a ", 33_000),
+		"long URL": "[a](https://" + strings.Repeat("a", 100_000) + "\\)",
+		"escapes":  "https://a" + strings.Repeat("/%41", 25_000) + "%",
+		"astral":   strings.Repeat("𠀀_", 50_000),
 	} {
 		start := time.Now()
 		Mentions(body)

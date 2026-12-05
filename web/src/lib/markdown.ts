@@ -16,19 +16,34 @@ export type Node =
 
 /** How deep marks nest; deeper ones stay text. */
 const maxDepth = 4;
-const schemes = new Set(["http:", "https:", "mailto:"]);
 
-/** The URL raw names, if it is an absolute http, https or mailto one; undefined otherwise. */
+/** A character of a link's path, query or fragment, or of a mailto address: "%" only as an escape, none of \ < > " { } | ^ ` (nor spaces and controls, refused first). */
+const hrefChar = String.raw`(?:[^\p{Cc}\\<>"{}|^\x60%]|%[0-9A-Fa-f]{2})`;
+/**
+ * The URLs links take: http or https with a host (letters, digits, marks, "_", "." and "-", or an IPv6 address in
+ * brackets, no user) and maybe a port, or mailto. One rule, the same regexp as the server's (mentions.go), rather than
+ * the browser's URL parser here and Go's there, which differ on what they take.
+ */
+const hrefRule = new RegExp(
+  String.raw`^(?:[hH][tT][tT][pP][sS]?:\/\/(?:[\p{L}\p{N}\p{M}_.-]+|\[[0-9A-Fa-f:.]+\])(?::([0-9]{1,5}))?(?:[/?#]${hrefChar}*)?|[mM][aA][iI][lL][tT][oO]:${hrefChar}+)$`,
+  "u",
+);
+
+/** The URL raw names, if links take it (hrefRule); undefined otherwise. */
 export function safeHref(raw: string): string | undefined {
   const s = raw.trim();
   if (!s || /[\s\p{Cc}]/u.test(s)) return undefined;
+  const m = hrefRule.exec(s);
+  if (!m || Number(m[1] ?? 0) > 65535) return undefined;
   try {
-    const u = new URL(s);
-    return schemes.has(u.protocol) ? u.href : undefined;
+    return new URL(s).href;
   } catch {
-    return undefined;
+    return s; // a host the browser won't take, still http or https: the browser says so when followed
   }
 }
+
+/** Where href goes: its host (and port), or a mailto's address. */
+const hostOf = (href: string) => /^https?:\/\/([^/?#]*)/i.exec(href)?.[1] ?? href.replace(/^mailto:/i, "");
 
 /** Bidi controls (embeddings, overrides, isolates, marks), which could make a link's text or a URL read backwards. */
 const bidi = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -68,6 +83,15 @@ const escapable = new Set([..."*_~`[]@\\"]);
 const space = /\s/;
 const word = /[\p{L}\p{N}]/u;
 const mentionName = /[\p{L}\p{N}_.-]+/uy;
+/** The character before i in s, and the one at i: whole, astral ones too, as the server reads characters. */
+const before = (s: string, i: number) => {
+  const c = s.codePointAt(i - 2);
+  return c !== undefined && c > 0xffff ? String.fromCodePoint(c) : s.charAt(i - 1);
+};
+const char = (s: string, i: number) => {
+  const c = s.codePointAt(i);
+  return c === undefined ? "" : String.fromCodePoint(c);
+};
 
 /** The inline nodes of s, at depth; links only where links is true (not inside another link's text). */
 function inline(s: string, depth: number, links: boolean): Node[] {
@@ -115,10 +139,10 @@ function inline(s: string, depth: number, links: boolean): Node[] {
     }
     const mark = s.startsWith("**", i) ? "**" : s.startsWith("~~", i) ? "~~" : ch === "*" || ch === "_" ? ch : "";
     // _ only between words: my_var_name stays text.
-    const opens = mark !== "_" || i === 0 || !word.test(s[i - 1]);
+    const opens = mark !== "_" || i === 0 || !word.test(before(s, i));
     if (mark && opens && depth < maxDepth && s[i + mark.length] && !space.test(s[i + mark.length])) {
       // The closer: the next mark with something before it that isn't a space (and for _, no word after it).
-      const end = find(mark, i + mark.length + 1, (at) => !space.test(s[at - 1]) && (mark !== "_" || !word.test(s[at + 1] ?? "")));
+      const end = find(mark, i + mark.length + 1, (e) => !space.test(s[e - 1]) && (mark !== "_" || !word.test(char(s, e + 1))));
       if (end > 0) {
         i = emit(i, { t: marks[mark], c: inline(s.slice(i + mark.length, end), depth + 1, links) }, end + mark.length);
         continue;
@@ -138,7 +162,7 @@ function inline(s: string, depth: number, links: boolean): Node[] {
         const c = inline(s.slice(i + 1, mid), depth + 1, false);
         const text = plain(c).trim();
         const url = s.slice(mid + 2, end).trim();
-        const host = text === url || text === href ? undefined : new URL(href).host || href.replace(/^mailto:/, "");
+        const host = text === url || text === href ? undefined : hostOf(href);
         i = emit(i, { t: "link", href, c, ...(host && { host }) }, end + 1);
         continue;
       }

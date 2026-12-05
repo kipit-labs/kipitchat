@@ -46,7 +46,15 @@ describe("safeHref", () => {
     ["/relative", undefined],
     ["file:///etc/passwd", undefined],
     ["", undefined],
+    ["HTTPS://Example.com:8080/a", "https://example.com:8080/a"],
+    ["https://example.com:65536", undefined],
+    ["https://ana@example.com", undefined],
+    ["https://example.com/%zz", undefined],
+    // the rule takes it, the browser's parser doesn't: kept as written
+    ["http://xn--a.test/x", "http://xn--a.test/x"],
   ])("%s", (raw, want) => expect(safeHref(raw)).toBe(want));
+  it("shows the host of a link the browser can't parse", () =>
+    expect(parse("[a](http://xn--a.test/x)")).toEqual([{ t: "link", href: "http://xn--a.test/x", host: "xn--a.test", c: [{ t: "text", v: "a" }] }]));
 });
 
 describe("Markdown", () => {
@@ -102,6 +110,9 @@ describe("Markdown", () => {
       "```" + "\n".repeat(100_000) + "x```",
       "_a".repeat(50_000),
       "a_".repeat(50_000),
+      "[a](https://" + "a".repeat(100_000) + "\\)",
+      "https://a" + "/%41".repeat(25_000) + "%",
+      "𠀀_".repeat(50_000),
     ];
     for (const bomb of bombs) html(bomb.slice(0, 1000)); // warm up the JIT, which a cold CI runner pays on the first
     // Linear work takes a few ms here; quadratic would take seconds. The margin is for slow, shared runners.

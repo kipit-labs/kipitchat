@@ -1,7 +1,8 @@
 package messages
 
 import (
-	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -194,22 +195,26 @@ func urlScheme(s string) bool {
 	return false
 }
 
-// safeHref is whether raw is an absolute http, https or mailto URL, as the parser's safeHref takes it.
-// shortcut: Go's URL parser, not the browser's: a malformed host one takes and the other doesn't may differ.
+// hrefChar is a character of a link's path, query or fragment, or of a mailto address: "%" only as an escape, none of
+// \ < > " { } | ^ ` (nor spaces and controls, refused first).
+const hrefChar = "(?:[^\\p{Cc}\\\\<>\"{}|^`%]|%[0-9A-Fa-f]{2})"
+
+// href is the URLs links take, the parser's: http or https with a host (letters, digits, marks, "_", "." and "-", or an
+// IPv6 address in brackets, no user) and maybe a port, or mailto. One rule, the same regexp on both sides, rather than
+// Go's URL parser here and the browser's there, which differ on what they take.
+var href = regexp.MustCompile("^(?:[hH][tT][tT][pP][sS]?://(?:[\\p{L}\\p{N}\\p{M}_.-]+|\\[[0-9A-Fa-f:.]+\\])(?::([0-9]{1,5}))?(?:[/?#]" +
+	hrefChar + "*)?|[mM][aA][iI][lL][tT][oO]:" + hrefChar + "+)$")
+
+// safeHref is whether raw is a URL links take (href), as the parser's safeHref has it.
 func safeHref(raw string) bool {
 	s := strings.TrimFunc(raw, space)
 	if s == "" || strings.IndexFunc(s, func(r rune) bool { return space(r) || unicode.IsControl(r) }) >= 0 {
 		return false
 	}
-	u, err := url.Parse(s)
-	if err != nil {
+	m := href.FindStringSubmatch(s)
+	if m == nil {
 		return false
 	}
-	switch strings.ToLower(u.Scheme) {
-	case "http", "https":
-		return u.Host != "" || u.Opaque != ""
-	case "mailto":
-		return true
-	}
-	return false
+	port, _ := strconv.Atoi(m[1])
+	return port <= 65535
 }
