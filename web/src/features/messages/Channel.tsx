@@ -204,9 +204,10 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
 function NewLine() {
   const { t } = useTranslation();
   return (
-    <li role="separator" aria-label={t("unreads.new")} className="flex items-center gap-2 px-4 py-1 text-xs font-medium text-primary">
+    // an item of the list like the messages around it (a list holds only items), read out as its text
+    <li className="flex items-center gap-2 px-4 py-1 text-xs font-medium text-primary">
       <span aria-hidden className="h-px flex-1 bg-primary" />
-      <span aria-hidden>{t("unreads.new")}</span>
+      <span>{t("unreads.new")}</span>
     </li>
   );
 }
