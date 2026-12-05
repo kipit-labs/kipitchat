@@ -54,7 +54,7 @@ func TestOff(t *testing.T) {
 		t.Error("on without a provider")
 	}
 	_, err := s.Search(context.Background(), "me", "", 1)
-	_, err2 := s.GIF(context.Background(), "cat-dance")
+	_, err2 := s.GIF(context.Background(), "me", "cat-dance")
 	_, err3 := s.Media(context.Background(), "me", "cat-dance", domain.GIFMedium)
 	for _, err := range []error{err, err2, err3} {
 		if code(err) != "gifs_off" || !domain.IsKind(err, domain.ErrNotFound) {
@@ -102,11 +102,11 @@ func TestSearchLimit(t *testing.T) {
 func TestGIF(t *testing.T) {
 	p := &provider{}
 	s := NewService(p)
-	if g, err := s.GIF(context.Background(), "cat-dance"); err != nil || g != cat {
+	if g, err := s.GIF(context.Background(), "me", "cat-dance"); err != nil || g != cat {
 		t.Errorf("GIF: %v %v", g, err)
 	}
 	for _, slug := range []string{"no-such", "", "../../etc", "https://evil.example/x.gif", strings.Repeat("a", 129)} {
-		if _, err := s.GIF(context.Background(), slug); code(err) != "invalid_gif" {
+		if _, err := s.GIF(context.Background(), "me", slug); code(err) != "invalid_gif" {
 			t.Errorf("%q: %v", slug, err)
 		}
 	}

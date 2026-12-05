@@ -68,13 +68,17 @@ func (s *Service) Search(ctx context.Context, me, q string, page int) ([]domain.
 	return s.provider.Search(ctx, q, page)
 }
 
-// GIF is the provider's GIF slug names, as a message holds it: ErrInvalid when there is none.
-func (s *Service) GIF(ctx context.Context, name string) (domain.GIF, error) {
+// GIF is the provider's GIF slug names, as a message of mine holds it: ErrInvalid when there is none. Each asks the
+// provider, so it counts as one of my searches.
+func (s *Service) GIF(ctx context.Context, me, name string) (domain.GIF, error) {
 	if !s.On() {
 		return domain.GIF{}, ErrOff
 	}
 	if !slug.MatchString(name) {
 		return domain.GIF{}, ErrInvalid
+	}
+	if err := s.searches.Take(me); err != nil {
+		return domain.GIF{}, err
 	}
 	g, err := s.provider.GIF(ctx, name)
 	if domain.IsKind(err, domain.ErrNotFound) {
