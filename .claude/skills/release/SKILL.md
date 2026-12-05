@@ -47,15 +47,11 @@ tag. Tags are bare semver, no `v` prefix.
 6. **Deploy.** Prod runs on the homelab k3s cluster: ArgoCD auto-syncs `main` of `~/work/homelab/ops` (origin
    `git.mathieuhoyer.fr/homelab/ops`), so the push is the deploy.
 
-   **TODO: the ops manifests for kipitchat don't exist yet** (no `clusters/homelab/infrastructure/kipitchat/`, no
-   ArgoCD application). Until someone adds them, stop here, say so in the report, and end the release at the image.
-   What they need is in `docs/design.md` (Stack), modelled on `minecraft/` there: one replica (`Recreate`), pinned to
-   `homelab/site: offsite` with the `homelab/region` toleration; HTTP through the Cloudflare tunnel to Traefik (an
-   ingress); `hostPort` 7881 UDP and TCP for voice with `KIPITCHAT_PUBLIC_IP` set to that node's public IP; `/data`
-   on a `local-path` volume, backed up by a nightly CronJob (`VACUUM INTO`, uploaded to Garage) since Velero doesn't
-   reach that node.
+   The manifests are in `clusters/homelab/infrastructure/kipitchat/` (ArgoCD application `kipitchat`): the pod runs
+   on tank (the offsite node) with `hostPort` 7881 UDP+TCP, and CronJob `kipitchat-backup` copies the database to
+   Garage bucket `kipitchat` every night (one object per weekday).
 
-   Once they exist, pin the tag only now that the image exists:
+   Pin the tag only now that the image exists:
    ```sh
    cd ~/work/homelab/ops
    git status --porcelain            # must be empty, else stop
