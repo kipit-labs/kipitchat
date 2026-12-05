@@ -86,7 +86,21 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
     meta: { error: t("messages.deleteFailed") },
     onSuccess: (_, m) => qc.setQueryData<Pages>(messagesKey(channel.id), (d) => removeMessage(d, m.id)),
   });
+  const loaded = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
+  // Scrolls to a message, takes the focus there (screen readers read it) and flashes it.
+  const jump = (id: string) => {
+    const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`);
+    if (!li) return;
+    stick.current = false;
+    li.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    li.focus({ preventScroll: true });
+    li.animate?.([{ backgroundColor: "color-mix(in oklch, var(--primary) 25%, transparent)" }, { backgroundColor: "transparent" }], {
+      duration: 1600,
+      easing: "ease-out",
+    });
+  };
   const actions: Actions = {
+    jumpTo: (id) => (loaded.has(id) ? () => jump(id) : undefined),
     onReply: (m) => {
       leaves.current = "composer";
       setEditing(null);
