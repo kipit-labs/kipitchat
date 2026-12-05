@@ -64,7 +64,9 @@ Two layouts from one app, chosen by width.
   its community until given its own level). In your language, never your own messages, nor while a tab of yours shows
   the channel. A push says who wrote where and the start of the message (encrypted to the browser, RFC 8291); the
   next one from the channel replaces it. Turned on per browser from the account page, which asks the browser's
-  permission only then. Uses kipitfit's Web Push code (VAPID keys made on first use, kept in `settings`).
+  permission only then, and subscribes the browser again each time the app loads, bound to the session it is signed
+  in with. Uses kipitfit's Web Push code (VAPID keys made on first use, kept in `settings`, the private one sealed
+  with `KIPITCHAT_SECRET_KEY` when set).
 
 ### Later, not in v1
 - Direct messages and group DMs (a channel with no community; the data model leaves room).
@@ -162,7 +164,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | Table | Key columns | Notes |
 |---|---|---|
 | `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys |
-| `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with lasts; 10 per person, subscribing one more drops the oldest; a 404 or 410 from its push service deletes it |
+| `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with is live (not expired, used in the last 7 days, and signed in at the provider when local sign-in is off: what the accounts module takes); the app subscribes it again on each load, so a new sign-in takes it over; 10 per person, subscribing one more drops the oldest; a 404, 410 or 403 (subscribed with other keys) from its push service deletes it |
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at, notify (all\|mentions\|none) | primary key (community_id, user_id); notify is the member's level for the community, default mentions; a nick comes when something shows one |
 | `bans` | community_id, user_id, banned_by, reason | |
@@ -214,7 +216,7 @@ the same tests as every other write. Every event goes to the community's members
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too) | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
-| `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters |
+| `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
 Coming: `channel.*`, `community.*`, and `voice.*` with voice. A socket
@@ -255,17 +257,30 @@ except after `4001`, and catches up over HTTP on `hello`.
   subscriptions stay, as they belong to the account, and nothing of that community pushes to them any more.
 - **Mentions** come from the parsed body, never from the client's list: the server's parser is a port of the
   client's, both tested on the same cases (`web/src/lib/mention-cases.json`), so code and links mention no one.
-  `@name` matches a member's handle, their name without the characters outside letters, digits, `_`, `.` and `-`
-  (trailing dots dropped), case aside. `@everyone` mentions every member only from an admin or the owner; from
-  anyone else it is plain text. A reply mentions the author of the message replied to. An edit adds and takes back
-  mentions, and pushes nothing; a delete takes them back.
+  `@name` matches a member's handle, their name without the characters outside letters, digits, marks, `_`, `.` and
+  `-` (trailing dots dropped), case aside. A message mentions 20 people at most by name, the first it names; past
+  them, names neither count nor push. `@everyone` (any case) mentions every member, uncapped, only from an admin or
+  the owner; from anyone else it is plain text, and it is never one person's name: a member whose handle is
+  `everyone` can't be mentioned by name. A reply mentions the author of the message replied to. An edit adds and
+  takes back mentions, and pushes nothing; a delete takes them back. Link URLs follow one rule on both sides, the
+  same regexp rather than each side's URL parser: http or https with a host of letters, digits, marks, `_`, `.` and
+  `-` (or an IPv6 address in brackets), no user, a port up to 65535, `%` only as an escape, none of
+  `\ < > " { } | ^` and backtick; or mailto. Both read whole characters (code points). The app sends bodies composed
+  (NFC); the server compares names and mentions as written (`shortcut`: no Unicode normalization in Go without
+  golang.org/x/text, so a name stored decomposed isn't matched).
 - **Unreads** never move back, are your own (another's channel or message is `not_found`), and show whatever the
   notify levels: those only choose what pushes.
-- **Push** goes out after the message is stored, from a queue of 1024 messages (past it a message's pushes are
-  dropped and logged; the message and its unreads stand), sent by 4 workers, each to at most 8 browsers at once,
-  10 s per push. Who gets it is read when it is sent: members of the community, not banned (here or at kipitid), not
-  the author, with a live session, whose level asks for it, the message not deleted meanwhile, and no tab of theirs
-  showing the channel. Pushes still queued at shutdown are dropped.
+- **Push** goes out after the message is stored, from a queue of 1024 messages (past it the oldest message's pushes
+  are dropped and logged; the message and its unreads stand), sent by 4 workers, each to at most 8 browsers at once,
+  10 s per push and a minute per message. Who gets it is read when it is sent, and again every 100 browsers so a
+  kick, ban, sign-out or delete midway stops the rest: members of the community, not banned (here or at kipitid),
+  not the author, with a live session, whose level asks for it, the message not deleted meanwhile, and no tab of
+  theirs showing the channel. A push service failing 5 sends in a row, timeouts included, is skipped for a minute.
+  Redirects from a push service are refused. The VAPID subject is `KIPITCHAT_APP_URL` when https; Apple refuses an
+  http one, so an http instance (localhost only, as browsers push to secure contexts) gives a placeholder `mailto:`.
+  The VAPID private key is sealed with `KIPITCHAT_SECRET_KEY` when set (a plain one is sealed on start); a stored key
+  that can't be read is an error logged and no pushes, never new keys made silently. Pushes still queued at
+  shutdown are dropped, and none are queued after.
 - **Edits** keep no history in v1; `edited_at` shows "(edited)".
 - **An owner's account going** (deleted, left kipitchat, deleted at kipitid) passes each community they own to its
   oldest admin, else its oldest member (by `joined_at`), in the deletion's transaction; a community with nobody else

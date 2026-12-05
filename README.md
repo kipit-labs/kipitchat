@@ -49,7 +49,7 @@ Environment variables, all optional:
 | `KIPITCHAT_COOKIE_SECURE` | `true` with an `https://` app URL, else `false` | Secure `__Host-` session cookie and HSTS. Set `false` only to test over plain HTTP. |
 | `KIPITCHAT_REGISTRATION_ENABLED` | `false` | `true` lets anyone create an account once the admin exists; invites work either way. With email on, a sign-up confirms its address by a link first. |
 | `KIPITCHAT_SETUP_TOKEN` | random | Token required to create the first admin, instead of the one printed in the logs. |
-| `KIPITCHAT_SECRET_KEY` | none | Needed by admins: any long random string, sealing the authenticator apps' keys in the database. Admin pages need a second factor; without this key only a passkey can be one, and passkeys need `KIPITCHAT_APP_URL` at a host name (HTTPS or localhost). With neither, kipitchat logs an error at start and no admin can open the admin pages. Keep it: changing it breaks the authenticator apps turned on. |
+| `KIPITCHAT_SECRET_KEY` | none | Needed by admins: any long random string, sealing the authenticator apps' keys and the Web Push key in the database. Admin pages need a second factor; without this key only a passkey can be one, and passkeys need `KIPITCHAT_APP_URL` at a host name (HTTPS or localhost). With neither, kipitchat logs an error at start and no admin can open the admin pages. Keep it: changing it breaks the authenticator apps turned on, and pushes. |
 | `KIPITCHAT_REAL_IP_HEADER` | none | Header a reverse proxy puts the client IP in (`CF-Connecting-IP`, `X-Forwarded-For`). Needs `KIPITCHAT_TRUSTED_PROXIES`. |
 | `KIPITCHAT_TRUSTED_PROXIES` | none | Comma-separated CIDRs or IPs allowed to set that header. |
 | `KIPITCHAT_SMTP_HOST` | none | The SMTP server email goes through. Set, invites are emailed and "Forgot password?" mails a one-hour reset link; unset, no email at all. |
@@ -60,9 +60,12 @@ Environment variables, all optional:
 | `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
 
-**Push** needs no setting: the VAPID keys are made on first use and kept in the database, and push services may
-contact the instance at `KIPITCHAT_APP_URL`. Browsers allow it over HTTPS (or localhost); on iPhone, in the app added
-to the home screen. Only the push services of Apple, Google, Mozilla and Microsoft are accepted.
+**Push** needs no setting: the VAPID keys are made on first use and kept in the database, the private one sealed
+with `KIPITCHAT_SECRET_KEY` when it is set (keep that key: losing it stops pushes until the `webpush` setting is
+cleared and every browser subscribes again). Push services may contact the instance at `KIPITCHAT_APP_URL` when it is
+HTTPS; at an http one (localhost) they get a placeholder `mailto:` address, as Apple refuses http. Browsers allow
+push over HTTPS (or localhost); on iPhone, in the app added to the home screen. Only the push services of Apple,
+Google, Mozilla and Microsoft are accepted.
 
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
