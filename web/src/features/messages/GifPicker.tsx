@@ -64,7 +64,7 @@ export function GifPicker({ onPick, disabled }: { onPick: (g: Gif) => void; disa
           GIF
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" aria-label={t("gifs.picker")} className="w-[min(24rem,calc(100vw-1rem))] gap-2 p-2">
+      <PopoverContent side="top" align="end" collisionPadding={8} aria-label={t("gifs.picker")} className="w-[min(24rem,calc(100vw-1rem))] gap-2 p-2">
         <Input
           type="search"
           autoFocus

@@ -172,6 +172,14 @@ test("people send GIFs from the picker", async ({ page, account: _, bo, phone })
   await expect(picker.getByRole("list", { name: "Trending GIFs" }).getByRole("button")).toHaveCount(3);
   await expect(picker.getByRole("searchbox", { name: "Search KLIPY" })).toBeFocused();
   await expect(picker.getByText("Powered by KLIPY")).toBeVisible();
+  if (phone)
+    // as wide as the screen but for equal gutters, once it has zoomed in
+    await expect(async () => {
+      const box = (await picker.boundingBox())!;
+      const right = page.viewportSize()!.width - box.x - box.width;
+      expect(box.x).toBeGreaterThanOrEqual(4);
+      expect(Math.abs(box.x - right)).toBeLessThanOrEqual(1);
+    }).toPass();
   await picker.getByRole("searchbox", { name: "Search KLIPY" }).fill("parrot");
   const results = picker.getByRole("list", { name: "GIFs for parrot" });
   await expect(results.getByRole("button")).toHaveCount(1);
