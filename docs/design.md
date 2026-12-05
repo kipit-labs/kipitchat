@@ -91,10 +91,19 @@ Two layouts from one app, chosen by width.
   Its terms forbid server-side requests, proxying and caching unless KLIPY approves them in writing
   (developers@klipy.com): the hoster asks before turning GIFs on for real use. Its licence isn't sublicensable, so
   each instance uses its own key.
+- **KLIPY's other rules** (docs.klipy.com/integration-requirements.md): results show as KLIPY sends them, in its
+  order and composition, never filtered (rule 4), and nothing interferes with its ranking, measurement or
+  monetization (rule 6). The server passes every search result on as it comes. **Ads:** KLIPY ads are an HTML
+  string to render in a WebView, delivered only to mobile user agents and only for requests that carry a
+  `customer_id` and the `ad-*` sizes; kipitchat sends none of them (and couldn't render ad HTML under its CSP), and
+  ads are off for a key until turned on in KLIPY's Partner Panel, so none come. **The approval request** names what
+  to clear with KLIPY: server-side search and media proxying; the browser keeping a file an hour (`private,
+  max-age=3600`, then asked again) and the server keeping the media URLs of the GIFs last served in memory (see
+  below), no file stored on the server; no ads; results shown unfiltered.
 - **Privacy:** browsers never reach KLIPY. The server searches (`GET /api/gifs`) and streams each GIF's files
   (`GET /api/gifs/{slug}/{file}`), so KLIPY sees the instance's address only, never a viewer's; the CSP keeps
-  `img-src 'self' data:`. Both are under `/api`, which the service worker never caches; files are cached by the
-  browser (`private`, a week, immutable).
+  `img-src 'self' data:`. Both are under `/api`, which the service worker never caches; files are kept by the
+  browser an hour (`private, max-age=3600`), then asked again: KLIPY's terms forbid retained copies.
 - **Only KLIPY's GIFs:** a message stores the GIF's KLIPY slug, size and title in `messages.gif`, found by the server
   from the slug the sender picked (`items?slugs=`); a client never gives a URL nor a size. KLIPY's media URLs can't be
   derived from a slug, so the server keeps the last 4096 GIFs' URLs in memory, from searches and lookups, and asks

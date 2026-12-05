@@ -32,8 +32,8 @@ func (a *API) mountGIFs(mux *http.ServeMux, g *gifs.Service) {
 		if m.Size >= 0 {
 			h.Set("Content-Length", strconv.FormatInt(m.Size, 10))
 		}
-		// A GIF's file never changes; private: only the signed-in get it.
-		h.Set("Cache-Control", "private, max-age=604800, immutable")
+		// An hour in the browser, then asked again: KLIPY's terms forbid keeping copies (see docs/design.md, GIFs).
+		h.Set("Cache-Control", "private, max-age=3600")
 		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		// Streamed as it comes, never held whole in memory.
 		if _, err := io.Copy(w, m.Body); err != nil {

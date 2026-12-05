@@ -84,7 +84,9 @@ hosts (`static*.klipy.com`, https, redirects included), 8 MB at most each, and s
 30 searches and 600 files a minute each. A message holds the GIF's KLIPY slug and size, found by the server: no
 client-given URL ever shows. Get a key at <https://partner.klipy.com/> (API Keys → Add Platform; a test key allows 100
 requests an hour, ask for production in the panel). KLIPY's terms ask for prior written approval of server-side
-requests, proxying and caching (developers@klipy.com): ask before turning it on for real use.
+requests, proxying and caching (developers@klipy.com): ask before turning it on for real use, naming the points
+`docs/design.md` (GIFs) lists: the proxy, the hour browsers keep a file, the URLs kept in memory, no ads, no
+filtering.
 
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
@@ -191,7 +193,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
-| GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Cached privately for a week. 600 a minute per person. |
+| GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person. |
 | GET | `/api/unreads` | session | Yours in every text channel of your communities: `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
 | PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |
 | PUT | `/api/channels/{id}/notify` | member | `{level}`: `all`, `mentions`, `none`, or `""` to follow the community (`invalid_notify_level`). |

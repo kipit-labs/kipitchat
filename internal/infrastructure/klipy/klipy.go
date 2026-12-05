@@ -98,7 +98,6 @@ type rendition struct {
 type item struct {
 	Slug  string                          `json:"slug"`
 	Title string                          `json:"title"`
-	Type  string                          `json:"type"` // "gif", or "ad" when the key has ads on
 	File  map[string]map[string]rendition `json:"file"`
 }
 
@@ -117,13 +116,10 @@ func (it item) file(name string) (rendition, bool) {
 	return rendition{}, false
 }
 
-// gif is it as a message holds it, at the size a message shows.
-func (it item) gif() (domain.GIF, bool) {
+// gif is it as a message holds it, at the size a message shows; ok is false when it has no file of that size.
+func (it item) gif() (g domain.GIF, ok bool) {
 	r, ok := it.file(domain.GIFMedium)
-	if !ok || r.Width <= 0 || r.Height <= 0 || it.Slug == "" || it.Type != "gif" {
-		return domain.GIF{}, false
-	}
-	return domain.GIF{Slug: it.Slug, Width: r.Width, Height: r.Height, Title: it.Title}, true
+	return domain.GIF{Slug: it.Slug, Width: r.Width, Height: r.Height, Title: it.Title}, ok && r.Width > 0 && r.Height > 0
 }
 
 // remember keeps the media URLs of items, which Media serves from without asking KLIPY again.
@@ -139,7 +135,8 @@ func (c *Client) remember(items []item) {
 	}
 }
 
-// get calls the API at path under the key, and returns the GIFs it answers.
+// get calls the API at path under the key, and returns the GIFs it answers, all of them in KLIPY's order: KLIPY's terms
+// forbid filtering or reordering its results.
 func (c *Client) get(ctx context.Context, path string, q url.Values) ([]item, error) {
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
@@ -167,14 +164,8 @@ func (c *Client) get(ctx context.Context, path string, q url.Values) ([]item, er
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxAPI)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("klipy: %s: %w", path, c.redact(err))
 	}
-	var items []item
-	for _, it := range out.Data.Data {
-		if _, ok := it.gif(); ok {
-			items = append(items, it)
-		}
-	}
-	c.remember(items)
-	return items, nil
+	c.remember(out.Data.Data)
+	return out.Data.Data, nil
 }
 
 // redact keeps the key, which is in the URL's path, out of an error's text.
@@ -207,7 +198,10 @@ func (c *Client) GIF(ctx context.Context, slug string) (domain.GIF, error) {
 	if err != nil {
 		return domain.GIF{}, err
 	}
-	g, _ := it.gif()
+	g, ok := it.gif()
+	if !ok { // nothing a message could show
+		return domain.GIF{}, domain.ErrNotFound
+	}
 	return g, nil
 }
 
