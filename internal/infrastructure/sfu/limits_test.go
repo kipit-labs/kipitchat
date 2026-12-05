@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pion/rtp"
 	"github.com/pion/stun/v4"
 )
 
@@ -121,5 +122,48 @@ func TestCappedListener(t *testing.T) {
 	}
 	if refused := closedBy(dial(4), 100*time.Millisecond); refused {
 		t.Error("refused with a place free")
+	}
+}
+
+func TestMeter(t *testing.T) {
+	voice := func(payload, ext int) *rtp.Packet {
+		p := &rtp.Packet{Header: rtp.Header{Version: 2}, Payload: make([]byte, payload)}
+		if ext > 0 {
+			_ = p.SetExtension(1, make([]byte, ext))
+		}
+		return p
+	}
+	at := time.Now()
+	var m meter
+	// Padding, and payloads no Opus packet has, never go.
+	padded := voice(80, 0)
+	padded.Padding, padded.PaddingSize = true, 200
+	if m.allow(at, padded) || m.allow(at, voice(maxOpusPayload+1, 0)) || !m.allow(at, voice(maxOpusPayload, 0)) {
+		t.Error("padding or size let through")
+	}
+	// 100 packets a second, not 101.
+	m = meter{}
+	n := 0
+	for range 150 {
+		if m.allow(at, voice(20, 0)) {
+			n++
+		}
+	}
+	if n != maxPacketsPerSecond {
+		t.Errorf("%d packets in a second", n)
+	}
+	if !m.allow(at.Add(time.Second), voice(20, 0)) {
+		t.Error("the next second refused")
+	}
+	// The bytes count the headers: big header extensions on small payloads hit the cap.
+	m = meter{}
+	n = 0
+	for range 100 {
+		if m.allow(at, voice(10, 200)) {
+			n++
+		}
+	}
+	if want := maxBytesPerSecond / voice(10, 200).MarshalSize(); n != want {
+		t.Errorf("%d packets of big headers, want %d", n, want)
 	}
 }

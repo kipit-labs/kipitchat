@@ -25,9 +25,13 @@ import (
 const (
 	// maxCandidates is how many network paths a client may offer per peer; past it they're ignored.
 	maxCandidates = 32
-	// maxBytesPerSecond caps the audio a peer sends, payload only (128 kbit/s; the offer asks for 64): past it, the
-	// second's other packets are dropped.
-	maxBytesPerSecond = 16_000
+	// maxBytesPerSecond caps what a peer sends, headers included (128 kbit/s; the offer asks for 64 of Opus), and
+	// maxPacketsPerSecond its packets (Opus sends 50, 100 at its shortest frames): past either, the second's other
+	// packets are dropped.
+	maxBytesPerSecond   = 16_000
+	maxPacketsPerSecond = 100
+	// maxOpusPayload is the biggest Opus packet (RFC 6716): a bigger payload isn't voice.
+	maxOpusPayload = 1275
 	// loudLevel is the audio level (-dBov, 0 the loudest, 127 silence) under which a packet counts as talking.
 	loudLevel = 50
 	// quiet is how long a peer stays shown talking after its last loud packet.

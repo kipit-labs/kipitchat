@@ -49,13 +49,14 @@ func extensionID(recv *webrtc.RTPReceiver, uri string) uint8 {
 	return 0
 }
 
-// forward sends each of p's packets to the room's other peers who aren't deafened, unless p is muted or past the
-// bitrate cap. On the way it reads the audio level, to tell when p talks; a second without packets is quiet, and
+// forward sends each of p's packets to the room's other peers who aren't deafened, unless p is muted or the meter
+// refuses it. On the way it reads the audio level, to tell when p talks; a second without packets is quiet, and
 // NoMedia without any ends p.
 func (s *SFU) forward(p *peer, t *webrtc.TrackRemote, level uint8) {
 	var talking bool
-	var loud, window time.Time
-	last, bytes := time.Now(), 0
+	var loud time.Time
+	var m meter
+	last := time.Now()
 	setTalking := func(on bool) {
 		if on != talking {
 			talking = on
@@ -78,10 +79,7 @@ func (s *SFU) forward(p *peer, t *webrtc.TrackRemote, level uint8) {
 			return
 		}
 		last = now
-		if now.Sub(window) >= time.Second {
-			window, bytes = now, 0
-		}
-		if bytes += len(pkt.Payload); bytes > maxBytesPerSecond {
+		if !m.allow(now, pkt) {
 			continue
 		}
 		if p.muted.Load() {
@@ -103,6 +101,27 @@ func (s *SFU) forward(p *peer, t *webrtc.TrackRemote, level uint8) {
 		}
 		p.room.mu.RUnlock()
 	}
+}
+
+// meter counts what a peer sent in the current second, so a modified client can't have the SFU send 24 copies of
+// more than a voice needs.
+type meter struct {
+	window          time.Time
+	packets, octets int
+}
+
+// allow is whether pkt may be forwarded: an Opus packet without padding, within the second's packets and bytes, its
+// headers counted.
+func (m *meter) allow(now time.Time, pkt *rtp.Packet) bool {
+	if pkt.Padding || len(pkt.Payload) > maxOpusPayload {
+		return false
+	}
+	if now.Sub(m.window) >= time.Second {
+		m.window, m.packets, m.octets = now, 0, 0
+	}
+	m.packets++
+	m.octets += pkt.MarshalSize()
+	return m.packets <= maxPacketsPerSecond && m.octets <= maxBytesPerSecond
 }
 
 // isLoud is whether pkt's audio level, in the extension of id level, says it carries speech.
