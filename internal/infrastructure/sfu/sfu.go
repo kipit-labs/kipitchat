@@ -61,6 +61,8 @@ type SFU struct {
 	udp net.PacketConn
 	tcp net.Listener
 	o   Config
+	// public is a public address announced: the clients' internal addresses are none the server should check.
+	public bool
 
 	// shut is the SFU closing: the peers left aren't offered again.
 	shut  atomic.Bool
@@ -149,7 +151,7 @@ func New(c Config) (*SFU, error) {
 	}
 	return &SFU{api: webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se),
 		// No interceptors: no NACKs nor reports for audio, and fewer goroutines per track.
-		webrtc.WithInterceptorRegistry(&interceptor.Registry{})), udp: udp, tcp: tcp, o: c,
+		webrtc.WithInterceptorRegistry(&interceptor.Registry{})), udp: udp, tcp: tcp, o: c, public: public(c.PublicIP),
 		rooms: map[string]*room{}, peers: map[string]*peer{}}, nil
 }
 
@@ -339,7 +341,7 @@ func (s *SFU) Answer(id, sdp string) error {
 		return err
 	}
 	p.neg.Lock()
-	err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp})
+	err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: s.reachable(sdp)})
 	again := p.again
 	if err == nil { // a bad answer leaves the offer waiting, and the one wanted after it
 		p.again = false
@@ -354,13 +356,14 @@ func (s *SFU) Answer(id, sdp string) error {
 	return nil
 }
 
-// Candidate adds a path of the client's; past maxCandidates, or one pion can't use, it is ignored.
+// Candidate adds a path of the client's; past maxCandidates, one inside a network (see outside) or one pion can't
+// use, it is ignored.
 func (s *SFU) Candidate(id string, c domain.ICECandidate) error {
 	p, err := s.peer(id)
 	if err != nil {
 		return err
 	}
-	if p.candidates.Add(1) > maxCandidates {
+	if p.candidates.Add(1) > maxCandidates || (s.public && !outside(c.Candidate)) {
 		return nil
 	}
 	if err := p.pc.AddICECandidate(webrtc.ICECandidateInit{Candidate: c.Candidate, SDPMid: c.SDPMid,
