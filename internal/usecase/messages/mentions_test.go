@@ -2,11 +2,14 @@ package messages
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
 )
 
 // The web app's parser is tested on the same cases (web/src/lib/mentions.test.ts): both find the same mentions.
@@ -99,5 +102,26 @@ func TestSendMentions(t *testing.T) {
 	gone, err := s.Delete(ctx, "mem", "gen", m.ID)
 	if err != nil || !slices.Equal(gone.Unmentioned, []string{"adm"}) || len(msgs.mentions[m.ID]) != 0 {
 		t.Fatalf("delete: unmentioned %v, %v", gone.Unmentioned, err)
+	}
+}
+
+// A message mentions MaxMentions people at most by name, the first it names; @everyone from an admin, all of them.
+func TestMentionCap(t *testing.T) {
+	s, _, members := club(t)
+	at := time.Now()
+	s.sends.Now = func() time.Time { at = at.Add(sendWindow); return at } // no rate limit
+	s.allSends.Now = s.sends.Now
+	var body []string
+	for i := range MaxMentions + 5 {
+		id := fmt.Sprintf("u%02d", i)
+		members.roles[id] = domain.RoleMember
+		body = append(body, "@"+id)
+	}
+	m, _, err := s.Send(ctx, "mem", "gen", Draft{Nonce: "cap", Body: strings.Join(body, " ") + " @own @everyone"})
+	if err != nil || len(m.Mentioned) != MaxMentions || slices.Contains(m.Mentioned, "own") || slices.Contains(m.Mentioned, "u20") {
+		t.Errorf("mentions %d: %v, %v", len(m.Mentioned), m.Mentioned, err)
+	}
+	if m, _, _ := s.Send(ctx, "adm", "gen", Draft{Nonce: "all", Body: strings.Join(body, " ") + " @everyone"}); len(m.Mentioned) != len(members.roles)-1 {
+		t.Errorf("@everyone mentions %d", len(m.Mentioned))
 	}
 }
