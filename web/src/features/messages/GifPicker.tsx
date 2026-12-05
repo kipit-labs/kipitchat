@@ -40,6 +40,8 @@ export function GifPicker({ onPick, disabled }: { onPick: (g: Gif) => void; disa
   const focus = (i: number) => grid.current?.querySelectorAll<HTMLButtonElement>("button")[i]?.focus();
   const gifs = found.data ?? [];
   const [active, setActive] = useState(0);
+  // The GIF Tab goes to: the last one focused, or the first once the results changed under it.
+  const at = active < gifs.length ? active : 0;
   const onGridKey = (e: KeyboardEvent, i: number) => {
     const to = step(i, e.key, gifs.length, COLS);
     if (to === null && e.key === "ArrowUp") {
@@ -71,7 +73,7 @@ export function GifPicker({ onPick, disabled }: { onPick: (g: Gif) => void; disa
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" && gifs.length) {
               e.preventDefault();
-              focus(active);
+              focus(at);
             }
           }}
           aria-label={t("gifs.search")}
@@ -90,7 +92,7 @@ export function GifPicker({ onPick, disabled }: { onPick: (g: Gif) => void; disa
                 <li key={g.slug}>
                   <button
                     type="button"
-                    tabIndex={i === active ? 0 : -1}
+                    tabIndex={i === at ? 0 : -1}
                     aria-label={g.title || t("gifs.gif")}
                     onKeyDown={(e) => onGridKey(e, i)}
                     onFocus={() => {
