@@ -92,11 +92,14 @@ func (s Sender) Send(ctx context.Context, v domain.VAPID, subject string, sub do
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("TTL", strconv.Itoa(60*60)) // a message an hour late is news no more
 	req.Header.Set("Urgency", "high")          // a mention is worth it on time
-	hc := s.Client
-	if hc == nil {
-		hc = http.DefaultClient
+	hc := http.DefaultClient
+	if s.Client != nil {
+		hc = s.Client
 	}
-	res, err := hc.Do(req)
+	c := *hc
+	// a push service answers, it doesn't send us on: a redirect is an error, not a request elsewhere with our token
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := c.Do(req)
 	if err != nil {
 		return err
 	}

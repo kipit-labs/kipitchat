@@ -49,6 +49,7 @@ func TestSend(t *testing.T) {
 	var body []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req, body = r, must(io.ReadAll(r.Body))
+		w.Header().Set("Location", "/elsewhere")
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
@@ -99,6 +100,10 @@ func TestSend(t *testing.T) {
 	status = http.StatusBadRequest
 	if err := s.Send(context.Background(), v, "https://chat.example", sub, m); err == nil || domain.IsKind(err, domain.ErrPushGone) {
 		t.Fatalf("bad request: %v", err)
+	}
+	status = http.StatusTemporaryRedirect
+	if err := s.Send(context.Background(), v, "https://chat.example", sub, m); err == nil || req.URL.Path != "/push/abc" {
+		t.Fatalf("redirect followed to %s: %v", req.URL.Path, err)
 	}
 	// Broken keys, on either side, or no push service: an error, nothing sent.
 	req = nil
