@@ -116,7 +116,8 @@ Two layouts from one app, chosen by width.
   It streams (a 32 KB buffer), never holding a file in memory, 32 files at once in all (past them `503 gifs_busy`), on
   32 kept connections. Signed-in people only, 30 searches and 600 files a
   minute each. The key is in KLIPY's URL path: errors never carry the URL. `KIPITCHAT_GIF_API_KEY` turns it on;
-  without it the button is hidden and the routes answer `gifs_off`. Tests run on fake KLIPYs
+  without it the button is hidden and the routes answer `gifs_off`. KLIPY failing (down, refusing the key) answers
+  `503 gifs_unavailable` and is logged as a warning once a minute at most, never as an error per request. Tests run on fake KLIPYs
   (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
 
 ### Later, not in v1

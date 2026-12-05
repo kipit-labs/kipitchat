@@ -73,7 +73,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	}
 	t.Cleanup(acc.Wait)
 	cs := communities.NewService(st)
-	gs := gifs.NewService(nil)
+	gs := gifs.NewService(nil, log)
 	ms := messages.NewService(st, st, st, cs, gs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {

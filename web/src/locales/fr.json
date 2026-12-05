@@ -220,7 +220,8 @@
     "voice_no_media": "Aucun son n'est venu de votre micro pendant un moment : vous avez quitté l'appel. Sur un téléphone, gardez kipitchat à l'écran pendant les appels.",
     "gifs_off": "Les GIF sont désactivés sur ce serveur.",
     "invalid_gif": "Ce GIF est introuvable.",
-    "gifs_busy": "Trop de GIF en cours de chargement : réessayez dans un instant."
+    "gifs_busy": "Trop de GIF en cours de chargement : réessayez dans un instant.",
+    "gifs_unavailable": "Les GIF sont injoignables pour le moment. Réessayez plus tard."
   },
   "messages": {
     "list": "Messages de #{{channel}}",

@@ -216,7 +216,8 @@
     "voice_no_media": "No sound came from your microphone for a while, so you left the call. On a phone, keep kipitchat on screen during calls.",
     "gifs_off": "GIFs are off on this server.",
     "invalid_gif": "That GIF can't be found.",
-    "gifs_busy": "Too many GIFs on their way: try again shortly."
+    "gifs_busy": "Too many GIFs on their way: try again shortly.",
+    "gifs_unavailable": "GIFs can't be reached right now. Try again later."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
