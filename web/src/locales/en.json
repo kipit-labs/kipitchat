@@ -224,7 +224,7 @@
     "edit": "Edit",
     "edited": "(edited)",
     "deletedUser": "Deleted account",
-    "replyTo": "{{name}}: {{text}}",
+    "quote": "In reply to {{name}}: {{text}}",
     "replyToDeleted": "The message replied to was deleted",
     "replyingTo": "Replying to {{name}}",
     "editing": "Editing your message",

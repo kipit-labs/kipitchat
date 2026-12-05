@@ -100,3 +100,57 @@ test("messages render their markdown safely", async ({ page, account: _, bo, pho
   await say(page, "[your bank](https://evil.example/login)", phone);
   await expect(message(bo, "your bank").getByRole("link", { name: "your bank (evil.example)" })).toBeVisible();
 });
+
+/** The vertical middle of what locator shows. */
+async function middle(l: ReturnType<Page["getByText"]>) {
+  const b = (await l.boundingBox())!;
+  return b.y + b.height / 2;
+}
+
+// Each message's actions button sits on its own first line: the author's name on the day's first message (never on
+// the date line above it), the text on a message under the same header, the name again on a reply (never on its
+// quote). On a phone it always shows.
+test("the actions button sits on the message's first line", async ({ page, account: _, bo, phone }) => {
+  await together(page, bo);
+  await say(page, "Tomatoes are ripe", phone);
+  await say(page, "and the basil too", phone);
+  await bo.getByRole("button", { name: "Actions on Ana's message at", exact: false }).first().click();
+  await bo.getByRole("menuitem", { name: "Reply" }).click();
+  await say(bo, "Saving seeds?", phone);
+
+  const day = page.getByText(new Date().toLocaleDateString("en-US", { dateStyle: "full" }));
+  const first = page.getByRole("button", { name: /^Actions on Ana's message at .*: Tomatoes are ripe$/ });
+  const textBox = (await list(page).getByRole("listitem").filter({ hasNotText: "Saving" }).getByText("Tomatoes are ripe").boundingBox())!;
+  const dayBox = (await day.boundingBox())!;
+  expect(await middle(first)).toBeLessThan(textBox.y);
+  expect((await first.boundingBox())!.y).toBeGreaterThan(dayBox.y + dayBox.height);
+
+  const next = page.getByRole("button", { name: /^Actions on Ana's message at .*: and the basil too$/ });
+  const text = page.getByText("and the basil too");
+  expect(Math.abs((await middle(next)) - (await middle(text)))).toBeLessThan(4);
+
+  const reply = page.getByRole("button", { name: /^Actions on Bo's message at .*: Saving seeds\?$/ });
+  const quote = page.getByRole("button", { name: "In reply to Ana: Tomatoes are ripe" });
+  const quoteBox = (await quote.boundingBox())!;
+  expect(await middle(reply)).toBeGreaterThan(quoteBox.y + quoteBox.height);
+  expect(await middle(reply)).toBeLessThan((await page.getByText("Saving seeds?", { exact: true }).boundingBox())!.y);
+  if (phone) await expect(reply).toHaveCSS("opacity", "1");
+});
+
+// A reply's quote shows the message it replies to: a tap scrolls there and takes the focus to it.
+test("a reply's quote leads to the message replied to", async ({ page, account: _, bo }) => {
+  const id = await together(page, bo);
+  const channel = new URL(page.url()).pathname.split("/").at(-1)!;
+  const post = async (body: string, reply_to?: string) =>
+    (await (await page.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body, reply_to } })).json()).id;
+  const first = await post("The very first word");
+  // tall messages between them, not many: sends are limited to 5 per 5 s in a channel
+  for (let i = 0; i < 3; i++) await post(Array.from({ length: 40 }, (_, j) => `line ${j}`).join("\n"));
+  await post("Back to the start", first);
+  await page.goto(`/c/${id}/${channel}`);
+  const original = list(page).getByRole("listitem").filter({ hasText: "The very first word" }).filter({ hasNotText: "Back to the start" });
+  await expect(original).not.toBeInViewport();
+  await page.getByRole("button", { name: "In reply to Ana: The very first word" }).click();
+  await expect(original).toBeFocused();
+  await expect(original).toBeInViewport();
+});

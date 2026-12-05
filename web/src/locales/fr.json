@@ -228,7 +228,7 @@
     "edit": "Modifier",
     "edited": "(modifié)",
     "deletedUser": "Compte supprimé",
-    "replyTo": "{{name}} : {{text}}",
+    "quote": "En réponse à {{name}} : {{text}}",
     "replyToDeleted": "Le message auquel il répond a été supprimé",
     "replyingTo": "En réponse à {{name}}",
     "editing": "Modification de votre message",
