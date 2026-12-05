@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { expect, home, test } from "./fixtures";
 
@@ -112,4 +112,21 @@ test("a full cache doesn't hold the app back", async ({ page, context, account: 
   });
   await page.reload();
   await expect(home(page)).toBeVisible();
+});
+
+// A deploy stops the server for a moment: the proxy's 502, or a page that doesn't come, gives way to the kept page.
+test("a deploy's errors and waits open the kept page", async ({ page, context, account: _, phone }) => {
+  test.skip(phone, "Playwright routes service workers' requests in Chromium only");
+  await controlled(page);
+  const isPage = (route: Route) => new URL(route.request().url()).pathname === "/";
+  await context.route("**/*", (route) => (isPage(route) ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.fallback()));
+  await page.reload();
+  await expect(home(page)).toBeVisible();
+  await context.unrouteAll();
+  await context.route("**/*", (route) => (isPage(route) ? undefined : route.fallback())); // never answered
+  const at = Date.now();
+  await page.reload();
+  await expect(home(page)).toBeVisible();
+  expect(Date.now() - at, "the kept page after the sw.js wait").toBeGreaterThanOrEqual(4000);
+  await context.unrouteAll({ behavior: "ignoreErrors" });
 });

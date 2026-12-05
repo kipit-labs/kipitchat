@@ -1,5 +1,6 @@
 // kipitchat's service worker, as kipitfit's: the app opens with no signal, and says so.
-// - Pages: the network first, else the last index.html (the app shell, nothing of an account in it).
+// - Pages: the network first, else the last index.html (the app shell, nothing of an account in it), also when the
+//   network answers a server error or takes over WAIT_MS.
 // - /assets (hashed names): from the cache, else the network, kept; a new release's index.html drops what it doesn't name.
 // - /api is never cached: an old message list would look live. Offline, the app shows it is (src/lib/online.ts).
 // - Push: shows what the server sends, one notification per channel (its tag), the newest replacing the last.
@@ -8,6 +9,7 @@
 
 const SHELL = "shell";
 const ASSETS = "assets";
+const WAIT_MS = 4000;
 
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
 
@@ -31,18 +33,15 @@ self.addEventListener("fetch", (e) => {
 });
 
 // The network's answer goes to the page as it came; keeping it happens beside, so a failed write (a full disk) never
-// fails a page or a script, nor serves the last release's page online.
+// fails a page or a script, nor serves the last release's page online. During a deploy the proxy answers 502 or
+// nothing for a while: the kept page then, rather than the error or a long wait.
 async function page(e) {
-  let res;
-  try {
-    res = await fetch(e.request);
-  } catch (err) {
-    const cached = await caches.match("/", { cacheName: SHELL });
-    if (cached) return cached;
-    throw err;
-  }
-  e.waitUntil(keep(res.clone()).catch(() => {}));
-  return res;
+  const network = fetch(e.request);
+  e.waitUntil(network.then((res) => keep(res.clone())).catch(() => {})); // cloned before the page reads it
+  const cached = await caches.match("/", { cacheName: SHELL });
+  if (!cached) return network;
+  const late = new Promise((resolve) => setTimeout(resolve, WAIT_MS, cached));
+  return Promise.race([network.then((res) => (res.status >= 500 ? cached : res), () => cached), late]);
 }
 
 async function keep(res) {

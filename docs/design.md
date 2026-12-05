@@ -138,12 +138,13 @@ web/                 React app, go:embed web/dist
   react-router, a virtualized message list (`@tanstack/react-virtual`).
 - react-i18next with `en.json` + `fr.json`; API and socket errors carry a `code`; tests fail on a missing key.
 - PWA: manifest and icons, a hand-written service worker as kipitfit's (`web/public/sw.js`, registered on load):
-  pages from the network first, else the last `index.html` (the app shell: nothing of an account in it); the hashed
-  `/assets` from the cache, the last release's scripts dropped once a new `index.html` lands, so no tab sticks to an
-  old version; `/api` never cached: an old message list would look live. Offline, a banner says what shows may be out
-  of date, the app opened with no signal says it starts when the connection is back, and the socket reconnects as
-  soon as it is. The same worker shows the pushes. An install card on Home: Chrome's and Android's install prompt,
-  or Safari's Share steps on iPhone; dismissed, it stays hidden on that device.
+  pages from the network first, else the last `index.html` (the app shell: nothing of an account in it, kept with
+  its security headers), also when the network answers a server error or takes over 4 s, as during a deploy; the
+  hashed `/assets` from the cache, every file a new `index.html` doesn't name dropped once it lands, so no tab sticks
+  to an old version; `/api` never cached: an old message list would look live. Offline, a banner says what shows may
+  be out of date, the app opened with no signal says it starts when the connection is back, and the socket
+  reconnects as soon as it is. The same worker shows the pushes. An install card on Home: Chrome's and Android's
+  install prompt, or Safari's Share steps on iPhone and iPad; dismissed, it stays hidden on that device.
 - Image `ghcr.io/kipit-labs/kipitchat` on the homelab k3s cluster: a release pins the image (tag and digest) in the
   homelab ops repo, which ArgoCD syncs. One replica, `Recreate`.
 - **HTTP** comes through the Cloudflare tunnel to Traefik, like the other apps (an ingress, external-dns adds the
