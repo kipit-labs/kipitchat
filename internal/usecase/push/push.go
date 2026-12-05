@@ -33,14 +33,7 @@ const (
 // Service sends pushes. Message queues a message's and returns: workers (Run) send them, so neither the hub nor the
 // sender waits for a push service.
 type Service struct {
-	subs     domain.PushRepository
-	settings domain.SettingRepository
-	sender   domain.PushSender
-	subject  string // who push services may contact: the app's address
-	log      *slog.Logger
-	// watching is whether a tab of the user's shows the channel: no push then.
-	watching func(userID, channelID string) bool
-
+	Options
 	queue   chan string
 	pending sync.WaitGroup // queued and being sent
 	dropped atomic.Int64
@@ -49,11 +42,22 @@ type Service struct {
 	vapid *domain.VAPID
 }
 
-func NewService(subs domain.PushRepository, settings domain.SettingRepository, sender domain.PushSender, appURL string, log *slog.Logger,
-	watching func(userID, channelID string) bool,
-) *Service {
-	return &Service{subs: subs, settings: settings, sender: sender, subject: appURL, log: log, watching: watching,
-		queue: make(chan string, Queue)}
+// Options are what a Service works with.
+type Options struct {
+	Subs     domain.PushRepository
+	Settings domain.SettingRepository
+	Sender   domain.PushSender
+	// AppURL is who push services may contact: the app's address.
+	AppURL string
+	// ExternalOnly is local sign-in off: only sessions signed in at the provider get pushes, as only those last.
+	ExternalOnly bool
+	Log          *slog.Logger
+	// Watching is whether a tab of the user's shows the channel: no push then.
+	Watching func(userID, channelID string) bool
+}
+
+func NewService(o Options) *Service {
+	return &Service{Options: o, queue: make(chan string, Queue)}
 }
 
 func (s *Service) keys(ctx context.Context) (domain.VAPID, error) {
@@ -63,16 +67,16 @@ func (s *Service) keys(ctx context.Context) (domain.VAPID, error) {
 		return *s.vapid, nil
 	}
 	var v domain.VAPID
-	raw, err := s.settings.Setting(ctx, vapidSetting)
+	raw, err := s.Settings.Setting(ctx, vapidSetting)
 	if err != nil {
 		return v, err
 	}
 	if raw == "" || json.Unmarshal([]byte(raw), &v) != nil || v.PrivateKey == "" {
-		if v, err = s.sender.NewVAPID(); err != nil {
+		if v, err = s.Sender.NewVAPID(); err != nil {
 			return v, err
 		}
 		b, _ := json.Marshal(v)
-		if err := s.settings.SetSetting(ctx, vapidSetting, string(b)); err != nil {
+		if err := s.Settings.SetSetting(ctx, vapidSetting, string(b)); err != nil {
 			return v, err
 		}
 	}
@@ -91,7 +95,7 @@ func (s *Service) Devices(ctx context.Context, me string) (Devices, error) {
 	if err != nil {
 		return Devices{}, err
 	}
-	ds, err := s.subs.ListPushSubscriptions(ctx, me)
+	ds, err := s.Subs.ListPushSubscriptions(ctx, me, s.ExternalOnly)
 	if ds == nil {
 		ds = []domain.PushSubscription{}
 	}
@@ -120,12 +124,12 @@ func (s *Service) Subscribe(ctx context.Context, me, session string, in Subscrip
 	if utf8.RuneCountInString(name) > maxDeviceName {
 		name = string([]rune(name)[:maxDeviceName])
 	}
-	return s.subs.SavePushSubscription(ctx, domain.PushSubscription{UserID: me, SessionID: session, Name: name, Endpoint: in.Endpoint,
+	return s.Subs.SavePushSubscription(ctx, domain.PushSubscription{UserID: me, SessionID: session, Name: name, Endpoint: in.Endpoint,
 		P256dh: in.Keys.P256dh, Auth: in.Keys.Auth}, MaxDevices)
 }
 
 func (s *Service) Unsubscribe(ctx context.Context, me, endpoint string) error {
-	return s.subs.DeletePushSubscription(ctx, me, endpoint)
+	return s.Subs.DeletePushSubscription(ctx, me, endpoint)
 }
 
 // Message queues the pushes of a message just sent, and returns at once. With Queue messages waiting already, its
@@ -139,7 +143,7 @@ func (s *Service) Message(id string) {
 	case s.queue <- id:
 	default:
 		s.pending.Done()
-		s.log.Warn("push queue full: a message's pushes dropped", "message", id, "dropped", s.dropped.Add(1))
+		s.Log.Warn("push queue full: a message's pushes dropped", "message", id, "dropped", s.dropped.Add(1))
 	}
 }
 
@@ -178,22 +182,22 @@ func (s *Service) Wait() { s.pending.Wait() }
 // send pushes message id to its targets, read now (membership, levels, sessions), but those watching its channel.
 // Failures are logged; browsers gone from their push service are forgotten.
 func (s *Service) send(ctx context.Context, id string) {
-	targets, err := s.subs.PushTargets(ctx, id)
+	targets, err := s.Subs.PushTargets(ctx, id, s.ExternalOnly)
 	if err != nil || len(targets) == 0 {
 		if err != nil {
-			s.log.Error("push targets", "err", err)
+			s.Log.Error("push targets", "err", err)
 		}
 		return
 	}
 	v, err := s.keys(ctx)
 	if err != nil {
-		s.log.Error("push keys", "err", err)
+		s.Log.Error("push keys", "err", err)
 		return
 	}
 	slots := make(chan struct{}, perMessage)
 	var wg sync.WaitGroup
 	for _, t := range targets {
-		if s.watching(t.Subscription.UserID, t.ChannelID) {
+		if s.Watching(t.Subscription.UserID, t.ChannelID) {
 			continue
 		}
 		slots <- struct{}{}
@@ -201,12 +205,12 @@ func (s *Service) send(ctx context.Context, id string) {
 			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 			defer cancel()
-			err := s.sender.Send(ctx, v, s.subject, t.Subscription, notice(t))
+			err := s.Sender.Send(ctx, v, s.AppURL, t.Subscription, notice(t))
 			switch {
 			case domain.IsKind(err, domain.ErrPushGone):
-				_ = s.subs.DeletePushEndpoint(ctx, t.Subscription.Endpoint)
+				_ = s.Subs.DeletePushEndpoint(ctx, t.Subscription.Endpoint)
 			case err != nil:
-				s.log.Warn("push", "device", t.Subscription.Name, "err", err)
+				s.Log.Warn("push", "device", t.Subscription.Name, "err", err)
 			}
 		})
 	}

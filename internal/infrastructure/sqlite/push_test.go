@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
+
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 )
@@ -28,29 +30,29 @@ func TestPushSubscriptions(t *testing.T) {
 	subscribe(t, s, ana, "s1", "https://push/1")
 	subscribe(t, s, ana, "s1", "https://push/2")
 	subscribe(t, s, bo, "s2", "https://push/1") // the browser signed into Bo's account
-	if mine, _ := s.ListPushSubscriptions(ctx, ana); len(mine) != 1 || mine[0].Endpoint != "https://push/2" {
+	if mine, _ := s.ListPushSubscriptions(ctx, ana, false); len(mine) != 1 || mine[0].Endpoint != "https://push/2" {
 		t.Errorf("Ana's = %+v", mine)
 	}
-	if his, _ := s.ListPushSubscriptions(ctx, bo); len(his) != 1 || his[0].SessionID != "s2" {
+	if his, _ := s.ListPushSubscriptions(ctx, bo, false); len(his) != 1 || his[0].SessionID != "s2" {
 		t.Errorf("Bo's = %+v", his)
 	}
 	isKind(t, "Bo deletes Ana's", s.DeletePushSubscription(ctx, bo, "https://push/2"), nil)
 	isKind(t, "gone", s.DeletePushEndpoint(ctx, "https://push/1"), nil)
-	if mine, _ := s.ListPushSubscriptions(ctx, ana); len(mine) != 1 {
+	if mine, _ := s.ListPushSubscriptions(ctx, ana, false); len(mine) != 1 {
 		t.Errorf("Ana's after Bo's delete = %+v", mine)
 	}
-	if his, _ := s.ListPushSubscriptions(ctx, bo); len(his) != 0 {
+	if his, _ := s.ListPushSubscriptions(ctx, bo, false); len(his) != 0 {
 		t.Errorf("Bo's after gone = %+v", his)
 	}
 	for i := range 4 {
 		isKind(t, "more", s.SavePushSubscription(ctx, domain.PushSubscription{UserID: bo, SessionID: "s2", Endpoint: "https://push/b" +
 			string(rune('0'+i)), P256dh: "k", Auth: "a"}, 3), nil)
 	}
-	if his, _ := s.ListPushSubscriptions(ctx, bo); len(his) != 3 || his[0].Endpoint != "https://push/b1" {
+	if his, _ := s.ListPushSubscriptions(ctx, bo, false); len(his) != 3 || his[0].Endpoint != "https://push/b1" {
 		t.Errorf("Bo keeps = %+v", his)
 	}
 	subscribe(t, s, ana, "gone", "https://push/signed-out")
-	if mine, _ := s.ListPushSubscriptions(ctx, ana); len(mine) != 1 {
+	if mine, _ := s.ListPushSubscriptions(ctx, ana, false); len(mine) != 1 {
 		t.Errorf("a browser whose session ended is listed: %+v", mine)
 	}
 	isKind(t, "no such user", s.SavePushSubscription(ctx, domain.PushSubscription{UserID: "nobody", Endpoint: "https://push/x"}, 3),
@@ -60,7 +62,7 @@ func TestPushSubscriptions(t *testing.T) {
 // endpoints are the endpoints a message pushes to, sorted.
 func endpoints(t *testing.T, s *Store, message string) []string {
 	t.Helper()
-	ts, err := s.PushTargets(context.Background(), message)
+	ts, err := s.PushTargets(context.Background(), message, false)
 	isKind(t, "targets", err, nil)
 	var out []string
 	for _, x := range ts {
@@ -97,7 +99,7 @@ func TestPushTargets(t *testing.T) {
 	if got := endpoints(t, s, m.ID); !slices.Equal(got, []string{"https://push/" + bo}) {
 		t.Errorf("by default, the mentioned: %v", got)
 	}
-	ts, _ := s.PushTargets(ctx, m.ID)
+	ts, _ := s.PushTargets(ctx, m.ID, false)
 	if x := ts[0]; x.AuthorName != "Ana" || x.ChannelName != "general" || x.CommunityName != "Club" || x.Body != "@Bo hi" ||
 		x.ChannelID != gen || x.CommunityID != club || x.Subscription.UserID != bo {
 		t.Errorf("target = %+v", x)
@@ -122,5 +124,42 @@ func TestPushTargets(t *testing.T) {
 	isKind(t, "delete", err, nil)
 	if got := endpoints(t, s, m.ID); len(got) != 0 {
 		t.Errorf("deleted: %v", got)
+	}
+}
+
+// A browser stops getting pushes when its session stops counting as signed in: unused past the accounts module's idle
+// limit, or, local sign-in off, signed in otherwise than at the provider.
+func TestPushTargetsLiveSessions(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, cy := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy")
+	club := newCommunity(t, s, ana)
+	gen := general(t, s, club)
+	member(t, s, club, ana, bo)
+	member(t, s, club, ana, cy)
+	session(t, s, "bo-idle", bo, "", time.Now().Add(-accounts.IdleTTL-time.Minute))
+	subscribe(t, s, bo, "bo-idle", "https://push/bo-idle")
+	session(t, s, "bo-local", bo, "", time.Now())
+	subscribe(t, s, bo, "bo-local", "https://push/bo-local")
+	isKind(t, "cy at the provider", s.CreateSession(ctx, accounts.Session{ID: "cy-ext", TokenHash: "cy-ext", UserID: cy, AMR: []string{"pwd", "ext"},
+		CreatedAt: time.Now(), LastUsedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}), nil)
+	subscribe(t, s, cy, "cy-ext", "https://push/cy-ext")
+	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), Body: "@everyone"}
+	_, err := s.CreateMessage(ctx, m, []string{bo, cy})
+	isKind(t, "send", err, nil)
+
+	if got := endpoints(t, s, m.ID); !slices.Equal(got, []string{"https://push/bo-local", "https://push/cy-ext"}) {
+		t.Errorf("local sign-in on: %v", got)
+	}
+	ts, err := s.PushTargets(ctx, m.ID, true)
+	isKind(t, "targets", err, nil)
+	if len(ts) != 1 || ts[0].Subscription.Endpoint != "https://push/cy-ext" {
+		t.Errorf("local sign-in off: %+v", ts)
+	}
+	if bos, _ := s.ListPushSubscriptions(ctx, bo, false); len(bos) != 1 || bos[0].Endpoint != "https://push/bo-local" {
+		t.Errorf("Bo's listed: %+v", bos)
+	}
+	if bos, _ := s.ListPushSubscriptions(ctx, bo, true); len(bos) != 0 {
+		t.Errorf("Bo's listed, local sign-in off: %+v", bos)
 	}
 }

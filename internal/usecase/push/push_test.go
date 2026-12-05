@@ -29,7 +29,7 @@ type fakeSubs struct {
 	err     error
 }
 
-func (f *fakeSubs) ListPushSubscriptions(_ context.Context, user string) ([]domain.PushSubscription, error) {
+func (f *fakeSubs) ListPushSubscriptions(_ context.Context, user string, _ bool) ([]domain.PushSubscription, error) {
 	var out []domain.PushSubscription
 	for _, s := range f.subs {
 		if s.UserID == user {
@@ -59,7 +59,7 @@ func (f *fakeSubs) DeletePushEndpoint(_ context.Context, endpoint string) error 
 	return nil
 }
 
-func (f *fakeSubs) PushTargets(_ context.Context, id string) ([]domain.PushTarget, error) {
+func (f *fakeSubs) PushTargets(_ context.Context, id string, _ bool) ([]domain.PushTarget, error) {
 	if id == "broken" {
 		return nil, errors.New("disk")
 	}
@@ -121,8 +121,8 @@ func newService(watching func(string, string) bool) (*Service, *fakeSubs, *fakeS
 	if watching == nil {
 		watching = func(string, string) bool { return false }
 	}
-	return NewService(subs, settings, sender, "https://chat.example", slog.New(slog.NewTextHandler(io.Discard, nil)), watching),
-		subs, sender, settings
+	return NewService(Options{Subs: subs, Settings: settings, Sender: sender, AppURL: "https://chat.example",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Watching: watching}), subs, sender, settings
 }
 
 // run runs s's workers until the test ends.
@@ -141,7 +141,7 @@ func TestDevices(t *testing.T) {
 	if err != nil || d.PublicKey != "pub" || d.Devices == nil || settings.values[vapidSetting] == "" {
 		t.Fatalf("devices = %+v, %v", d, err)
 	}
-	again, _ := NewService(subs, settings, sender, "", slog.Default(), nil).Devices(ctx, "ana")
+	again, _ := NewService(Options{Subs: subs, Settings: settings, Sender: sender, Log: slog.Default()}).Devices(ctx, "ana")
 	if sender.made != 1 || again.PublicKey != "pub" {
 		t.Errorf("keys made %d times", sender.made)
 	}
@@ -176,7 +176,7 @@ func TestDevices(t *testing.T) {
 	}
 
 	settings.err = errors.New("disk")
-	if _, err := NewService(subs, settings, sender, "", slog.Default(), nil).Devices(ctx, "ana"); err == nil {
+	if _, err := NewService(Options{Subs: subs, Settings: settings, Sender: sender, Log: slog.Default()}).Devices(ctx, "ana"); err == nil {
 		t.Error("devices without keys")
 	}
 }

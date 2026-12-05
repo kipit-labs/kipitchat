@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/uptrace/bun"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -30,14 +31,23 @@ func (r pushRow) domain() domain.PushSubscription {
 		Auth: r.Auth, CreatedAt: r.CreatedAt}
 }
 
-// liveSession is the condition that subscription ps's session se, joined on ps.session_id, still lasts at time ?.
-const liveSession = "se.id = ps.session_id AND se.user_id = ps.user_id AND se.expires_at > ?"
+// liveSession is the condition that subscription ps's session se, joined on ps.session_id, still lasts, as the
+// accounts module takes it: not expired (at the first ?), used since the idle limit (the second), and signed in at the
+// provider when the third is true (local sign-in off: the module refuses the others).
+const liveSession = `se.id = ps.session_id AND se.user_id = ps.user_id AND se.expires_at > ? AND se.last_used_at > ?
+	AND (NOT ? OR ' ' || se.amr || ' ' LIKE '% ext %')`
+
+// live are liveSession's arguments now.
+func live(externalOnly bool) []any {
+	t := now()
+	return []any{t, t.Add(-accounts.IdleTTL), externalOnly}
+}
 
 // ListPushSubscriptions are the user's browsers whose session still lasts: those that get pushes. One subscribed
 // under a session that ended is left out until the browser subscribes again, signed in anew.
-func (s *Store) ListPushSubscriptions(ctx context.Context, userID string) ([]domain.PushSubscription, error) {
+func (s *Store) ListPushSubscriptions(ctx context.Context, userID string, externalOnly bool) ([]domain.PushSubscription, error) {
 	var rows []pushRow
-	if err := s.db.NewSelect().Model(&rows).Join("JOIN sessions AS se ON "+liveSession, now()).Where("ps.user_id = ?", userID).
+	if err := s.db.NewSelect().Model(&rows).Join("JOIN sessions AS se ON "+liveSession, live(externalOnly)...).Where("ps.user_id = ?", userID).
 		Order("ps.created_at", "ps.id").Scan(ctx); err != nil {
 		return nil, mapErr(err)
 	}
@@ -100,9 +110,9 @@ const pushTargets = `SELECT ps.*, u.language, c.id AS community_id, c.name AS co
 		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))
 	ORDER BY ps.user_id, ps.created_at, ps.id`
 
-func (s *Store) PushTargets(ctx context.Context, messageID string) ([]domain.PushTarget, error) {
+func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]domain.PushTarget, error) {
 	var rows []pushTargetRow
-	if err := s.db.NewRaw(pushTargets, now(), messageID).Scan(ctx, &rows); err != nil {
+	if err := s.db.NewRaw(pushTargets, append(live(externalOnly), messageID)...).Scan(ctx, &rows); err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]domain.PushTarget, len(rows))

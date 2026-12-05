@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
 
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 )
@@ -157,4 +160,25 @@ func TestJourneyPushAfterSigningInAgain(t *testing.T) {
 	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Owner in #general · Club"}) {
 		t.Errorf("after subscribing again: %v", got)
 	}
+}
+
+// A session unused past the idle limit is signed out: its browser gets no more pushes, nor shows among the devices.
+func TestJourneyPushIdleSession(t *testing.T) {
+	p := newPeople(t)
+	gen := general(t, p.owner, p.id)
+	subscribe(t, p.member, "https://fcm.googleapis.com/member")
+	ss, err := p.app.st.ListSessions(t.Context(), p.memberID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range ss {
+		if err := p.app.st.TouchSession(t.Context(), s.TokenHash, time.Now().Add(-accounts.IdleTTL-time.Hour), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say(t, p.owner, gen, "hi @Member", "")
+	if got := p.app.titles(); len(got) != 0 {
+		t.Errorf("pushed to an idle session: %v", got)
+	}
+	want(t, "the idle session", p.member.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")
 }
