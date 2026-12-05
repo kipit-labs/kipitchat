@@ -348,3 +348,31 @@ func TestNew(t *testing.T) {
 		t.Errorf("ports %d, %d", udp, tcp)
 	}
 }
+
+// A speaker's talking reaching a use case that is busy (a join or a kick holding its lock) doesn't hold up their
+// packets.
+func TestTalkingDoesntBlock(t *testing.T) {
+	s := newSFU(t, Config{})
+	busy := make(chan struct{})
+	t.Cleanup(func() { close(busy) })
+	c, err := sfutest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	offers := make(chan string, 16)
+	if err := s.Join("room", "ana-peer", "ana", domain.PeerEvents{Offer: func(sdp string) { offers <- sdp },
+		Talking: func(bool) { <-busy }, Ended: func(error) {}}); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for sdp := range offers {
+			if a, err := c.Answer(sdp); err == nil {
+				_ = s.Answer("ana-peer", a)
+			}
+		}
+	}()
+	bo := join(t, s, "room", "bo", true)
+	c.Talk(true)
+	heardMore(t, bo, "ana", 50) // a second of audio past her first talking
+}

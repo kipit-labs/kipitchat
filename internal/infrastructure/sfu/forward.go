@@ -3,6 +3,7 @@ package sfu
 import (
 	"errors"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/rtp"
@@ -60,10 +61,24 @@ func (s *SFU) forward(p *peer, t *webrtc.TrackRemote, level uint8) {
 	var loud time.Time
 	var m meter
 	last := time.Now()
+	// Talking goes out from a goroutine of its own, the latest value only: the use case it reaches takes locks a
+	// join or a kick holds, and the packets don't wait for them.
+	var shown atomic.Bool
+	changed := make(chan struct{}, 1)
+	defer close(changed)
+	go func() {
+		for range changed {
+			p.ev.Talking(shown.Load())
+		}
+	}()
 	setTalking := func(on bool) {
 		if on != talking {
 			talking = on
-			p.ev.Talking(on)
+			shown.Store(on)
+			select {
+			case changed <- struct{}{}:
+			default:
+			}
 		}
 	}
 	for {

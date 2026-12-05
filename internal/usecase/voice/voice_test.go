@@ -307,3 +307,46 @@ func TestKickRacesJoin(t *testing.T) {
 		}
 	}
 }
+
+// Telling the members (a store read) holds no one up: while an event is being told, the calls still answer, and a
+// speaker's talking goes in once it is.
+func TestEventsOutsideTheLock(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	ana, bo := newTab("ana-tab", "ana"), newTab("bo-tab", "bo")
+	if err := f.s.Join(ctx, ana.Client, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	slow, telling := make(chan struct{}), make(chan struct{})
+	ev := f.ev.Events()
+	f.s.events.State = func(p domain.Participant) {
+		if p.UserID == "bo" {
+			close(telling)
+			<-slow
+		}
+		ev.State(p)
+	}
+	joined := make(chan error)
+	go func() { joined <- f.s.Join(ctx, bo.Client, "v1") }()
+	<-telling
+	if n := f.s.Calls(); n != 2 {
+		t.Errorf("%d calls while telling", n)
+	}
+	if err := f.s.Answer(ana.ID, "answer"); err != nil {
+		t.Errorf("answer while telling: %v", err)
+	}
+	talked := make(chan struct{})
+	go func() {
+		peer, _ := f.s.peer(ana.ID)
+		f.s.talking(ana.ID, peer, true)
+		close(talked)
+	}()
+	close(slow)
+	if err := <-joined; err != nil {
+		t.Fatal(err)
+	}
+	<-talked
+	if p := f.ev.last(); p.UserID != "ana" || !p.Talking {
+		t.Errorf("the last told: %+v", p)
+	}
+}
