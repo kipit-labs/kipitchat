@@ -110,8 +110,9 @@ func mentions(hub *ws.Hub, m domain.Message) {
 }
 
 // removed tells the community's members, and the one who left, was kicked or banned, that they are out: their app
-// leaves the community at once, and the hub sends them nothing more of it.
+// leaves the community at once, the hub sends them nothing more of it, and their call in it ends.
 func (a *API) removed(r *http.Request, community, user string) {
+	a.voice.DropMember(community, user)
 	d := map[string]string{"community_id": community, "user_id": user}
 	a.hub.Publish(context.WithoutCancel(r.Context()), community, ws.MemberRemove, d, "")
 	a.hub.ToUser(user, ws.MemberRemove, d)

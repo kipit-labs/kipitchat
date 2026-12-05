@@ -51,7 +51,12 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 		}
 	})
 	mux.HandleFunc("DELETE /api/communities/{id}", func(w http.ResponseWriter, r *http.Request) {
-		a.reply(w, http.StatusNoContent, nil, c.Delete(r.Context(), a.me(r), r.PathValue("id")))
+		id := r.PathValue("id")
+		err := c.Delete(r.Context(), a.me(r), id)
+		if err == nil {
+			a.voice.DropCommunity(id)
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
 	})
 
 	mux.HandleFunc("PUT /api/communities/{id}/notify", func(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +164,12 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 		}
 	})
 	mux.HandleFunc("DELETE /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
-		a.reply(w, http.StatusNoContent, nil, ch.Delete(r.Context(), a.me(r), r.PathValue("id")))
+		id := r.PathValue("id")
+		err := ch.Delete(r.Context(), a.me(r), id)
+		if err == nil {
+			a.voice.DropChannel(id)
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
 	})
 }
 
