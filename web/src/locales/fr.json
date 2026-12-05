@@ -173,7 +173,11 @@
     "too_many_sockets": "Trop d'onglets kipitchat sont ouverts. Fermez-en un et réessayez.",
     "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page.",
     "invalid_notify_level": "Choisissez tous les messages, seulement les mentions ou rien.",
-    "push_endpoint_invalid": "Ce navigateur ne peut pas recevoir les notifications de kipitchat."
+    "push_endpoint_invalid": "Ce navigateur ne peut pas recevoir les notifications de kipitchat.",
+    "voice_channel_full": "Ce salon vocal est plein : 25 personnes au plus.",
+    "voice_moved": "Vous avez rejoint le vocal dans un autre onglet ou salon : vous avez quitté cet appel.",
+    "voice_ice_failed": "L'appel n'a pas pu se connecter, ou a perdu sa connexion. Vérifiez votre réseau et rejoignez-le à nouveau.",
+    "voice_no_media": "Aucun son n'est venu de votre micro pendant un moment : vous avez quitté l'appel. Sur un téléphone, gardez kipitchat à l'écran pendant les appels."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
