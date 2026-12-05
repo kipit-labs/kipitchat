@@ -106,8 +106,9 @@ Two layouts from one app, chosen by width.
   browser an hour (`private, max-age=3600`), then asked again: KLIPY's terms forbid retained copies.
 - **Only KLIPY's GIFs:** a message stores the GIF's KLIPY slug, size and title in `messages.gif`, found by the server
   from the slug the sender picked (`items?slugs=`); a client never gives a URL nor a size. KLIPY's media URLs can't be
-  derived from a slug, so the server keeps the last 4096 GIFs' URLs in memory, from searches and lookups, and asks
-  KLIPY again for one it forgot.
+  derived from a slug, so the server keeps, for the 1024 GIFs used last (an LRU fed by searches and lookups), the URLs
+  of the four files it serves and nothing else, about 0.5 MB full (`TestCacheMemory`), and asks KLIPY again for one
+  it forgot. It asks KLIPY for webp, jpg and gif files only (`format_filter`), so answers carry no mp4 nor webm.
 - **The media proxy** (`infrastructure/klipy`) fetches only https URLs on KLIPY's media hosts (`static*.klipy.com`),
   redirects included (3 at most, on those hosts or the API's), so it can't be pointed elsewhere (SSRF); only
   `image/webp`, `image/gif` and `image/jpeg` come back, from kipitchat's origin with `sandbox` CSP and `nosniff`; a
@@ -416,7 +417,8 @@ The reason kipitchat exists, so tests hold the numbers:
     strangers' TCP connections to the voice port, each a STUN binding naming no peer, held 6 000 goroutines and 41
     MB of heap for 30 s before the TCP caps; now 768 goroutines and 6 MB at most, gone in 3 s.
   - **The binary** is 22.3 MB (17.5 before voice: pion's code) and idles at 23.3 MB RSS, 24.3 MB once it served the
-    app. The push queue holds message ids only (1024 at most) and at most 32 sends are in flight.
+    app. The push queue holds message ids only (1024 at most) and at most 32 sends are in flight. The GIF cache holds
+    the file URLs of 1024 GIFs at most, about 0.5 MB full (`TestCacheMemory`).
 - No library goes in for a few lines: markdown, emoji shortcodes and the time format are our own small code with
   vitest tests.
 

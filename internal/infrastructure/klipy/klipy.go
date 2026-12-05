@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -31,8 +30,10 @@ const (
 	maxAPI = 2 << 20
 	// PerPage is how many GIFs a search page holds.
 	PerPage = 24
-	// known holds this many GIFs' media URLs at most.
-	maxKnown = 4096
+	// MaxKnown is how many GIFs' media URLs are kept at most (about 0.5 MB, TestCacheMemory).
+	MaxKnown = 1024
+	// formats are the only formats asked of KLIPY: the files served, and gif in case a GIF has no webp.
+	formats = "webp,jpg,gif"
 	// apiTimeout bounds an API call; a media file's whole stream gets mediaTimeout.
 	apiTimeout   = 10 * time.Second
 	mediaTimeout = time.Minute
@@ -53,8 +54,7 @@ type Client struct {
 	media func(*url.URL) bool
 	http  *http.Client
 
-	mu    sync.Mutex
-	known map[string]item
+	known *cache
 }
 
 var _ domain.GIFProvider = (*Client)(nil)
@@ -69,7 +69,7 @@ func New(key, base string) (*Client, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, fmt.Errorf("klipy: %q isn't an http(s) URL", base)
 	}
-	c := &Client{key: key, base: u, known: map[string]item{}}
+	c := &Client{key: key, base: u, known: newCache(MaxKnown)}
 	c.media = func(m *url.URL) bool { return m.Scheme == "https" && mediaHost.MatchString(m.Host) }
 	if base != DefaultURL {
 		c.media = func(m *url.URL) bool { return m.Scheme == u.Scheme && m.Host == u.Host }
@@ -94,22 +94,29 @@ type rendition struct {
 	Height int    `json:"height"`
 }
 
-// item is a GIF as KLIPY answers it: its files by size (hd, md, sm, xs) and format (gif, webp, jpg, mp4, webm).
+// item is a GIF as KLIPY answers it: of its files by size (hd, md, sm, xs) and format, the two sizes served.
 type item struct {
-	Slug  string                          `json:"slug"`
-	Title string                          `json:"title"`
-	File  map[string]map[string]rendition `json:"file"`
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+	File  struct {
+		MD map[string]rendition `json:"md"`
+		SM map[string]rendition `json:"sm"`
+	} `json:"file"`
 }
 
 // file is the rendition of one of the GIF files (domain.GIFFile), the animated one as webp or else gif.
 func (it item) file(name string) (rendition, bool) {
 	size, format, _ := strings.Cut(name, ".")
+	files := it.File.MD
+	if size == "sm" {
+		files = it.File.SM
+	}
 	formats := []string{format}
 	if format == "webp" {
 		formats = append(formats, "gif")
 	}
 	for _, f := range formats {
-		if r, ok := it.File[size][f]; ok && r.URL != "" {
+		if r, ok := files[f]; ok && r.URL != "" {
 			return r, true
 		}
 	}
@@ -122,16 +129,18 @@ func (it item) gif() (g domain.GIF, ok bool) {
 	return domain.GIF{Slug: it.Slug, Width: r.Width, Height: r.Height, Title: it.Title}, ok && r.Width > 0 && r.Height > 0
 }
 
-// remember keeps the media URLs of items, which Media serves from without asking KLIPY again.
+// remember keeps the URLs of the files Media serves of items, which it serves from without asking KLIPY again.
 func (c *Client) remember(items []item) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	for _, it := range items {
-		// shortcut: a full map is dropped whole rather than its oldest; an LRU if lookups ever show up in the logs.
-		if len(c.known) >= maxKnown {
-			c.known = map[string]item{}
+		if it.Slug == "" {
+			continue
 		}
-		c.known[it.Slug] = it
+		k := known{slug: it.Slug}
+		for i, f := range gifFiles {
+			r, _ := it.file(f)
+			k.urls[i] = r.URL
+		}
+		c.known.put(k)
 	}
 }
 
@@ -142,6 +151,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values) ([]item, er
 	defer cancel()
 	u := *c.base
 	u.Path += "/api/v1/" + url.PathEscape(c.key) + path
+	q.Set("format_filter", formats)
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -194,7 +204,7 @@ func (c *Client) Search(ctx context.Context, q string, page int) ([]domain.GIF, 
 }
 
 func (c *Client) GIF(ctx context.Context, slug string) (domain.GIF, error) {
-	it, err := c.item(ctx, slug, false)
+	it, err := c.item(ctx, slug)
 	if err != nil {
 		return domain.GIF{}, err
 	}
@@ -205,16 +215,8 @@ func (c *Client) GIF(ctx context.Context, slug string) (domain.GIF, error) {
 	return g, nil
 }
 
-// item is the GIF slug names, remembered or, else or when fresh, asked of KLIPY.
-func (c *Client) item(ctx context.Context, slug string, remembered bool) (item, error) {
-	if remembered {
-		c.mu.Lock()
-		it, ok := c.known[slug]
-		c.mu.Unlock()
-		if ok {
-			return it, nil
-		}
-	}
+// item is the GIF slug names, asked of KLIPY.
+func (c *Client) item(ctx context.Context, slug string) (item, error) {
 	items, err := c.get(ctx, "/gifs/items", url.Values{"slugs": {slug}})
 	if err != nil {
 		return item{}, err
@@ -228,15 +230,21 @@ func (c *Client) item(ctx context.Context, slug string, remembered bool) (item, 
 }
 
 func (c *Client) Media(ctx context.Context, slug, file string) (domain.GIFMedia, error) {
-	it, err := c.item(ctx, slug, true)
-	if err != nil {
-		return domain.GIFMedia{}, err
-	}
-	r, ok := it.file(file)
-	if !ok {
+	i := fileIndex(file)
+	if i < 0 {
 		return domain.GIFMedia{}, domain.ErrNotFound
 	}
-	u, err := url.Parse(r.URL)
+	k, ok := c.known.get(slug)
+	if !ok {
+		if _, err := c.item(ctx, slug); err != nil { // remembers it
+			return domain.GIFMedia{}, err
+		}
+		k, _ = c.known.get(slug)
+	}
+	if k.urls[i] == "" {
+		return domain.GIFMedia{}, domain.ErrNotFound
+	}
+	u, err := url.Parse(k.urls[i])
 	if err != nil || !c.media(u) {
 		return domain.GIFMedia{}, fmt.Errorf("klipy: media of %s off KLIPY's hosts", slug)
 	}

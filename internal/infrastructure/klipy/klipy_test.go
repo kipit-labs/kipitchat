@@ -26,6 +26,7 @@ type fake struct {
 	// typ and body are what /media answers; asked counts the API calls.
 	typ, body string
 	asked     atomic.Int32
+	formats   string // the format_filter asked last
 }
 
 func newFake(t *testing.T) *fake {
@@ -38,6 +39,7 @@ func newFake(t *testing.T) *fake {
 			return
 		}
 		f.asked.Add(1)
+		f.formats = r.URL.Query().Get("format_filter")
 		if !strings.HasPrefix(r.URL.Path, "/api/v1/"+key+"/gifs/") {
 			http.NotFound(w, r)
 			return
@@ -94,6 +96,9 @@ func TestSearchAndGIF(t *testing.T) {
 		{Slug: "ad-slot", Width: 498, Height: 280, Title: "Title ad-slot"}}
 	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("trending: %v %v", got, err)
+	}
+	if f.formats != "webp,jpg,gif" {
+		t.Errorf("formats asked: %q", f.formats)
 	}
 	if g, err := c.GIF(context.Background(), "cat-dance"); err != nil || g != want[0] {
 		t.Errorf("GIF: %v %v", g, err)
