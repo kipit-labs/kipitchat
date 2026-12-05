@@ -42,6 +42,11 @@ type Config struct {
 	// SecretKey (KIPITCHAT_SECRET_KEY) seals the authenticator apps' keys in the database; without it, no one can turn
 	// an authenticator app on (passkeys still serve as a second factor).
 	SecretKey string
+	// VoicePort is the UDP and TCP port all voice goes through (7881); 0 takes any free ones.
+	VoicePort int
+	// PublicIP is the IPv4 address clients reach the voice port at, announced in place of the host's own addresses
+	// (a container's are private).
+	PublicIP string
 
 	// Version is the running build (set by main, not the environment).
 	Version string
@@ -73,10 +78,17 @@ func Load() (Config, error) {
 		OIDCClientSecret: env("KIPITCHAT_OIDC_CLIENT_SECRET", ""),
 		LocalLoginOff:    env("KIPITCHAT_LOCAL_LOGIN", "true") == "false",
 		SecretKey:        env("KIPITCHAT_SECRET_KEY", ""),
+		PublicIP:         strings.TrimSpace(env("KIPITCHAT_PUBLIC_IP", "")),
 	}
 	var err error
 	if c.SMTPPort, err = strconv.Atoi(env("KIPITCHAT_SMTP_PORT", "587")); err != nil {
 		return c, errors.New("KIPITCHAT_SMTP_PORT must be a number")
+	}
+	if c.VoicePort, err = strconv.Atoi(env("KIPITCHAT_VOICE_PORT", "7881")); err != nil || c.VoicePort < 0 || c.VoicePort > 65535 {
+		return c, errors.New("KIPITCHAT_VOICE_PORT must be a port number")
+	}
+	if ip, err := netip.ParseAddr(c.PublicIP); c.PublicIP != "" && (err != nil || !ip.Is4()) {
+		return c, errors.New("KIPITCHAT_PUBLIC_IP must be an IPv4 address")
 	}
 	if c.RealIPHeader != "" && len(c.TrustedProxies) == 0 {
 		return c, errors.New("KIPITCHAT_REAL_IP_HEADER needs KIPITCHAT_TRUSTED_PROXIES: the proxies allowed to set it")

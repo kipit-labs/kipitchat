@@ -26,6 +26,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
@@ -34,6 +35,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
+	"github.com/kipit-labs/kipitchat/internal/usecase/voice"
 	"github.com/kipit-labs/kipitchat/web"
 )
 
@@ -203,13 +205,15 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	}
 	// The sockets of people whose sessions kipitid ended close at once (the hub is made below, before any sync runs).
 	var hub *ws.Hub
-	// An account going leaves its communities and takes its messages: the members online are told.
+	var calls *voice.Service
+	// An account going leaves its communities, its call and takes its messages: the members online are told.
 	g := func(ctx context.Context, id string) func() {
 		cs, err := st.Communities(ctx, id)
 		if err != nil {
 			log.Warn("communities of an account going", "err", err)
 		}
 		return func() {
+			calls.DropUser(id)
 			for _, c := range cs {
 				hub.Publish(context.WithoutCancel(ctx), c.ID, ws.MemberRemove,
 					map[string]any{"community_id": c.ID, "user_id": id, "erased": true}, id)
@@ -227,7 +231,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	if puller != nil {
 		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
 	}
-	// Sessions ended here (a sign-out everywhere, a ban, a deletion) close their sockets at once.
+	// Sessions ended here (a sign-out everywhere, a ban) close their sockets, and so their calls, at once.
 	ended := func(ctx context.Context, id string) { hub.Recheck(ctx, []string{id}) }
 	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{untouched{st}, g, ended}, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
@@ -235,6 +239,25 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	}
 	cs := communities.NewService(st)
 	ms := messages.NewService(st, st, st, cs)
+	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
+	if err != nil {
+		return wired{}, err
+	}
+	go func() {
+		<-ctx.Done()
+		_ = room.Close()
+	}()
+	udp, tcp := room.Ports()
+	log.Info("voice listening", "udp", udp, "tcp", tcp, "public_ip", cfg.PublicIP)
+	calls = voice.NewService(room, st, cs, voice.Events{
+		State: func(p domain.Participant) {
+			hub.Publish(context.WithoutCancel(ctx), p.CommunityID, ws.VoiceState, p, "")
+		},
+		Left: func(community, channel, user string) {
+			hub.Publish(context.WithoutCancel(ctx), community, ws.VoiceLeft,
+				map[string]string{"community_id": community, "channel_id": channel, "user_id": user}, "")
+		},
+	})
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(quietly(ctx), token)
@@ -245,12 +268,14 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			c, err := ms.Typing(ctx, me, channelID)
 			return c.CommunityID, err
 		},
-		Log: log})
+		Voice: calls,
+		Log:   log})
 	pushes := push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
 		ExternalOnly: cfg.LocalLoginOff, Log: log, Watching: hub.Watching})
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
-		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes}
+		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes,
+		Voice: calls}
 	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.

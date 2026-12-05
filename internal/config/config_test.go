@@ -79,3 +79,21 @@ func TestOIDC(t *testing.T) {
 		t.Errorf("connected: %+v %v", c, err)
 	}
 }
+
+func TestVoice(t *testing.T) {
+	if c, err := Load(); err != nil || c.VoicePort != 7881 || c.PublicIP != "" {
+		t.Errorf("defaults: %d %q %v", c.VoicePort, c.PublicIP, err)
+	}
+	for _, bad := range []struct{ port, ip string }{{"udp", ""}, {"70000", ""}, {"-1", ""}, {"7881", "nowhere"}, {"7881", "2001:db8::1"}} {
+		t.Setenv("KIPITCHAT_VOICE_PORT", bad.port)
+		t.Setenv("KIPITCHAT_PUBLIC_IP", bad.ip)
+		if _, err := Load(); err == nil {
+			t.Errorf("port %q, IP %q accepted", bad.port, bad.ip)
+		}
+	}
+	t.Setenv("KIPITCHAT_VOICE_PORT", "0")
+	t.Setenv("KIPITCHAT_PUBLIC_IP", " 203.0.113.7 ")
+	if c, err := Load(); err != nil || c.VoicePort != 0 || c.PublicIP != "203.0.113.7" {
+		t.Errorf("set: %d %q %v", c.VoicePort, c.PublicIP, err)
+	}
+}

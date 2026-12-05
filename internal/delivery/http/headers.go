@@ -22,7 +22,8 @@ func SecureHeaders(next http.Handler, https bool) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// The microphone for voice, on the app's own pages only.
+		h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
 		if https {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}

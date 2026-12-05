@@ -106,6 +106,8 @@ var ownRoutes = map[string]access{
 	"GET /api/push":                 member,
 	"PUT /api/push/subscription":    member,
 	"DELETE /api/push/subscription": member,
+	// Voice: who is in a community's voice channels, for its members (journey_voice_test.go).
+	"GET /api/communities/{id}/voice": member,
 }
 
 func path(pattern string) string {
