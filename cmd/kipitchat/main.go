@@ -244,8 +244,8 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			return c.CommunityID, err
 		},
 		Log: log})
-	pushes := push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, AppURL: cfg.AppURL, ExternalOnly: cfg.LocalLoginOff,
-		Log: log, Watching: hub.Watching})
+	pushes := push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
+		ExternalOnly: cfg.LocalLoginOff, Log: log, Watching: hub.Watching})
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
 		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes}

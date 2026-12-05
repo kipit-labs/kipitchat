@@ -102,7 +102,9 @@ func (s Sender) Send(ctx context.Context, v domain.VAPID, subject string, sub do
 	}
 	defer res.Body.Close()
 	switch {
-	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+	// 403: the subscription was made with another key (ours were lost and made anew), so it can never take a push of
+	// ours. Forgotten like a gone one: the app subscribes the browser again with the new key when it next loads.
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone || res.StatusCode == http.StatusForbidden:
 		return domain.ErrPushGone
 	case res.StatusCode >= 300:
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
