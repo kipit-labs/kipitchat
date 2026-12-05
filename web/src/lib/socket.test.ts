@@ -87,4 +87,26 @@ describe("Socket", () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.all).toHaveLength(1);
   });
+
+  it("reconnects at once when the connection comes back", () => {
+    const window = new EventTarget();
+    vi.stubGlobal("addEventListener", window.addEventListener.bind(window));
+    vi.stubGlobal("removeEventListener", window.removeEventListener.bind(window));
+    const s = new Socket({ onHello: () => {}, onClose: () => {} }, "ws://x/api/ws");
+    s.start();
+    window.dispatchEvent(new Event("online")); // still connecting: nothing to hurry
+    expect(FakeSocket.all).toHaveLength(1);
+    for (let i = 0; i < 5; i++) {
+      FakeSocket.all.at(-1)!.onclose?.({ code: 1006 });
+      vi.advanceTimersByTime(30_000);
+    }
+    FakeSocket.all.at(-1)!.onclose?.({ code: 1006 }); // the next try is up to 30 s away
+    window.dispatchEvent(new Event("online"));
+    expect(FakeSocket.all).toHaveLength(7);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(7);
+    s.stop();
+    window.dispatchEvent(new Event("online"));
+    expect(FakeSocket.all).toHaveLength(7);
+  });
 });

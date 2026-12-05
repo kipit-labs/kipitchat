@@ -38,14 +38,25 @@ export class Socket {
 
   start() {
     this.stopped = false;
+    globalThis.addEventListener?.("online", this.online);
     this.connect();
   }
 
   stop() {
     this.stopped = true;
+    globalThis.removeEventListener?.("online", this.online);
     clearTimeout(this.timer);
     this.ws?.close();
   }
+
+  /** The connection is back: waiting out the backoff would leave the app stale for up to 30 s. */
+  private readonly online = () => {
+    if (this.timer === undefined) return; // connected, or trying already
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.tries = 0;
+    this.connect();
+  };
 
   /** Listens to every frame; returns how to stop. */
   on(listener: (f: Frame) => void): () => void {
@@ -79,7 +90,10 @@ export class Socket {
       if (this.stopped || this.ws !== ws) return;
       this.hooks.onClose(e.code);
       if (e.code === SIGNED_OUT) return; // the app finds itself signed out and shows sign-in
-      this.timer = setTimeout(() => this.connect(), backoff(this.tries++));
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.connect();
+      }, backoff(this.tries++));
     };
   }
 }
