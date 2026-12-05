@@ -31,25 +31,31 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || req.method !== "GET" || url.pathname.startsWith("/api/")) return;
-  if (req.mode === "navigate") e.respondWith(page(req));
-  else if (url.pathname.startsWith("/assets/")) e.respondWith(asset(req));
+  if (req.mode === "navigate") e.respondWith(page(e));
+  else if (url.pathname.startsWith("/assets/")) e.respondWith(asset(e));
 });
 
-async function page(req) {
+// The network's answer goes to the page as it came; keeping it happens beside, so a failed write (a full disk) never
+// fails a page or a script, nor serves the last release's page online.
+async function page(e) {
+  let res;
   try {
-    const res = await fetch(req);
-    if (res.ok && !res.redirected && res.headers.get("Content-Type")?.startsWith("text/html")) {
-      const html = await res.clone().text();
-      // The response itself, so the page opened offline keeps its security headers (CSP and all).
-      await (await caches.open(SHELL)).put("/", res.clone());
-      await prune(assetsOf(html));
-    }
-    return res;
+    res = await fetch(e.request);
   } catch (err) {
     const cached = await caches.match("/", { cacheName: SHELL });
     if (cached) return cached;
     throw err;
   }
+  e.waitUntil(keep(res.clone()).catch(() => {}));
+  return res;
+}
+
+async function keep(res) {
+  if (!res.ok || res.redirected || !res.headers.get("Content-Type")?.startsWith("text/html")) return;
+  const html = await res.clone().text();
+  // The response itself, so the page opened offline keeps its security headers (CSP and all).
+  await (await caches.open(SHELL)).put("/", res);
+  await prune(assetsOf(html));
 }
 
 // A new release's index.html no longer names the last one's scripts and styles: they go (fonts stay).
@@ -61,12 +67,12 @@ async function prune(keep) {
   }
 }
 
-async function asset(req) {
+async function asset(e) {
   const cache = await caches.open(ASSETS);
-  const cached = await cache.match(req);
+  const cached = await cache.match(e.request);
   if (cached) return cached;
-  const res = await fetch(req);
-  if (res.ok) await cache.put(req, res.clone());
+  const res = await fetch(e.request);
+  if (res.ok) e.waitUntil(cache.put(e.request, res.clone()).catch(() => {}));
   return res;
 }
 

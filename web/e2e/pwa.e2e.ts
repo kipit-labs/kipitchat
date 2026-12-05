@@ -44,6 +44,15 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
   await expect(card(page)).toBeHidden();
 });
 
+/** Makes the kept shell an older release's, whose script is an empty one. */
+async function keepOldRelease(page: Page) {
+  await page.evaluate(async () => {
+    const html = { headers: { "Content-Type": "text/html" } };
+    await (await caches.open("shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
+    await (await caches.open("assets")).put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
+  });
+}
+
 /** The service worker controls the page: what it keeps opens the app with no signal. */
 async function controlled(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -72,11 +81,7 @@ test("the app opens offline and says so", async ({ page, context, account: _ }) 
 test("a new release replaces the kept shell", async ({ page, request, account: _ }) => {
   expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
   await controlled(page);
-  await page.evaluate(async () => {
-    const html = { headers: { "Content-Type": "text/html" } };
-    await (await caches.open("shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
-    await (await caches.open("assets")).put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
-  });
+  await keepOldRelease(page);
   await page.reload();
   await expect(home(page)).toBeVisible();
   const kept = () =>
@@ -88,4 +93,19 @@ test("a new release replaces the kept shell", async ({ page, request, account: _
   const { shell, assets } = await kept();
   expect(assets).toContain(shell);
   expect(assets).not.toContain("/assets/index-old.js");
+});
+
+// A cache that can't be written (the disk full) costs only the keeping: the page and its scripts still come from the
+// network, never the last release's kept page.
+test("a full cache doesn't hold the app back", async ({ page, context, account: _, phone }) => {
+  test.skip(phone, "Playwright reaches service workers in Chromium only");
+  await controlled(page);
+  await keepOldRelease(page);
+  await page.evaluate(() => caches.delete("assets"));
+  const [worker] = context.serviceWorkers();
+  await worker.evaluate(() => {
+    Cache.prototype.put = () => Promise.reject(new DOMException("full", "QuotaExceededError"));
+  });
+  await page.reload();
+  await expect(home(page)).toBeVisible();
 });
