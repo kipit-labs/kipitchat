@@ -48,9 +48,39 @@
     "leaveTitle": "Leave {{name}}?",
     "leaveDescription": "You'll need a new invite to come back."
   },
-  "channel": {
-    "voiceSoon": "Voice comes later",
-    "voiceSoonDescription": "Voice channels open in a later version of kipitchat."
+  "voice": {
+    "join": "Join voice",
+    "joining": "Connecting…",
+    "reconnecting": "Reconnecting…",
+    "connected": "Connected",
+    "idle": "Not connected",
+    "mute": "Mute",
+    "deafen": "Deafen",
+    "leave": "Leave voice",
+    "ptt": "Push to talk",
+    "hold": "Hold to talk",
+    "holdHint": "Or hold V",
+    "controls": "Call controls",
+    "bar": "Voice call",
+    "people": "In the channel",
+    "peopleIn": "In {{name}}",
+    "inChannel_one": "{{count}} person in the channel",
+    "inChannel_other": "{{count}} people in the channel",
+    "empty": "No one is here",
+    "emptyDescription": "Join to talk: the others hear you as they come in.",
+    "talking": "talking",
+    "muted": "muted",
+    "deafened": "deafened",
+    "joined": "{{name}} joined",
+    "left": "{{name}} left",
+    "isTalking": "{{name}} is talking",
+    "dismiss": "Dismiss",
+    "errors": {
+      "permission": "Microphone access was refused. Allow it in the browser's site settings, then join again.",
+      "no_device": "No microphone found, or another app is using it.",
+      "device_lost": "The microphone was disconnected, so you left the call.",
+      "unsupported": "This browser can't make voice calls."
+    }
   },
   "roles": {
     "owner": "Owner",
