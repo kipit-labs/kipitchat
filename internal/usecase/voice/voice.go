@@ -67,6 +67,10 @@ type Service struct {
 	// mu makes joins and drops one at a time: a kick racing a join waits for it, then drops it.
 	mu    sync.Mutex
 	calls map[string]*call // by client id
+	// told are the events of what was done under mu, told once it is unlocked (see unlock).
+	told []func()
+	// telling keeps the events in the order they happened, without holding mu while the members are read.
+	telling sync.Mutex
 }
 
 func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communities.Service, ev Events) *Service {
@@ -81,7 +85,7 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 		return err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	ch, err := s.channels.Channel(ctx, channelID)
 	if err != nil {
 		return err
@@ -118,18 +122,40 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 		return err
 	}
 	s.calls[c.ID] = k
-	s.events.State(k.p)
+	s.state(k.p)
 	return nil
+}
+
+// unlock unlocks mu, then tells the events of what was done under it: publishing reads each community's members, so
+// it waits for no one holding mu (a speaker's talking, a join's offer). telling, taken before mu is let go, keeps them
+// in order.
+func (s *Service) unlock() {
+	told := s.told
+	s.told = nil
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	s.mu.Unlock()
+	for _, f := range told {
+		f()
+	}
+}
+
+// state tells the members p's state, once mu is unlocked. Under mu.
+func (s *Service) state(p domain.Participant) {
+	s.told = append(s.told, func() { s.events.State(p) })
 }
 
 // drop ends k, telling its client why when err isn't nil. Under mu.
 func (s *Service) drop(k *call, err error) {
 	delete(s.calls, k.c.ID)
 	s.sfu.Leave(k.peer)
-	s.events.Left(k.p.CommunityID, k.p.ChannelID, k.p.UserID)
-	if err != nil {
-		k.c.Ended(err)
-	}
+	p, c := k.p, k.c
+	s.told = append(s.told, func() {
+		s.events.Left(p.CommunityID, p.ChannelID, p.UserID)
+		if err != nil {
+			c.Ended(err)
+		}
+	})
 }
 
 // current is the client's call, if the SFU's peer is still its own.
@@ -142,7 +168,7 @@ func (s *Service) current(clientID, peer string) *call {
 
 func (s *Service) ended(clientID, peer string, err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	if k := s.current(clientID, peer); k != nil {
 		s.drop(k, err)
 	}
@@ -150,10 +176,10 @@ func (s *Service) ended(clientID, peer string, err error) {
 
 func (s *Service) talking(clientID, peer string, on bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	if k := s.current(clientID, peer); k != nil && k.p.Talking != on {
 		k.p.Talking = on
-		s.events.State(k.p)
+		s.state(k.p)
 	}
 }
 
@@ -189,7 +215,7 @@ func (s *Service) Candidate(clientID string, c domain.ICECandidate) error {
 // hears someone who can't hear them.
 func (s *Service) Mute(clientID string, muted, deafened bool) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	k := s.calls[clientID]
 	if k == nil {
 		return domain.ErrNotFound
@@ -201,14 +227,14 @@ func (s *Service) Mute(clientID string, muted, deafened bool) error {
 	if k.p.Muted {
 		k.p.Talking = false
 	}
-	s.events.State(k.p)
+	s.state(k.p)
 	return nil
 }
 
 // Leave ends the client's call, if it is in one: it asked, or its socket closed.
 func (s *Service) Leave(clientID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	if k := s.calls[clientID]; k != nil {
 		s.drop(k, nil)
 	}
@@ -217,7 +243,7 @@ func (s *Service) Leave(clientID string) {
 // dropWhere ends the calls matching, telling their clients they lost access.
 func (s *Service) dropWhere(match func(domain.Participant) bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlock()
 	for _, k := range s.calls {
 		if match(k.p) {
 			s.drop(k, domain.ErrNotFound)
