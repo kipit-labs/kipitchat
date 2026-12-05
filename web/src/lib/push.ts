@@ -32,29 +32,34 @@ export async function currentPushSubscription() {
  * when refused. */
 export async function enablePush(publicKey: string) {
   if ((await Notification.requestPermission()) !== "granted") return false;
+  await subscribeHere(publicKey);
+  return true;
+}
+
+/**
+ * Binds this browser's subscription, if it has one and may notify, to the session signed in now: a subscription
+ * pushes only while the session it was made with lasts, so after signing out and in again it would stay silent. One
+ * made with a key the server no longer has is made anew.
+ */
+export async function rebindPush() {
+  if (!pushSupported() || Notification.permission !== "granted" || !(await currentPushSubscription())) return;
+  await subscribeHere((await pushApi.devices()).public_key);
+}
+
+/** Subscribes this browser with publicKey, the permission granted, and registers it under the session. */
+async function subscribeHere(publicKey: string) {
   await navigator.serviceWorker.register("/sw.js");
   const reg = await navigator.serviceWorker.ready;
   const key = fromB64(publicKey);
   let sub = await reg.pushManager.getSubscription();
   const old = sub?.options.applicationServerKey;
-  // Made with another key (the server's data was reset): unusable.
+  // Made with another key (the server's were lost and made anew): unusable.
   if (sub && (!old || !sameBytes(new Uint8Array(old), key))) {
     await sub.unsubscribe();
     sub = null;
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   await pushApi.subscribe(deviceName(navigator.userAgent), sub.toJSON());
-  return true;
-}
-
-/**
- * Binds this browser's subscription, if it has one and may notify, to the session signed in now. A subscription
- * pushes only while the session it was made with lasts: after signing out and in again it would stay silent.
- */
-export async function rebindPush() {
-  if (!pushSupported() || Notification.permission !== "granted") return;
-  const sub = await currentPushSubscription();
-  if (sub) await pushApi.subscribe(deviceName(navigator.userAgent), sub.toJSON());
 }
 
 export async function disablePush() {

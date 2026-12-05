@@ -4,7 +4,6 @@ package push
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"strings"
 	"sync"
@@ -12,12 +11,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kipit-labs/kipitid/accounts"
+
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
 
 const (
-	// vapidSetting holds the VAPID key pair, made on first use.
-	vapidSetting = "webpush"
 	// MaxDevices is how many browsers a person gets pushes on: subscribing one more drops their oldest.
 	MaxDevices    = 10
 	maxDeviceName = 100
@@ -47,6 +46,8 @@ type Options struct {
 	Subs     domain.PushRepository
 	Settings domain.SettingRepository
 	Sender   domain.PushSender
+	// Secrets seals the VAPID private key as stored (KIPITCHAT_SECRET_KEY); nil keeps it plain.
+	Secrets accounts.Secrets
 	// AppURL is who push services may contact: the app's address.
 	AppURL string
 	// ExternalOnly is local sign-in off: only sessions signed in at the provider get pushes, as only those last.
@@ -58,30 +59,6 @@ type Options struct {
 
 func NewService(o Options) *Service {
 	return &Service{Options: o, queue: make(chan string, Queue)}
-}
-
-func (s *Service) keys(ctx context.Context) (domain.VAPID, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.vapid != nil {
-		return *s.vapid, nil
-	}
-	var v domain.VAPID
-	raw, err := s.Settings.Setting(ctx, vapidSetting)
-	if err != nil {
-		return v, err
-	}
-	if raw == "" || json.Unmarshal([]byte(raw), &v) != nil || v.PrivateKey == "" {
-		if v, err = s.Sender.NewVAPID(); err != nil {
-			return v, err
-		}
-		b, _ := json.Marshal(v)
-		if err := s.Settings.SetSetting(ctx, vapidSetting, string(b)); err != nil {
-			return v, err
-		}
-	}
-	s.vapid = &v
-	return v, nil
 }
 
 // Devices is the key browsers subscribe with, and my browsers that get pushes.

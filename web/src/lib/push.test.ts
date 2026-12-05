@@ -16,34 +16,54 @@ describe("deviceName", () => {
 describe("rebindPush", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  /** A browser that may push (permission), with a subscription or none; returns the requests it makes. */
-  function browser(permission: string, sub: object | null) {
-    const calls: { url: string; body: unknown }[] = [];
+  const key = (bytes: number[]) => new Uint8Array(bytes).buffer;
+  /** A browser that may push (permission), subscribed with applicationServerKey (or not at all); the server's key is
+   * [1, 2, 3]. Returns the requests it makes and what happened to its subscriptions. */
+  function browser(permission: string, applicationServerKey: ArrayBuffer | null) {
+    const calls: string[] = [];
+    let sub =
+      applicationServerKey &&
+      ({
+        endpoint: "https://fcm.googleapis.com/old",
+        options: { applicationServerKey },
+        unsubscribe: async () => calls.push("unsubscribe"),
+        toJSON: () => ({ endpoint: "https://fcm.googleapis.com/old" }),
+      } as object | null);
+    const pushManager = {
+      getSubscription: async () => sub,
+      subscribe: async () => {
+        calls.push("subscribe");
+        return (sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/new" }) });
+      },
+    };
     vi.stubGlobal("window", { isSecureContext: true, PushManager: {}, Notification: {} });
     vi.stubGlobal("Notification", { permission });
     vi.stubGlobal("navigator", {
       userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
-      serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) },
+      serviceWorker: { getRegistration: async () => ({ pushManager }), register: async () => {}, ready: Promise.resolve({ pushManager }) },
     });
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      calls.push({ url, body: JSON.parse(String(init.body)) });
-      return new Response(null, { status: 204 });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      calls.push(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`);
+      return url === "/api/push" ? Response.json({ public_key: "AQID", devices: [] }) : new Response(null, { status: 204 });
     });
     return calls;
   }
-  const sub = { endpoint: "https://fcm.googleapis.com/x", toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "k", auth: "a" } }) };
 
   it("subscribes this browser again, under the session signed in now", async () => {
-    const calls = browser("granted", sub);
+    const calls = browser("granted", key([1, 2, 3]));
     await rebindPush();
-    expect(calls).toEqual([
-      { url: "/api/push/subscription", body: { name: "Firefox on Linux", endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "k", auth: "a" } } },
-    ]);
+    expect(calls).toEqual(["GET /api/push ", 'PUT /api/push/subscription {"name":"Firefox on Linux","endpoint":"https://fcm.googleapis.com/old"}']);
+  });
+
+  it("makes anew a subscription of a key the server no longer has", async () => {
+    const calls = browser("granted", key([9, 9, 9]));
+    await rebindPush();
+    expect(calls.slice(1)).toEqual(["unsubscribe", "subscribe", 'PUT /api/push/subscription {"name":"Firefox on Linux","endpoint":"https://fcm.googleapis.com/new"}']);
   });
 
   it("asks nothing and sends nothing without the permission or a subscription", async () => {
-    for (const [permission, s] of [["default", sub], ["denied", sub], ["granted", null]] as const) {
-      const calls = browser(permission, s);
+    for (const [permission, k] of [["default", key([1, 2, 3])], ["denied", key([1, 2, 3])], ["granted", null]] as const) {
+      const calls = browser(permission, k);
       await rebindPush();
       expect(calls, permission).toEqual([]);
     }

@@ -91,9 +91,10 @@ func TestSend(t *testing.T) {
 		t.Error("the token's signature doesn't verify")
 	}
 
-	status = http.StatusGone
-	if err := s.Send(context.Background(), v, "https://chat.example", sub, m); !domain.IsKind(err, domain.ErrPushGone) {
-		t.Fatalf("gone: %v", err)
+	for _, status = range []int{http.StatusGone, http.StatusForbidden} { // forbidden: subscribed with another key
+		if err := s.Send(context.Background(), v, "https://chat.example", sub, m); !domain.IsKind(err, domain.ErrPushGone) {
+			t.Fatalf("%d: %v", status, err)
+		}
 	}
 	status = http.StatusBadRequest
 	if err := s.Send(context.Background(), v, "https://chat.example", sub, m); err == nil || domain.IsKind(err, domain.ErrPushGone) {
