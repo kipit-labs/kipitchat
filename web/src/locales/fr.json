@@ -21,6 +21,13 @@
     "members": "Membres",
     "noMembers": "Les membres de la communauté s'affichent ici."
   },
+  "install": {
+    "title": "Installer kipitchat",
+    "description": "Ouvrez-le depuis votre écran d'accueil ou votre dock, comme une application, et recevez les notifications.",
+    "ios": "Dans Safari, touchez Partager, puis Sur l'écran d'accueil.",
+    "install": "Installer",
+    "dismiss": "Masquer"
+  },
   "communities": {
     "title": "Communautés",
     "name": "Nom",

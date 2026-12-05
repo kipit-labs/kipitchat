@@ -21,6 +21,13 @@
     "members": "Members",
     "noMembers": "Who is in the community shows here."
   },
+  "install": {
+    "title": "Install kipitchat",
+    "description": "Open it from your home screen or dock, like an app, and get notified.",
+    "ios": "In Safari, tap Share, then Add to Home Screen.",
+    "install": "Install",
+    "dismiss": "Hide"
+  },
   "communities": {
     "title": "Communities",
     "name": "Name",

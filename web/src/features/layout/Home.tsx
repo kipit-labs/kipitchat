@@ -9,6 +9,7 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { communitiesApi, initials, keys } from "@/features/communities/api";
 import { CreateCommunity } from "@/features/communities/Rail";
+import { InstallCard } from "@/features/pwa/InstallCard";
 
 /**
  * Home: your communities, and from lg the empty channel and members columns beside them (members toggled). On phones
@@ -27,6 +28,7 @@ export function Home() {
           </h1>
         </header>
         <div className="flex-1 overflow-y-auto p-3">
+          <InstallCard />
           {communities.data?.length ? (
             <ul aria-labelledby="channels-title" className="space-y-1">
               {communities.data.map((c) => (
