@@ -102,7 +102,7 @@ var byRank = "(SELECT " + rank("a.role") + " FROM members AS a WHERE a.community
 var outrankedBy = byRank + " > " + rank("m.role")
 
 // RemoveMember has by kick a member they outrank, or, by being them, leave, never the owner; their invites go with
-// them.
+// them, and their unreads there (forgetIn).
 func (s *Store) RemoveMember(ctx context.Context, communityID, userID, by string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		q := tx.NewDelete().Model((*memberRow)(nil)).Where("m.community_id = ? AND m.user_id = ?", communityID, userID)
@@ -112,6 +112,9 @@ func (s *Store) RemoveMember(ctx context.Context, communityID, userID, by string
 			q = q.Where(outrankedBy, by)
 		}
 		if err := affected(q.Exec(ctx)); err != nil {
+			return err
+		}
+		if err := forgetIn(ctx, tx, communityID, userID); err != nil {
 			return err
 		}
 		return revokeInvitesOf(ctx, tx, communityID, userID)
@@ -186,7 +189,8 @@ func handOnOwned(ctx context.Context, tx bun.Tx, userID string) error {
 	return nil
 }
 
-// BanUser has b.By take a member they outrank out of the community and ban them: ErrNotFound otherwise.
+// BanUser has b.By take a member they outrank out of the community and ban them, forgetting their unreads there
+// (forgetIn): ErrNotFound otherwise.
 func (s *Store) BanUser(ctx context.Context, b domain.Ban) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := affected(tx.NewDelete().Model((*memberRow)(nil)).Where("m.community_id = ? AND m.user_id = ?", b.CommunityID, b.UserID).
@@ -196,6 +200,9 @@ func (s *Store) BanUser(ctx context.Context, b domain.Ban) error {
 		if _, err := tx.NewInsert().Model(&banRow{CommunityID: b.CommunityID, UserID: b.UserID, BannedBy: b.By, Reason: b.Reason,
 			CreatedAt: now()}).Exec(ctx); err != nil {
 			return mapErr(err)
+		}
+		if err := forgetIn(ctx, tx, b.CommunityID, b.UserID); err != nil {
+			return err
 		}
 		return revokeInvitesOf(ctx, tx, b.CommunityID, b.UserID)
 	})

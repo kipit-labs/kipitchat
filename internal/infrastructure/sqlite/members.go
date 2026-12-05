@@ -21,7 +21,11 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 			return mapErr(err)
 		}
 		if found {
-			// The person's messages, from before they left kipitchat, are the account's now.
+			// The person's messages, from before they left kipitchat, are the account's now. They have no unreads nor push
+			// (they left, or never signed in), but whatever they'd have goes rather than block the delete.
+			if err := dropOwnRows(ctx, tx, person.ID); err != nil {
+				return err
+			}
 			if _, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("author_id = ?", i.UserID).Where("author_id = ?", person.ID).
 				Exec(ctx); err != nil {
 				return mapErr(err)
@@ -55,9 +59,10 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
 // person, with their identity and their community bans; the communities they own pass on (handOnOwned) (leaving
-// kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied, as on every deletion
-// (eraseMessagesOf): what they had on kipitchat goes. An account with no identity is only deleted. One transaction
-// reads the identities and decides, so a link at the same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
+// kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied and their mentions, read
+// states, notify levels and push subscriptions go, as on every deletion (eraseUser): what they had on kipitchat goes.
+// An account with no identity is only deleted. One transaction reads the identities and decides, so a link at the
+// same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
 func (s *Store) LeaveUser(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var u userRow
@@ -82,7 +87,7 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := tx.NewSelect().Model(&bans).Where("user_id = ?", id).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
-		if err := eraseMessagesOf(ctx, tx, id); err != nil {
+		if err := eraseUser(ctx, tx, id); err != nil {
 			return err
 		}
 		if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil || len(is) == 0 {
