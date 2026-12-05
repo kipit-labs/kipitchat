@@ -233,6 +233,8 @@ func (s *Service) mentioned(ctx context.Context, me domain.Member, body, replyAu
 	if err != nil {
 		return nil, err
 	}
+	// shortcut: names and mentions are compared as written, not normalized (golang.org/x/text isn't a dependency); the
+	// app sends bodies composed (NFC), so a name stored decomposed isn't matched. Normalize both if that shows up.
 	var out []string
 	named := 0
 	for _, m := range members {

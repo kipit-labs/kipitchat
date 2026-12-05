@@ -81,8 +81,9 @@ function push(out: Node[], nodes: Node[]) {
 const marks: Record<string, "b" | "i" | "s"> = { "**": "b", "~~": "s", "*": "i", _: "i" };
 const escapable = new Set([..."*_~`[]@\\"]);
 const space = /\s/;
-const word = /[\p{L}\p{N}]/u;
-const mentionName = /[\p{L}\p{N}_.-]+/uy;
+/** Letters, digits and marks, as राम and Zoë written decomposed need them. */
+const word = /[\p{L}\p{N}\p{M}]/u;
+const mentionName = /[\p{L}\p{N}\p{M}_.-]+/uy;
 /** The character before i in s, and the one at i: whole, astral ones too, as the server reads characters. */
 const before = (s: string, i: number) => {
   const c = s.codePointAt(i - 2);
