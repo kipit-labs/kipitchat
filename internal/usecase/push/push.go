@@ -60,7 +60,7 @@ type Options struct {
 	Sender   domain.PushSender
 	// Secrets seals the VAPID private key as stored (KIPITCHAT_SECRET_KEY); nil keeps it plain.
 	Secrets accounts.Secrets
-	// AppURL is who push services may contact: the app's address.
+	// AppURL is who push services may contact (the VAPID subject), when https.
 	AppURL string
 	// ExternalOnly is local sign-in off: only sessions signed in at the provider get pushes, as only those last.
 	ExternalOnly bool
@@ -252,7 +252,7 @@ func (s *Service) still(ctx context.Context, id string, rest []domain.PushTarget
 func (s *Service) push(ctx context.Context, v domain.VAPID, t domain.PushTarget) {
 	sctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	err := s.Sender.Send(sctx, v, s.AppURL, t.Subscription, notice(t))
+	err := s.Sender.Send(sctx, v, subject(s.AppURL), t.Subscription, notice(t))
 	gone := domain.IsKind(err, domain.ErrPushGone)
 	// out of the message's time is no fault of the push service's
 	if s.hosts.record(t.Subscription.Endpoint, err != nil && !gone && ctx.Err() == nil) {
@@ -264,6 +264,15 @@ func (s *Service) push(ctx context.Context, v domain.VAPID, t domain.PushTarget)
 	case err != nil:
 		s.Log.Warn("push", "device", t.Subscription.Name, "err", err)
 	}
+}
+
+// subject is who push services may contact: the app's https address. Apple refuses an http one, and an http app runs
+// on localhost only (browsers push to secure contexts), so it gives a placeholder address instead.
+func subject(appURL string) string {
+	if strings.HasPrefix(appURL, "https://") {
+		return appURL
+	}
+	return "mailto:push@kipitchat.invalid"
 }
 
 // notice is what a push of t's message says, in the recipient's language: who wrote where, and the start of the
