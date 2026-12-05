@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MessagesSquare } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
@@ -25,6 +25,7 @@ import { flatten, messagesApi, messagesKey, messagesQuery, removeMessage, type M
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
 import { MessageItem, type Actions } from "./MessageItem";
+import { useNewSince, useReading } from "./reading";
 
 /** How near an end of the list, in pixels, the next page loads. */
 const near = 600;
@@ -53,6 +54,10 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   const stick = useRef(true);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
+  useReading(channel.id, hasNextPage ? undefined : messages.at(-1)?.id);
+  // The line over the first message that came, from someone else, since the channel was last read.
+  const since = useNewSince(channel.id);
+  const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me)?.id : undefined;
   // Loads the next page at an end it is near; notes where it is, to stay there when pages come and go.
   const onScroll = useCallback(() => {
     const el = box.current;
@@ -137,15 +142,17 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
           className="flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2"
         >
           {messages.map((m, i) => (
-            <MessageItem
-              key={m.id}
-              m={m}
-              prev={messages[i - 1]}
-              mine={m.author_id === me}
-              mayDelete={manages(community.role)}
-              everyone={manages(role(m.author_id))}
-              actions={actions}
-            />
+            <Fragment key={m.id}>
+              {m.id === firstNew && <NewLine />}
+              <MessageItem
+                m={m}
+                prev={messages[i - 1]}
+                mine={m.author_id === me}
+                mayDelete={manages(community.role)}
+                everyone={manages(role(m.author_id))}
+                actions={actions}
+              />
+            </Fragment>
           ))}
         </ol>
         {isFetchingNextPage && <Spinner className="mx-auto my-2" />}
@@ -190,6 +197,17 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** Where the new messages start. */
+function NewLine() {
+  const { t } = useTranslation();
+  return (
+    <li role="separator" aria-label={t("unreads.new")} className="flex items-center gap-2 px-4 py-1 text-xs font-medium text-primary">
+      <span aria-hidden className="h-px flex-1 bg-primary" />
+      <span aria-hidden>{t("unreads.new")}</span>
+    </li>
   );
 }
 

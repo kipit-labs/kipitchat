@@ -8,7 +8,9 @@ import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { errorMessage } from "@/lib/errors";
+import { setTitle } from "@/lib/title";
 import { Page } from "@/features/layout/Layout";
+import { unreadsKey } from "@/features/messages/unreads";
 
 import { communitiesApi, keys } from "./api";
 
@@ -24,12 +26,13 @@ export function Invite() {
     mutationFn: () => communitiesApi.join(code),
     onSuccess: async (c) => {
       await qc.invalidateQueries({ queryKey: keys.communities });
+      void qc.invalidateQueries({ queryKey: unreadsKey });
       void navigate(`/c/${c.id}`, { replace: true });
     },
   });
   const name = preview.data?.name;
   useEffect(() => {
-    document.title = `${name ?? t("invite.title")} · kipitchat`;
+    setTitle(name ?? t("invite.title"));
   }, [name, t]);
 
   return (

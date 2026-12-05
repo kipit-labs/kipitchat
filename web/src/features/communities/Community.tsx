@@ -18,7 +18,9 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { errorMessage } from "@/lib/errors";
 import { useHeadingFocus } from "@/lib/focus";
+import { setTitle } from "@/lib/title";
 import { TextChannel } from "@/features/messages/Channel";
+import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
@@ -82,7 +84,7 @@ export function Community() {
   const channel = q.data?.channels.find((c) => c.id === channelId);
   const name = q.data?.name;
   useEffect(() => {
-    if (name) document.title = `${channel ? `${channel.name} · ` : ""}${name} · kipitchat`;
+    if (name) setTitle(`${channel ? `${channel.name} · ` : ""}${name}`);
   }, [name, channel]);
 
   if (q.isPending) return <Loading className="flex-1 items-center" />;
@@ -189,8 +191,11 @@ function ChannelIcon({ channel }: { channel: Channel }) {
   return <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
-/** The community's channels of one kind, under their heading; nothing when there are none. */
+/** The community's channels of one kind, under their heading, the unread ones bold with their mentions; nothing when
+ * there are none. */
 function Channels({ title, community, kind }: { title: string; community: CommunityWithChannels; kind: Channel["kind"] }) {
+  const { t } = useTranslation();
+  const unreads = useUnreads().data;
   const channels = community.channels.filter((c) => c.kind === kind);
   if (!channels.length) return null;
   const headingId = `channels-${kind}`;
@@ -200,14 +205,27 @@ function Channels({ title, community, kind }: { title: string; community: Commun
         {title}
       </h2>
       <ul aria-labelledby={headingId}>
-        {channels.map((ch) => (
-          <li key={ch.id}>
-            <NavLink to={`/c/${community.id}/${ch.id}`} className={channelLink}>
-              <ChannelIcon channel={ch} />
-              <span className="truncate">{ch.name}</span>
-            </NavLink>
-          </li>
-        ))}
+        {channels.map((ch) => {
+          const u = unreads?.find((x) => x.channel_id === ch.id);
+          const status = u ? unreadStatus(t, u) : "";
+          return (
+            <li key={ch.id}>
+              <NavLink
+                to={`/c/${community.id}/${ch.id}`}
+                aria-label={status ? `${ch.name}, ${status}` : undefined}
+                className={`${channelLink} ${u?.unread ? "font-semibold text-foreground" : ""}`}
+              >
+                <ChannelIcon channel={ch} />
+                <span className="flex-1 truncate">{ch.name}</span>
+                {!!u?.mentions && (
+                  <Badge aria-hidden className="h-5 min-w-5 px-1 tabular-nums">
+                    {u.mentions > 99 ? "99+" : u.mentions}
+                  </Badge>
+                )}
+              </NavLink>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

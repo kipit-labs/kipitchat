@@ -5,11 +5,13 @@ import { useMe } from "@/lib/auth";
 import { Socket } from "@/lib/socket";
 
 import { live, SocketContext } from "./live";
+import { unreadsKey } from "./unreads";
 
 /**
- * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, and a
- * community one is put out of leaving at once. Back after a drop, the open channels start over from their newest
- * messages, which catches up on what was missed (the socket doesn't replay). A close checks the session.
+ * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, unreads, and
+ * a community one is put out of leaving at once. Back after a drop, the open channels start over from their newest
+ * messages and the unreads are fetched again, which catches up on what was missed (the socket doesn't replay). A
+ * close checks the session.
  */
 export function SocketProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -18,7 +20,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     () =>
       new Socket({
         onHello: (again) => {
-          if (again) void qc.resetQueries({ queryKey: ["messages"] });
+          if (!again) return;
+          void qc.resetQueries({ queryKey: ["messages"] });
+          void qc.invalidateQueries({ queryKey: unreadsKey });
         },
         onClose: () => void qc.invalidateQueries({ queryKey: ["auth"] }),
       }),
