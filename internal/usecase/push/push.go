@@ -121,9 +121,9 @@ func (s *Service) Unsubscribe(ctx context.Context, me, endpoint string) error {
 	return s.Subs.DeletePushSubscription(ctx, me, endpoint)
 }
 
-// Message queues the pushes of a message just sent, and returns at once. With Queue messages waiting already, its
-// pushes are dropped: the message and its unreads are stored, only the notification is lost. Once Run has stopped,
-// Message queues nothing.
+// Message queues the pushes of a message just sent, and returns at once. With Queue messages waiting already, the
+// oldest's pushes are dropped: that message and its unreads are stored, only the notification is lost, and the newest
+// is the one people wait for. Once Run has stopped, Message queues nothing.
 func (s *Service) Message(id string) {
 	if s == nil { // the API's tests run without pushes
 		return
@@ -136,10 +136,16 @@ func (s *Service) Message(id string) {
 	s.pending.Add(1)
 	select {
 	case s.queue <- id:
+		return
 	default:
-		s.pending.Done()
-		s.Log.Warn("push queue full: a message's pushes dropped", "message", id, "dropped", s.dropped.Add(1))
 	}
+	select {
+	case old := <-s.queue:
+		s.pending.Done()
+		s.Log.Warn("push queue full: a message's pushes dropped", "message", old, "dropped", s.dropped.Add(1))
+	default: // a worker took it meanwhile
+	}
+	s.queue <- id // only Message adds, under qmu: there is room now
 }
 
 // Run sends the queue's pushes until ctx ends; then the messages still queued push nothing.

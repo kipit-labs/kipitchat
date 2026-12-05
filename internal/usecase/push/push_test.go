@@ -230,18 +230,19 @@ func TestSend(t *testing.T) {
 	nothing.Message("m1") // the API's tests run without pushes
 }
 
-// Past Queue messages waiting, a message's pushes are dropped and the send goes on; stopped, the workers push nothing
+// Past Queue messages waiting, the oldest's pushes are dropped and the send goes on; stopped, the workers push nothing
 // more of what is queued, and nothing more is queued.
 func TestQueueFull(t *testing.T) {
 	s, subs, sender, _ := newService(nil)
 	sender.block = make(chan struct{})
 	subs.targets["m"] = []domain.PushTarget{target("bo", "bo/1", "en")}
-	for range Queue + 5 {
-		s.Message("m")
+	for i := range Queue + 5 {
+		s.Message(fmt.Sprint("m", i))
 	}
-	if n := s.dropped.Load(); n != 5 {
-		t.Errorf("dropped %d", n)
+	if n, first := s.dropped.Load(), <-s.queue; n != 5 || first != "m5" {
+		t.Errorf("dropped %d, first left %s", n, first)
 	}
+	s.pending.Done()
 	ctx, cancel := context.WithCancel(ctx)
 	cancel()
 	s.Run(ctx) // stopped: drains the queue
