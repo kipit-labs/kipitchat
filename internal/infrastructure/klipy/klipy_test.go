@@ -89,8 +89,10 @@ func TestSearchAndGIF(t *testing.T) {
 	f := newFake(t)
 	c := client(t, f)
 	got, err := c.Search(context.Background(), "", 1)
-	want := []domain.GIF{{Slug: "cat-dance", Width: 498, Height: 280, Title: "Title cat-dance"}} // never the ad
-	if err != nil || len(got) != 1 || got[0] != want[0] {
+	// All of KLIPY's results, in its order: its terms forbid filtering them.
+	want := []domain.GIF{{Slug: "cat-dance", Width: 498, Height: 280, Title: "Title cat-dance"},
+		{Slug: "ad-slot", Width: 498, Height: 280, Title: "Title ad-slot"}}
+	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("trending: %v %v", got, err)
 	}
 	if g, err := c.GIF(context.Background(), "cat-dance"); err != nil || g != want[0] {
