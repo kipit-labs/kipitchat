@@ -13,6 +13,10 @@ import (
 
 	"github.com/pion/rtp"
 	"github.com/pion/stun/v4"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu/sfutest"
 )
 
 // stranger opens a TCP connection to the voice port from ip and sends a STUN binding naming no peer of the server's,
@@ -166,4 +170,79 @@ func TestMeter(t *testing.T) {
 	if want := maxBytesPerSecond / voice(10, 200).MarshalSize(); n != want {
 		t.Errorf("%d packets of big headers, want %d", n, want)
 	}
+}
+
+// stopped is whether r is stopped: a read returns at once.
+func stopped(r *webrtc.RTPReceiver) bool {
+	done := make(chan error, 1)
+	go func() { _, _, err := r.Read(make([]byte, 1500)); done <- err }()
+	select {
+	case err := <-done:
+		return err != nil
+	case <-time.After(200 * time.Millisecond):
+		return false
+	}
+}
+
+// A client sending a second track, on a transceiver the server sends on, gets it stopped: never read, its buffers
+// would stay until the peer closes.
+func TestExtraTrack(t *testing.T) {
+	s := newSFU(t, Config{})
+	for _, name := range []string{"bo", "cy"} {
+		join(t, s, "room", name, true).Talk(true)
+	}
+	extra, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000,
+		Channels: 2}, "extra", "extra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := sfutest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	offers := make(chan string, 16)
+	if err := s.Join("room", "ana-peer", "ana", domain.PeerEvents{Offer: func(sdp string) { offers <- sdp },
+		Talking: func(bool) {}, Ended: func(error) {}}); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		first := true
+		for sdp := range offers {
+			// Her microphone in the first answer; the extra track in the next, on an m-line bringing her someone.
+			if !first && len(c.PC.GetSenders()) == 1 {
+				if _, err := c.PC.AddTrack(extra); err != nil {
+					t.Error(err)
+				}
+			}
+			first = false
+			if a, err := c.Answer(sdp); err == nil {
+				_ = s.Answer("ana-peer", a)
+			}
+		}
+	}()
+	c.Talk(true)
+	dan := join(t, s, "room", "dan", true) // a new offer to Ana
+	dan.Talk(true)
+	heardMore(t, dan, "ana", 10)
+	go func() {
+		for i := range 200 {
+			_ = extra.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: 111, SequenceNumber: uint16(i)},
+				Payload: make([]byte, 80)})
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	p, err := s.peer("ana-peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the extra track stopped", func() bool {
+		for _, r := range p.pc.GetReceivers() {
+			if tr := r.Track(); tr != nil && tr.ID() == "extra" {
+				return stopped(r)
+			}
+		}
+		return false
+	})
+	heardMore(t, dan, "ana", 10) // her microphone still goes
 }

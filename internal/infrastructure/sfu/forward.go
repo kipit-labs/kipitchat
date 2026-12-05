@@ -19,6 +19,9 @@ func (s *SFU) publish(p *peer, t *webrtc.TrackRemote, recv *webrtc.RTPReceiver) 
 	r.mu.Lock()
 	if p.publishing || p.closed.Load() || t.Kind() != webrtc.RTPCodecTypeAudio {
 		r.mu.Unlock()
+		// A track past the first, sent by a modified client on a transceiver meant to send to it: never read, it
+		// would hold its buffers until the peer closes.
+		_ = recv.Stop()
 		return
 	}
 	p.publishing = true
