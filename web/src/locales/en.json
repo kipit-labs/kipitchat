@@ -170,7 +170,11 @@
     "too_many_sockets": "Too many kipitchat tabs are open. Close one and try again.",
     "invalid_frame": "The app sent something the server doesn't understand. Reload the page.",
     "invalid_notify_level": "Choose all messages, only mentions or nothing.",
-    "push_endpoint_invalid": "This browser can't receive notifications from kipitchat."
+    "push_endpoint_invalid": "This browser can't receive notifications from kipitchat.",
+    "voice_channel_full": "This voice channel is full: 25 people at most.",
+    "voice_moved": "You joined voice in another tab or channel, so you left this call.",
+    "voice_ice_failed": "The call couldn't connect, or lost its connection. Check your network and join again.",
+    "voice_no_media": "No sound came from your microphone for a while, so you left the call. On a phone, keep kipitchat on screen during calls."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
