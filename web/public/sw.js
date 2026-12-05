@@ -5,7 +5,8 @@
 // - /api is never cached: an old message list would look live. Offline, the app shows it is (src/lib/online.ts).
 // - Push: shows what the server sends, one notification per channel (its tag), the newest replacing the last.
 // - A tap focuses an open tab on the channel, else opens one.
-// A new release's sw.js differs byte for byte: the browser installs it, and it takes over the open tabs at once.
+// public/ is copied as is, so sw.js changes only when it is edited: a new release's page and assets come through the
+// rules above, not a new worker. An edited sw.js installs on the next load and takes over the open tabs at once.
 
 const SHELL = "shell";
 const ASSETS = "assets";
