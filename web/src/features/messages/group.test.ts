@@ -25,5 +25,8 @@ describe("opens", () => {
     ["another author", msg("b", "2026-12-05T10:01:00"), first, { newDay: false, head: true }],
     ["a reply", msg("a", "2026-12-05T10:01:00", true), first, { newDay: false, head: true }],
     ["the next day", msg("a", "2026-12-06T10:00:00"), msg("a", "2026-12-05T23:59:00"), { newDay: true, head: true }],
+    ["a deleted account after another", msg("", "2026-12-05T10:01:00"), msg("", "2026-12-05T10:00:00"), { newDay: false, head: true }],
   ])("%s", (_, m, prev, want) => expect(opens(m, prev)).toEqual(want));
+  it("starts a group under the New messages line", () =>
+    expect(opens(msg("a", "2026-12-05T10:01:00"), first, true)).toEqual({ newDay: false, head: true }));
 });

@@ -161,6 +161,7 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
               <MessageItem
                 m={m}
                 prev={messages[i - 1]}
+                fresh={m.id === firstNew}
                 mine={m.author_id === me}
                 mayDelete={manages(community.role)}
                 everyone={manages(role(m.author_id))}
