@@ -44,12 +44,14 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
   await expect(card(page)).toBeHidden();
 });
 
-/** Makes the kept shell an older release's, whose script is an empty one. */
+/** Makes the kept shell an older release's, whose script is an empty one, with a font of its own. */
 async function keepOldRelease(page: Page) {
   await page.evaluate(async () => {
     const html = { headers: { "Content-Type": "text/html" } };
     await (await caches.open("shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
-    await (await caches.open("assets")).put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
+    const assets = await caches.open("assets");
+    await assets.put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
+    await assets.put("/assets/font-old.woff2", new Response("", { headers: { "Content-Type": "font/woff2" } }));
   });
 }
 
@@ -77,7 +79,8 @@ test("the app opens offline and says so", async ({ page, context, account: _ }) 
   await expect(stale).toBeHidden();
 });
 
-// A release's index.html replaces the shell kept from the last one, and the last one's scripts go: no stuck version.
+// A release's index.html replaces the shell kept from the last one, and the last one's files go: no stuck version, and
+// no pile of old fonts.
 test("a new release replaces the kept shell", async ({ page, request, account: _ }) => {
   expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
   await controlled(page);
@@ -93,6 +96,7 @@ test("a new release replaces the kept shell", async ({ page, request, account: _
   const { shell, assets } = await kept();
   expect(assets).toContain(shell);
   expect(assets).not.toContain("/assets/index-old.js");
+  expect(assets).not.toContain("/assets/font-old.woff2");
 });
 
 // A cache that can't be written (the disk full) costs only the keeping: the page and its scripts still come from the
