@@ -17,6 +17,9 @@ import (
 const (
 	// MaxBody is the longest message, in characters.
 	MaxBody = 4000
+	// MaxMentions is how many people a message mentions at most, by name: the names past it neither count nor push.
+	// @everyone, from those who may, is not capped.
+	MaxMentions = 20
 	// PageSize is how many messages a page of history holds.
 	PageSize = 50
 	// maxNonce is the longest nonce, in bytes: a client's ULID or UUID fits.
@@ -209,25 +212,36 @@ func (s *Service) History(ctx context.Context, me, channelID, before, after stri
 	return s.repo.Messages(ctx, channelID, before, after, PageSize)
 }
 
-// mentioned are the members body mentions (Mentions) by their handle, every one of them for @everyone from an admin or
-// the owner, and replyAuthor, the author of the message it replies to: never me, the author.
+// mentioned are the members body mentions (Mentions) by their handle, MaxMentions of them at most, every one of them
+// for @everyone from an admin or the owner, and replyAuthor, the author of the message it replies to: never me, the
+// author.
 func (s *Service) mentioned(ctx context.Context, me domain.Member, body, replyAuthor string) ([]string, error) {
-	names := map[string]bool{}
+	names, all := map[string]bool{}, false
 	for _, n := range Mentions(body) {
-		names[strings.ToLower(n)] = true
+		switch n = strings.ToLower(n); {
+		case n == "everyone": // a name for all, never one person's
+			all = true
+		case len(names) < MaxMentions:
+			names[n] = true
+		}
 	}
-	if len(names) == 0 && replyAuthor == "" {
+	if len(names) == 0 && !all && replyAuthor == "" {
 		return nil, nil
 	}
-	everyone := names["everyone"] && domain.Can(me, domain.MentionEveryone)
-	delete(names, "everyone") // a name for all, never one person's
+	everyone := all && domain.Can(me, domain.MentionEveryone)
 	members, err := s.communities.Members(ctx, me.UserID, me.CommunityID)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
+	named := 0
 	for _, m := range members {
-		if m.UserID != me.UserID && (everyone || m.UserID == replyAuthor || names[strings.ToLower(Handle(m.Name))]) {
+		switch {
+		case m.UserID == me.UserID:
+		case everyone || m.UserID == replyAuthor:
+			out = append(out, m.UserID)
+		case names[strings.ToLower(Handle(m.Name))] && named < MaxMentions:
+			named++
 			out = append(out, m.UserID)
 		}
 	}
