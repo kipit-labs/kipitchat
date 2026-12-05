@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
+	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 )
 
@@ -30,6 +31,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		if err == nil && created {
 			status = http.StatusCreated
 			publish(r, out.CommunityID, ws.MessageNew, out)
+			mentions(hub, out)
 		}
 		a.reply(w, status, out, err)
 	})
@@ -41,6 +43,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		out, err := m.Edit(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"), in.Body)
 		if err == nil {
 			publish(r, out.CommunityID, ws.MessageEdit, out)
+			mentions(hub, out)
 		}
 		a.reply(w, http.StatusOK, out, err)
 	})
@@ -49,8 +52,27 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		if err == nil {
 			publish(r, out.CommunityID, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
 				"community_id": out.CommunityID})
+			mentions(hub, out)
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
+	})
+	mux.HandleFunc("GET /api/unreads", func(w http.ResponseWriter, r *http.Request) {
+		out, err := m.Unreads(r.Context(), a.me(r))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("PUT /api/channels/{id}/read", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			LastReadID string `json:"last_read_id"`
+		}
+		if !a.decode(w, r, &in) {
+			return
+		}
+		me := a.me(r)
+		out, err := m.MarkRead(r.Context(), me, r.PathValue("id"), in.LastReadID)
+		if err == nil {
+			hub.ToUser(me, ws.Read, out) // the other tabs and devices
+		}
+		a.reply(w, http.StatusOK, out, err)
 	})
 	mux.HandleFunc("GET /api/ws", func(w http.ResponseWriter, r *http.Request) {
 		u, _, _ := a.acc.User(r)
@@ -58,6 +80,25 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			a.fail(w, err)
 		}
 	})
+}
+
+// mentionEvent is a Mention frame's data.
+type mentionEvent struct {
+	CommunityID string `json:"community_id"`
+	ChannelID   string `json:"channel_id"`
+	MessageID   string `json:"message_id"`
+	On          bool   `json:"on"`
+}
+
+// mentions tells each person a write newly mentions, or no longer does, on their own sockets: their mention count in
+// the channel changes, if they read it before the message.
+func mentions(hub *ws.Hub, m domain.Message) {
+	for _, u := range m.Mentioned {
+		hub.ToUser(u, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, true})
+	}
+	for _, u := range m.Unmentioned {
+		hub.ToUser(u, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, false})
+	}
 }
 
 // removed tells the community's members, and the one who left, was kicked or banned, that they are out: their app

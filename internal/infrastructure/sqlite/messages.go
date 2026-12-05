@@ -36,6 +36,9 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 			return foreignKey(err)
 		}
+		if err := readOwn(ctx, tx, m); err != nil {
+			return err
+		}
 		got, err = mention(ctx, tx, m.ChannelID, m.ID, mentioned)
 		return err
 	})

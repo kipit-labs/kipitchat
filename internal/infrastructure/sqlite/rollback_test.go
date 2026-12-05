@@ -65,7 +65,7 @@ func TestUnreadsRollBack(t *testing.T) {
 	}
 }
 
-// A message's mentions are written in its transaction, an edit's and a delete's mentions in
+// A message's mentions and its author's read state are written in its transaction, an edit's and a delete's mentions in
 // theirs: one failing fails the write whole.
 func TestMessageWritesRollBack(t *testing.T) {
 	ctx := context.Background()
@@ -76,7 +76,7 @@ func TestMessageWritesRollBack(t *testing.T) {
 	member(t, s, club, ana, bo)
 	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), Body: "@Bo"}
 
-	for _, when := range []string{"BEFORE INSERT ON mentions"} {
+	for _, when := range []string{"BEFORE INSERT ON mentions", "BEFORE INSERT ON read_states"} {
 		failOn(t, s, when)
 		if _, err := s.CreateMessage(ctx, m, []string{bo}); err == nil {
 			t.Errorf("send with %s: no error", when)

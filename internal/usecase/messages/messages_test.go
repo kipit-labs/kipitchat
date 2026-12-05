@@ -28,7 +28,7 @@ func club(t *testing.T) (*Service, *fakeMessages, fakeMembers) {
 	members := fakeMembers{roles: map[string]domain.Role{"own": domain.RoleOwner, "adm": domain.RoleAdmin, "mem": domain.RoleMember}}
 	msgs := &fakeMessages{}
 	msgs.mayDelete = func(by string) bool { return domain.Can(domain.Member{Role: members.roles[by]}, domain.DeleteMessages) }
-	return NewService(msgs, fakeChannels{}, communities.NewService(members)), msgs, members
+	return NewService(msgs, &fakeReads{}, fakeChannels{}, communities.NewService(members)), msgs, members
 }
 
 func send(t *testing.T, s *Service, me, body string) domain.Message {

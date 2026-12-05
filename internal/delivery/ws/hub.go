@@ -20,7 +20,11 @@ const (
 	MessageDelete = "message.delete"
 	Typing        = "typing"
 	MemberRemove  = "member.remove"
-	Error         = "error"
+	// Read is where a person is in a channel, to their sockets, after one of them read it.
+	Read = "read"
+	// Mention tells a person, on their sockets, that a message mentions them (on) or no longer does.
+	Mention = "mention"
+	Error   = "error"
 )
 
 var (

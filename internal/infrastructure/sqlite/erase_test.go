@@ -19,7 +19,7 @@ func seedUnreads(t *testing.T, s *Store, user, channel, message string) {
 		args []any
 	}{
 		{"INSERT INTO mentions (user_id, channel_id, message_id) VALUES (?, ?, ?)", []any{user, channel, message}},
-		{"INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?)", []any{user, channel, message}},
+		{"INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", []any{user, channel, message}},
 		{"INSERT INTO notify_prefs (user_id, channel_id, level) VALUES (?, ?, 'all')", []any{user, channel}},
 		{"INSERT INTO push_subscriptions (id, user_id, session_id, name, endpoint, p256dh, auth, created_at) VALUES (?, ?, 's', 'n', ?, 'k', 'a', ?)",
 			[]any{ids.New(), user, "https://fcm.googleapis.com/" + ids.New(), now()}},

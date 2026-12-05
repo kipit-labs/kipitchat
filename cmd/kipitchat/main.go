@@ -230,7 +230,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 		return wired{}, err
 	}
 	cs := communities.NewService(st)
-	ms := messages.NewService(st, st, cs)
+	ms := messages.NewService(st, st, st, cs)
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(quietly(ctx), token)
