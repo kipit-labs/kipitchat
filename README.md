@@ -15,13 +15,14 @@
 One Go binary with SQLite and the React app embedded, in the spirit of Discord, installed as a PWA on phones and
 desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
 
-**Status: unreads and push.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
+**Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
 messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
 history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
-push-to-talk, a ring around who talks), on desktop and phone layouts. PWA polish comes next; see
-[docs/design.md](docs/design.md) for the plan.
+push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
+no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
+the plan and the numbers.
 
 ## Quick start
 
@@ -196,8 +197,9 @@ detector and fails under `COVERAGE_FLOOR`; CI runs it. The end-to-end journeys i
 real wiring over HTTP on a fresh SQLite database, and `routes_test.go` lists who may call each route. `make e2e`
 builds the app and runs the UI tests (`web/e2e`) with Playwright in its Docker image: WebKit at iPhone size and
 desktop Chromium, on the real binary, a fresh database and a fake kipitid; voice runs on Chromium only, with its fake
-microphone (WebKit has none), on the voice port 8197. `go test -bench VoiceRoom -run '^$' ./internal/infrastructure/sfu`
-measures the SFU with 25 people in a voice channel. Rules for contributors (and Claude) are in
+microphone (WebKit has none), on the voice port 8197. `make bench-memory` measures
+the server's heap, RSS and CPU: idle, with 1 000 sockets, fanning messages out, and the SFU with 25 people in a voice
+channel. Rules for contributors (and Claude) are in
 [CLAUDE.md](CLAUDE.md).
 
 ## License

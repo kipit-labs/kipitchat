@@ -137,8 +137,13 @@ web/                 React app, go:embed web/dist
 - React 19 + Vite + TypeScript, Tailwind v4, `@kipit-labs/kipitidy` imported per file, TanStack Query for HTTP data,
   react-router, a virtualized message list (`@tanstack/react-virtual`).
 - react-i18next with `en.json` + `fr.json`; API and socket errors carry a `code`; tests fail on a missing key.
-- PWA: manifest and icons, a hand-written service worker as kipitfit's (app shell offline, `/api` never cached for
-  messages: an old message list would look live).
+- PWA: manifest and icons, a hand-written service worker as kipitfit's (`web/public/sw.js`, registered on load):
+  pages from the network first, else the last `index.html` (the app shell: nothing of an account in it); the hashed
+  `/assets` from the cache, the last release's scripts dropped once a new `index.html` lands, so no tab sticks to an
+  old version; `/api` never cached: an old message list would look live. Offline, a banner says what shows may be out
+  of date, the app opened with no signal says it starts when the connection is back, and the socket reconnects as
+  soon as it is. The same worker shows the pushes. An install card on Home: Chrome's and Android's install prompt,
+  or Safari's Share steps on iPhone; dismissed, it stays hidden on that device.
 - Image `ghcr.io/kipit-labs/kipitchat` on the homelab k3s cluster: a release pins the image (tag and digest) in the
   homelab ops repo, which ArgoCD syncs. One replica, `Recreate`.
 - **HTTP** comes through the Cloudflare tunnel to Traefik, like the other apps (an ingress, external-dns adds the
@@ -340,20 +345,28 @@ except after `4001`, and catches up over HTTP on `hello`.
 
 ## Memory budgets
 
-The reason kipitchat exists, so tests hold the numbers (to tune once there is a build):
+The reason kipitchat exists, so tests hold the numbers:
 
 - **Client:** a Playwright test opens a channel with 10 000 messages, scrolls to the top and back, and fails if the
   JS heap (`performance.memory`, Chromium) passes 60 MB.
-- **Server:** a Go benchmark holds 1 000 idle sockets and fails above 30 MB of heap; one with 25 people in a voice
-  channel reports heap and CPU per person (`BenchmarkVoiceRoom`, the SFU alone in a process, each person sending 50
-  packets a second). On a Ryzen 7 7700X: about 12.5 MB of heap (440 KB a person) and 47 MB RSS whoever talks; CPU 3 %
-  of a core with all 25 muted, 3.6 % with one talking, 6.4 % with three, 34 % with all 25 (600 forwarded streams);
-  41 goroutines a person (mostly the RTCP reads of its 24 tracks). A client offering many host addresses multiplies
-  the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. 2 000
-  strangers' TCP connections to the voice port, each a STUN binding naming no peer, held 6 000 goroutines and 41 MB
-  of heap for 30 s before the TCP caps; now 768 goroutines and 6 MB at most, gone in 3 s. Voice made the
-  binary 22.0 MB (17.5 before) and the idle process 23.2 MB RSS (19.3 before): pion's code. The push queue holds
-  message ids only (1024 at most) and at most 32 sends are in flight.
+- **Server:** `make bench-memory` measures the server (Linux, `/proc`); on a Ryzen 7 7700X:
+  - **The whole server** (`TestServerMemory`): `wire()` on SQLite with voice on, in a process of its own (the test
+    binary). Idle, 1.2 MB of heap and 26 MB RSS. 125 people signed up in one community, 2.6 MB and 32 MB. Holding
+    their 1 000 sockets (8 tabs each), 22.6 MB of heap and 87 MB RSS: 20.5 KB of heap and about 55 KB RSS a socket,
+    2 goroutines each (their 8 KB stacks are most of the RSS). Then 10 of them send a message a second for 10 s,
+    every one reaching every socket (100 000 frames): 22.8 MB of heap, 99 MB RSS, 13 % of a core. Fails above the
+    budget, 30 MB of heap for the 1 000 sockets: within it, at 20 MB.
+  - **The hub alone** (`BenchmarkIdleSockets`, in-process): 1 000 idle sockets, 17.0 MB of heap (17.4 KB each) and
+    10 MB of goroutine stacks; fails above 30 MB. `TestIdleSocketsHeap` holds 200 in every test run.
+  - **Voice** (`BenchmarkVoiceRoom`, the SFU alone in a process): 25 people in a voice channel, each sending 50
+    packets a second. About 12.4 MB of heap (440 KB a person) and 44 to 46 MB RSS whoever talks; CPU 3 % of a core
+    with all 25 muted, 3.4 % with one talking, 6.2 % with three, 34 % with all 25 (600 forwarded streams); 41
+    goroutines a person (mostly the RTCP reads of its 24 tracks). A client offering many host addresses multiplies
+    the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. 2 000
+    strangers' TCP connections to the voice port, each a STUN binding naming no peer, held 6 000 goroutines and 41
+    MB of heap for 30 s before the TCP caps; now 768 goroutines and 6 MB at most, gone in 3 s.
+  - **The binary** is 22.3 MB (17.5 before voice: pion's code) and idles at 23.3 MB RSS, 24.3 MB once it served the
+    app. The push queue holds message ids only (1024 at most) and at most 32 sends are in flight.
 - No library goes in for a few lines: markdown, emoji shortcodes and the time format are our own small code with
   vitest tests.
 
