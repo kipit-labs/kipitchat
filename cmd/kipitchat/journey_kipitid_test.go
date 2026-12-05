@@ -264,7 +264,7 @@ func TestKipitidDatabaseNeedsKipitid(t *testing.T) {
 	for name, set := range map[string]func(*config.Config){"no provider": func(*config.Config) {}, "another provider": withOIDC(other, false)} {
 		cfg := config.Config{SetupToken: setupToken, AppURL: appURL}
 		set(&cfg)
-		if _, err := wire(t.Context(), cfg, w.app.st, quiet); err == nil || !strings.Contains(err.Error(), "kipitid") {
+		if _, err := wire(t.Context(), cfg, w.app.st, &fakePush{}, quiet); err == nil || !strings.Contains(err.Error(), "kipitid") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

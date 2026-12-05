@@ -28,9 +28,11 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
+	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 	"github.com/kipit-labs/kipitchat/web"
 )
@@ -71,7 +73,7 @@ func serve() error {
 	}
 	defer st.Close()
 
-	app, err := wire(ctx, cfg, st, log)
+	app, err := wire(ctx, cfg, st, webpush.Sender{}, log)
 	if err != nil {
 		return err
 	}
@@ -105,7 +107,7 @@ func serve() error {
 // wired is the app wire built.
 type wired struct {
 	handler http.Handler
-	// wait returns once the emails on their way are sent.
+	// wait returns once the emails and pushes on their way are sent.
 	wait func()
 	// sync pulls kipitid's changes now, nil when not connected to it.
 	sync func(context.Context) error
@@ -171,7 +173,7 @@ func deviceKey(ctx context.Context, st domain.SettingRepository) ([]byte, error)
 
 // wire builds the app on an open store: the use cases, the API and the web app behind the real-IP and
 // security-header middleware. Connected to kipitid, its sync runs until ctx ends.
-func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger) (wired, error) {
+func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domain.PushSender, log *slog.Logger) (wired, error) {
 	opts := accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
 		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", KeyName: "KIPITCHAT_SECRET_KEY",
 		SetupToken: cfg.SetupToken, SetupTokenName: "KIPITCHAT_SETUP_TOKEN", AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled,
@@ -242,9 +244,11 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Lo
 			return c.CommunityID, err
 		},
 		Log: log})
+	pushes := push.NewService(st, st, sender, cfg.AppURL, log, hub.Watching)
+	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
-		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub}
-	app := wired{wait: acc.Wait}
+		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes}
+	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.
 		app.sync = func(ctx context.Context) error {

@@ -320,3 +320,50 @@ func TestRemovalOrder(t *testing.T) {
 		t.Errorf("bob got %s then %s", a.T, b.T)
 	}
 }
+
+// A tab says which channel it shows (focus): its person is watching it, until the tab shows another, none, or closes.
+// A frame naming an id too long is refused.
+func TestFocus(t *testing.T) {
+	h, srv := testHub(t, Options{})
+	alice := dial(t, srv, "alice")
+	write := func(f string) {
+		t.Helper()
+		if err := alice.Write(t.Context(), websocket.MessageText, []byte(f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// settled sends a frame the hub refuses and reads the refusal: the frames before it are handled.
+	settled := func() {
+		t.Helper()
+		write(`{"t":"nope"}`)
+		if f := next(t, alice); f.T != Error || f.D["code"] != "invalid_frame" {
+			t.Fatalf("got %+v", f)
+		}
+	}
+	if h.Watching("alice", "general") {
+		t.Fatal("watching before any focus")
+	}
+	write(`{"t":"focus","d":{"channel_id":"general"}}`)
+	settled()
+	if !h.Watching("alice", "general") || h.Watching("alice", "random") || h.Watching("bob", "general") {
+		t.Error("focus on general")
+	}
+	write(`{"t":"focus","d":{"channel_id":"` + strings.Repeat("x", 65) + `"}}`)
+	if f := next(t, alice); f.T != Error || f.D["code"] != "invalid_frame" {
+		t.Errorf("a long id: %+v", f)
+	}
+	write(`{"t":"focus","d":{"channel_id":""}}`)
+	settled()
+	if h.Watching("alice", "general") {
+		t.Error("still watching after focus on none")
+	}
+	write(`{"t":"focus","d":{"channel_id":"general"}}`)
+	settled()
+	_ = alice.Close(websocket.StatusNormalClosure, "")
+	for start := time.Now(); h.Watching("alice", "general"); {
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("watching after the tab closed")
+		}
+		runtime.Gosched()
+	}
+}

@@ -172,7 +172,8 @@
     "invalid_message": "Un message fait de 1 à 4000 caractères.",
     "too_many_sockets": "Trop d'onglets kipitchat sont ouverts. Fermez-en un et réessayez.",
     "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page.",
-    "invalid_notify_level": "Choisissez tous les messages, seulement les mentions ou rien."
+    "invalid_notify_level": "Choisissez tous les messages, seulement les mentions ou rien.",
+    "push_endpoint_invalid": "Ce navigateur ne peut pas recevoir les notifications de kipitchat."
   },
   "messages": {
     "list": "Messages de #{{channel}}",

@@ -169,7 +169,8 @@
     "invalid_message": "A message is 1 to 4000 characters long.",
     "too_many_sockets": "Too many kipitchat tabs are open. Close one and try again.",
     "invalid_frame": "The app sent something the server doesn't understand. Reload the page.",
-    "invalid_notify_level": "Choose all messages, only mentions or nothing."
+    "invalid_notify_level": "Choose all messages, only mentions or nothing.",
+    "push_endpoint_invalid": "This browser can't receive notifications from kipitchat."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
