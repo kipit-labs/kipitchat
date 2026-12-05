@@ -46,6 +46,7 @@ export class Socket {
     this.stopped = true;
     globalThis.removeEventListener?.("online", this.online);
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.ws?.close();
   }
 
