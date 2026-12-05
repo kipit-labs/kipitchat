@@ -318,10 +318,18 @@ except after `4001`, and catches up over HTTP on `hello`.
 - **Talking** comes from the audio-level RTP header extension (RFC 6464) the browser writes on each packet: louder
   than -50 dBov is talking, held 500 ms after the last loud packet, sent as `voice.state` on each change. The server
   reads it without decoding, so it costs nothing per listener, and it is the same for everyone; client-side analysis
-  would need an AudioContext per stream on every phone.
+  would need an AudioContext per stream on every phone. A change goes to the use case from a goroutine of the peer's,
+  the latest value only, and the use case tells its events after letting go of its lock: a join or a kick never holds
+  up anyone's packets.
 - **Voice limits:** audio only (the server's offers carry one audio m-line, Opus; video can't be answered in, a
-  second track is ignored), 128 kbit/s of payload a person (past it the second's packets are dropped; the offer asks
-  64), 32 ICE candidates a peer, a 32 KiB answer, 50 voice frames a second a socket.
+  second track is stopped unread), 100 packets and 16 000 bytes (headers included: 128 kbit/s) a second a person,
+  past which the second's packets are dropped (the offer asks 64 kbit/s of Opus), and never a padded packet or a
+  payload over 1275 bytes, the biggest Opus makes: what a person sends goes out 24 times. 32 ICE candidates a peer; on
+  a public `KIPITCHAT_PUBLIC_IP`, a client's private, loopback and link-local candidates are dropped (from the frames
+  and the answer), so the server's checks never reach the networks it sits in. A 32 KiB answer, 50 voice frames a
+  second a socket. The voice port takes anyone's connections: TCP holds 256 at most, 16 from one address, and closes
+  one that hasn't named a peer of the server's in its first STUN within 3 s (pion's default keeps it 30 s, three
+  goroutines each).
 - **Leaving voice** happens on `voice.leave`, on socket close, when the peer isn't connected 15 s after joining or
   its ICE fails (`voice_ice_failed`: 5 s without a word, then 10 s), and after 30 s without audio
   (`voice_no_media`). Losing access ends the call at once, tracks and subscriptions both, before anything else is
@@ -340,9 +348,12 @@ The reason kipitchat exists, so tests hold the numbers (to tune once there is a 
   channel reports heap and CPU per person (`BenchmarkVoiceRoom`, the SFU alone in a process, each person sending 50
   packets a second). On a Ryzen 7 7700X: about 12.5 MB of heap (440 KB a person) and 47 MB RSS whoever talks; CPU 3 %
   of a core with all 25 muted, 3.6 % with one talking, 6.4 % with three, 34 % with all 25 (600 forwarded streams);
-  40 goroutines a person (mostly the RTCP reads of its 24 tracks). A client offering many host addresses multiplies
-  the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. The push queue holds message ids only (1024 at most) and at most 32 sends
-  are in flight.
+  41 goroutines a person (mostly the RTCP reads of its 24 tracks). A client offering many host addresses multiplies
+  the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. 2 000
+  strangers' TCP connections to the voice port, each a STUN binding naming no peer, held 6 000 goroutines and 41 MB
+  of heap for 30 s before the TCP caps; now 768 goroutines and 6 MB at most, gone in 3 s. Voice made the
+  binary 22.0 MB (17.5 before) and the idle process 23.2 MB RSS (19.3 before): pion's code. The push queue holds
+  message ids only (1024 at most) and at most 32 sends are in flight.
 - No library goes in for a few lines: markdown, emoji shortcodes and the time format are our own small code with
   vitest tests.
 
