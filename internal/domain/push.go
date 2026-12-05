@@ -98,17 +98,20 @@ type PushTarget struct {
 
 // PushRepository keeps the browsers people get pushes on.
 type PushRepository interface {
-	ListPushSubscriptions(ctx context.Context, userID string) ([]PushSubscription, error)
+	// ListPushSubscriptions are the user's browsers whose session lasts (externalOnly: signed in at the provider, as
+	// with local sign-in off): those getting pushes.
+	ListPushSubscriptions(ctx context.Context, userID string, externalOnly bool) ([]PushSubscription, error)
 	// SavePushSubscription replaces the one with the same endpoint (a browser signed into another account moves with
 	// it), and keeps the user's keep newest.
 	SavePushSubscription(ctx context.Context, s PushSubscription, keep int) error
 	DeletePushSubscription(ctx context.Context, userID, endpoint string) error
 	// DeletePushEndpoint removes a subscription whoever it belongs to: the push service said it's gone.
 	DeletePushEndpoint(ctx context.Context, endpoint string) error
-	// PushTargets are the browsers the message pushes to, read now: those, whose session still lasts, of each member
+	// PushTargets are the browsers the message pushes to, read now: those, whose session still lasts (as for
+	// ListPushSubscriptions), of each member
 	// of its community but its author, not banned, whose level for its channel (else for the community) is all, or
 	// mentions and it mentions them. None for a deleted message.
-	PushTargets(ctx context.Context, messageID string) ([]PushTarget, error)
+	PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]PushTarget, error)
 }
 
 // PushSender delivers Web Push messages; subject is who push services may contact (a mailto: or https: URL).
