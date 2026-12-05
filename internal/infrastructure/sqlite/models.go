@@ -187,11 +187,13 @@ type communityRow struct {
 	Name      string
 	OwnerID   string
 	CreatedAt time.Time
-	Role      string `bun:"role,scanonly"` // the asking user's, in a list
+	Role      string `bun:"role,scanonly"` // the asking user's, in a list, and their notify level
+	Notify    string `bun:"notify,scanonly"`
 }
 
 func (r communityRow) domain() domain.Community {
-	return domain.Community{ID: r.ID, Name: r.Name, OwnerID: r.OwnerID, CreatedAt: r.CreatedAt, Role: domain.Role(r.Role)}
+	return domain.Community{ID: r.ID, Name: r.Name, OwnerID: r.OwnerID, CreatedAt: r.CreatedAt, Role: domain.Role(r.Role),
+		Notify: domain.NotifyLevel(r.Notify)}
 }
 
 type memberRow struct {
@@ -207,7 +209,8 @@ type memberRow struct {
 }
 
 func (r memberRow) domain() domain.Member {
-	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt}
+	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
+		Notify: domain.NotifyLevel(r.Notify)}
 }
 
 type banRow struct {

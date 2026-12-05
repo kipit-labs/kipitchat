@@ -116,3 +116,34 @@ func TestReadRaces(t *testing.T) {
 		member(t, s, club, ana, bo) // back, for the next round
 	}
 }
+
+// A member's level for a channel shows in its unread and goes back to the community's with ""; their level for the
+// community is on their communities. Not a member, both are not found.
+func TestNotifyLevels(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, out := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Out")
+	club := newCommunity(t, s, ana)
+	gen := general(t, s, club)
+	member(t, s, club, ana, bo)
+
+	if cs, _ := s.Communities(ctx, bo); len(cs) != 1 || cs[0].Notify != domain.NotifyMentions {
+		t.Fatalf("default: %+v", cs)
+	}
+	isKind(t, "community", s.SetCommunityNotify(ctx, club, bo, domain.NotifyNone), nil)
+	if m, _ := s.Member(ctx, club, bo); m.Notify != domain.NotifyNone {
+		t.Errorf("member = %+v", m)
+	}
+	isKind(t, "channel", s.SetChannelNotify(ctx, bo, gen, domain.NotifyAll), nil)
+	isKind(t, "channel again", s.SetChannelNotify(ctx, bo, gen, domain.NotifyMentions), nil)
+	if u := unreadOf(t, s, bo, gen); u.Notify != domain.NotifyMentions {
+		t.Errorf("unread = %+v", u)
+	}
+	isKind(t, "follow the community", s.SetChannelNotify(ctx, bo, gen, ""), nil)
+	if u := unreadOf(t, s, bo, gen); u.Notify != "" {
+		t.Errorf("unread = %+v", u)
+	}
+	isKind(t, "an outsider's channel", s.SetChannelNotify(ctx, out, gen, domain.NotifyAll), domain.ErrNotFound)
+	isKind(t, "an outsider's community", s.SetCommunityNotify(ctx, club, out, domain.NotifyAll), domain.ErrNotFound)
+	isKind(t, "no channel", s.SetChannelNotify(ctx, bo, "nope", domain.NotifyAll), domain.ErrNotFound)
+}

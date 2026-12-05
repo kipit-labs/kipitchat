@@ -13,6 +13,7 @@ type unread struct {
 	LastReadID  string `json:"last_read_id"`
 	Unread      bool
 	Mentions    int
+	Notify      string
 }
 
 type mentionEvent struct {
@@ -161,11 +162,44 @@ func TestJourneyUnreadsAccess(t *testing.T) {
 	want(t, "unknown field", p.member.do("PUT", "/api/channels/"+gen+"/read", map[string]string{"id": m.ID}, nil),
 		http.StatusBadRequest)
 
+	for _, c := range []*client{p.outsider, p.banned, p.kicked} {
+		want(t, "channel notify, not a member", c.do("PUT", "/api/channels/"+gen+"/notify", map[string]string{"level": "all"}, nil),
+			http.StatusNotFound, "not_found")
+		want(t, "community notify, not a member", c.do("PUT", "/api/communities/"+p.id+"/notify", map[string]string{"level": "all"}, nil),
+			http.StatusNotFound, "not_found")
+	}
+	want(t, "another community's channel", p.admin.do("PUT", "/api/channels/"+bGen+"/notify", map[string]string{"level": "none"}, nil),
+		http.StatusNotFound, "not_found")
+	want(t, "another community", p.admin.do("PUT", "/api/communities/"+b.ID+"/notify", map[string]string{"level": "none"}, nil),
+		http.StatusNotFound, "not_found")
+	want(t, "a voice channel's", p.admin.do("PUT", "/api/channels/"+voice.ID+"/notify", map[string]string{"level": "none"}, nil),
+		http.StatusNotFound, "not_found")
+	want(t, "a level that isn't", p.member.do("PUT", "/api/channels/"+gen+"/notify", map[string]string{"level": "loud"}, nil),
+		http.StatusBadRequest, "invalid_notify_level")
+	want(t, "the community's from a channel", p.member.do("PUT", "/api/communities/"+p.id+"/notify", map[string]string{"level": ""}, nil),
+		http.StatusBadRequest, "invalid_notify_level")
+	want(t, "channel notify", p.member.do("PUT", "/api/channels/"+gen+"/notify", map[string]string{"level": "all"}, nil), http.StatusNoContent)
+	want(t, "community notify", p.member.do("PUT", "/api/communities/"+p.id+"/notify", map[string]string{"level": "none"}, nil),
+		http.StatusNoContent)
+	var c community
+	want(t, "community", p.member.do("GET", "/api/communities/"+p.id, nil, &c), http.StatusOK)
+	if u, _ := unreadIn(t, p.member, gen); u.Notify != "all" || c.Notify != "none" {
+		t.Errorf("levels: channel %q, community %q", u.Notify, c.Notify)
+	}
+	var members []map[string]any
+	want(t, "members", p.owner.do("GET", "/api/communities/"+p.id+"/members", nil, &members), http.StatusOK)
+	for _, m := range members {
+		if _, ok := m["notify"]; ok {
+			t.Errorf("a member's level shows to others: %v", m)
+		}
+	}
+
 	read(t, p.member, gen, m.ID)
 	say(t, p.owner, gen, "@Member again", "")
 	want(t, "kick", p.owner.do("DELETE", "/api/communities/"+p.id+"/members/"+p.memberID, nil, nil), http.StatusNoContent)
 	joins(t, p.member, newInvite(t, p.owner, p.id, map[string]int{}).Code)
-	if u, _ := unreadIn(t, p.member, gen); u.LastReadID != "" || u.Mentions != 0 || !u.Unread {
-		t.Errorf("back after a kick: %+v", u)
+	want(t, "community", p.member.do("GET", "/api/communities/"+p.id, nil, &c), http.StatusOK)
+	if u, _ := unreadIn(t, p.member, gen); u.LastReadID != "" || u.Mentions != 0 || !u.Unread || u.Notify != "" || c.Notify != "mentions" {
+		t.Errorf("back after a kick: %+v, community level %q", u, c.Notify)
 	}
 }

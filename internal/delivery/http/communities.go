@@ -54,6 +54,12 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 		a.reply(w, http.StatusNoContent, nil, c.Delete(r.Context(), a.me(r), r.PathValue("id")))
 	})
 
+	mux.HandleFunc("PUT /api/communities/{id}/notify", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Level domain.NotifyLevel }
+		if a.decode(w, r, &in) {
+			a.reply(w, http.StatusNoContent, nil, c.SetNotify(r.Context(), a.me(r), r.PathValue("id"), in.Level))
+		}
+	})
 	mux.HandleFunc("GET /api/communities/{id}/members", func(w http.ResponseWriter, r *http.Request) {
 		out, err := c.Members(r.Context(), a.me(r), r.PathValue("id"))
 		a.reply(w, http.StatusOK, nonNil(out), err)

@@ -171,3 +171,11 @@ func (f *fakeReads) MarkRead(_ context.Context, user, channel, id string) error 
 	f.last[user+" "+channel] = max(f.last[user+" "+channel], id)
 	return nil
 }
+
+func (f *fakeReads) SetChannelNotify(_ context.Context, user, channel string, level domain.NotifyLevel) error {
+	if f.last == nil {
+		f.last = map[string]string{}
+	}
+	f.last["notify "+user+" "+channel] = string(level)
+	return nil
+}
