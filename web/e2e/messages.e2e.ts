@@ -137,6 +137,26 @@ test("the actions button sits on the message's first line", async ({ page, accou
   if (phone) await expect(reply).toHaveCSS("opacity", "1");
 });
 
+// A message under its author's first has its time in the left gutter, whole even on a narrow phone, whatever the
+// clock says.
+test("the gutter time shows whole", async ({ page, account: _, bo }) => {
+  await together(page, bo);
+  const channel = new URL(page.url()).pathname.split("/").at(-1)!;
+  for (const body of ["First word", "Second word"])
+    expect((await page.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body } })).status()).toBe(201);
+  await bo.setViewportSize({ width: 375, height: 700 });
+  const second = list(bo).getByRole("listitem").filter({ hasText: "Second word" });
+  const time = second.getByText(/^\d{1,2}:\d{2}(\s?[AP]M)?$/);
+  await expect(time).toBeAttached();
+  for (const text of ["12:34 PM", "23:59"]) {
+    await time.evaluate((el, text) => (el.textContent = text), text);
+    expect(await time.evaluate((el) => el.scrollWidth <= el.clientWidth), `${text} cut`).toBe(true);
+    const box = (await time.boundingBox())!;
+    expect(box.x, text).toBeGreaterThanOrEqual((await second.boundingBox())!.x);
+    expect(box.x + box.width, text).toBeLessThanOrEqual((await second.getByText("Second word").boundingBox())!.x);
+  }
+});
+
 // A reply's quote shows the message it replies to: a tap scrolls there and takes the focus to it.
 test("a reply's quote leads to the message replied to", async ({ page, account: _, bo }) => {
   const id = await together(page, bo);

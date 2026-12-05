@@ -44,6 +44,7 @@ const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5r
 export function MessageItem({
   m,
   prev,
+  fresh,
   mine,
   mayDelete,
   everyone,
@@ -51,6 +52,8 @@ export function MessageItem({
 }: {
   m: Message;
   prev?: Message;
+  /** The first new message, under the "New messages" line. */
+  fresh?: boolean;
   mine: boolean;
   mayDelete: boolean;
   everyone: boolean;
@@ -58,7 +61,7 @@ export function MessageItem({
 }) {
   const { t, i18n } = useTranslation();
   const at = new Date(m.created_at);
-  const { newDay, head } = opens(m, prev);
+  const { newDay, head } = opens(m, prev, fresh);
   const name = m.author_name || t("messages.deletedUser");
   const time = at.toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit" });
   return (
@@ -77,7 +80,7 @@ export function MessageItem({
           <time
             dateTime={m.created_at}
             aria-hidden
-            className="truncate pt-0.5 text-right text-[0.625rem] leading-5 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            className="justify-self-center pt-0.5 text-[0.625rem] leading-5 whitespace-nowrap text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           >
             {time}
           </time>
