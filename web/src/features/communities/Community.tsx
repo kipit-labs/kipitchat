@@ -20,6 +20,7 @@ import { errorMessage } from "@/lib/errors";
 import { useHeadingFocus } from "@/lib/focus";
 import { setTitle } from "@/lib/title";
 import { TextChannel } from "@/features/messages/Channel";
+import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
@@ -100,6 +101,7 @@ export function Community() {
           <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
             {c.name}
           </h1>
+          <CommunityNotify community={c} />
           <Tip content={t("community.settings")}>
             <Button asChild size="icon-sm" variant="ghost">
               <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
@@ -124,6 +126,7 @@ export function Community() {
           <h2 id="channel-title" className="flex-1 truncate font-semibold">
             {channel?.name ?? t("home.noChannel")}
           </h2>
+          {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
           <Tip content={t("home.members")}>
             <Button
               ref={toggle}
