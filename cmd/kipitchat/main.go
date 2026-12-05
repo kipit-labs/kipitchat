@@ -24,6 +24,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
@@ -32,6 +33,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
@@ -238,7 +240,15 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		return wired{}, err
 	}
 	cs := communities.NewService(st)
-	ms := messages.NewService(st, st, st, cs)
+	var gp domain.GIFProvider // none: GIFs off
+	if cfg.GIFAPIKey != "" {
+		if gp, err = klipy.New(cfg.GIFAPIKey, cfg.GIFAPIURL); err != nil {
+			return wired{}, err
+		}
+		log.Info("GIFs on, through KLIPY")
+	}
+	gs := gifs.NewService(gp)
+	ms := messages.NewService(st, st, st, cs, gs)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {
 		return wired{}, err
@@ -275,7 +285,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
 		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes,
-		Voice: calls}
+		Voice: calls, GIFs: gs}
 	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.

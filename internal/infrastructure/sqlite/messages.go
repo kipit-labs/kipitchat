@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	"github.com/uptrace/bun"
@@ -21,6 +22,7 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name").
 		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
+		ColumnExpr("r.gif IS NOT NULL AS reply_gif").
 		Join("JOIN channels AS ch ON ch.id = msg.channel_id").
 		Join("LEFT JOIN users AS u ON u.id = msg.author_id").
 		Join("LEFT JOIN messages AS r ON r.id = msg.reply_to").
@@ -29,6 +31,13 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 
 func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned []string) (got []string, err error) {
 	row := messageRow{ID: m.ID, ChannelID: m.ChannelID, AuthorID: m.AuthorID, Nonce: m.Nonce, Body: m.Body, CreatedAt: now()}
+	if m.GIF != nil {
+		b, err := json.Marshal(m.GIF)
+		if err != nil {
+			return nil, err
+		}
+		row.GIF = string(b)
+	}
 	if m.ReplyTo != nil {
 		row.ReplyTo = m.ReplyTo.ID
 	}
@@ -136,7 +145,7 @@ func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string,
 // go with it.
 func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', deleted_at = ?", now()).
+		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, deleted_at = ?", now()).
 			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
 			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by).Exec(ctx)); err != nil {
 			return err
@@ -150,7 +159,7 @@ func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (re
 // eraseMessagesOf empties the user's messages and forgets they wrote them, in the transaction deleting their account,
 // which messages.author_id refuses otherwise.
 func eraseMessagesOf(ctx context.Context, tx bun.Tx, userID string) error {
-	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
+	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
 		Where("author_id = ?", userID).Exec(ctx)
 	return mapErr(err)
 }

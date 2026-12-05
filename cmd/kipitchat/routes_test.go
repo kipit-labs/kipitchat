@@ -108,11 +108,14 @@ var ownRoutes = map[string]access{
 	"DELETE /api/push/subscription": member,
 	// Voice: who is in a community's voice channels, for its members (journey_voice_test.go).
 	"GET /api/communities/{id}/voice": member,
+	// GIFs: the provider's, through the server, for the signed-in (journey_gifs_test.go).
+	"GET /api/gifs":               member,
+	"GET /api/gifs/{slug}/{file}": member,
 }
 
 func path(pattern string) string {
 	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
-		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW").Replace(pattern)
+		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW", "{slug}", "cat-dance", "{file}", "md.webp").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes. Connected to kipitid and

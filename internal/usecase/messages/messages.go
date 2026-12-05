@@ -11,6 +11,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/limit"
 )
 
@@ -39,14 +40,15 @@ type Service struct {
 	reads       domain.ReadRepository
 	channels    domain.ChannelRepository
 	communities *communities.Service
+	gifs        *gifs.Service
 	sends       *limit.Limiter
 	allSends    *limit.Limiter
 }
 
 func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
-	c *communities.Service,
+	c *communities.Service, g *gifs.Service,
 ) *Service {
-	return &Service{repo: repo, reads: reads, channels: channels, communities: c, sends: limit.New(sends, sendWindow),
+	return &Service{repo: repo, reads: reads, channels: channels, communities: c, gifs: g, sends: limit.New(sends, sendWindow),
 		allSends: limit.New(allSends, sendWindow)}
 }
 
@@ -73,22 +75,29 @@ func body(b string) (string, error) {
 	return b, nil
 }
 
-// Draft is a message to send. Nonce is the client's key for it: sending again with it, after a network failure,
-// gives the message sent rather than a second one.
+// Draft is a message to send: a body, or a GIF of the provider's by its slug, with no body. Nonce is the client's key
+// for it: sending again with it, after a network failure, gives the message sent rather than a second one.
 type Draft struct {
 	Nonce   string `json:"nonce"`
 	Body    string `json:"body"`
+	GIF     string `json:"gif"`
 	ReplyTo string `json:"reply_to"`
 }
 
 // Send posts d in the channel, replying to a message of the same channel that isn't deleted. created is false when d
-// was sent before, with its nonce. Each person sends up to 5 messages per 5 seconds in a channel, 10 in all.
+// was sent before, with its nonce. Each person sends up to 5 messages per 5 seconds in a channel, 10 in all. A GIF
+// is found at the provider from its slug, which gives its size: the client's word is never taken for it.
 func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m domain.Message, created bool, err error) {
 	_, member, err := s.channel(ctx, me, channelID)
 	if err != nil {
 		return m, false, err
 	}
-	if d.Body, err = body(d.Body); err != nil {
+	if d.GIF != "" {
+		if strings.TrimSpace(d.Body) != "" {
+			return m, false, ErrInvalidBody
+		}
+		d.Body = ""
+	} else if d.Body, err = body(d.Body); err != nil {
 		return m, false, err
 	}
 	if d.Nonce == "" || len(d.Nonce) > maxNonce {
@@ -119,6 +128,13 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	}
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
+	}
+	if d.GIF != "" {
+		g, err := s.gifs.GIF(ctx, d.GIF)
+		if err != nil {
+			return domain.Message{}, false, err
+		}
+		m.GIF = &g
 	}
 	mentioned, err = s.repo.CreateMessage(ctx, m, mentioned)
 	if domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
@@ -162,6 +178,9 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	}
 	if m.AuthorID != me {
 		return domain.Message{}, communities.ErrNotAllowed
+	}
+	if m.GIF != nil { // a GIF has no text to edit
+		return domain.Message{}, domain.ErrInvalid
 	}
 	if b, err = body(b); err != nil {
 		return domain.Message{}, err

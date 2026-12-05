@@ -15,8 +15,10 @@ type Message struct {
 	AuthorID   string `json:"author_id"`
 	AuthorName string `json:"author_name"`
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
-	Nonce     string     `json:"-"`
+	Nonce string `json:"-"`
+	// Body is "" for a GIF message, and once deleted.
 	Body      string     `json:"body"`
+	GIF       *GIF       `json:"gif"`
 	ReplyTo   *Reply     `json:"reply_to"`
 	CreatedAt time.Time  `json:"created_at"`
 	EditedAt  *time.Time `json:"edited_at"`
@@ -34,6 +36,8 @@ type Reply struct {
 	AuthorName string `json:"author_name"`
 	Body       string `json:"body"`
 	Deleted    bool   `json:"deleted"`
+	// GIF says the message replied to is a GIF.
+	GIF bool `json:"gif"`
 }
 
 // MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.

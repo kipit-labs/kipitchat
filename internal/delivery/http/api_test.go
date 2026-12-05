@@ -28,6 +28,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
@@ -72,7 +73,8 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	}
 	t.Cleanup(acc.Wait)
 	cs := communities.NewService(st)
-	ms := messages.NewService(st, st, st, cs)
+	gs := gifs.NewService(nil)
+	ms := messages.NewService(st, st, st, cs, gs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(ctx, token)
@@ -83,7 +85,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 			return c.CommunityID, err
 		}})
 	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs),
-		Messages: ms, Hub: hub}, cfg, log)
+		Messages: ms, Hub: hub, GIFs: gs}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }
