@@ -109,4 +109,17 @@ describe("Socket", () => {
     window.dispatchEvent(new Event("online"));
     expect(FakeSocket.all).toHaveLength(7);
   });
+
+  it("stopped while waiting to reconnect, then started again, keeps one socket", () => {
+    const window = new EventTarget();
+    vi.stubGlobal("addEventListener", window.addEventListener.bind(window));
+    vi.stubGlobal("removeEventListener", window.removeEventListener.bind(window));
+    const s = new Socket({ onHello: () => {}, onClose: () => {} }, "ws://x/api/ws");
+    s.start();
+    FakeSocket.all[0].onclose?.({ code: 1006 }); // a reconnect is waiting
+    s.stop();
+    s.start();
+    window.dispatchEvent(new Event("online")); // the new socket is connecting: nothing to hurry
+    expect(FakeSocket.all).toHaveLength(2);
+  });
 });
