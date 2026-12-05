@@ -17,11 +17,14 @@ func subscribe(t *testing.T, s *Store, user, sess, endpoint string) {
 		Name: "Phone", Endpoint: endpoint, P256dh: "k", Auth: "a"}, 10), nil)
 }
 
-// An endpoint is one browser: subscribing it again, for anyone, replaces it. A person keeps their newest browsers.
+// An endpoint is one browser: subscribing it again, for anyone, replaces it. A person keeps their newest browsers. Only
+// those whose session lasts are listed: they are the ones getting pushes.
 func TestPushSubscriptions(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)
 	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	session(t, s, "s1", ana, "", time.Now())
+	session(t, s, "s2", bo, "", time.Now())
 	subscribe(t, s, ana, "s1", "https://push/1")
 	subscribe(t, s, ana, "s1", "https://push/2")
 	subscribe(t, s, bo, "s2", "https://push/1") // the browser signed into Bo's account
@@ -45,6 +48,10 @@ func TestPushSubscriptions(t *testing.T) {
 	}
 	if his, _ := s.ListPushSubscriptions(ctx, bo); len(his) != 3 || his[0].Endpoint != "https://push/b1" {
 		t.Errorf("Bo keeps = %+v", his)
+	}
+	subscribe(t, s, ana, "gone", "https://push/signed-out")
+	if mine, _ := s.ListPushSubscriptions(ctx, ana); len(mine) != 1 {
+		t.Errorf("a browser whose session ended is listed: %+v", mine)
 	}
 	isKind(t, "no such user", s.SavePushSubscription(ctx, domain.PushSubscription{UserID: "nobody", Endpoint: "https://push/x"}, 3),
 		domain.ErrNotFound)

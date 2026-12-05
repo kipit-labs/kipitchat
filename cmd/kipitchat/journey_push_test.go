@@ -127,3 +127,34 @@ func TestJourneyPush(t *testing.T) {
 		t.Errorf("signed out, then kicked: %v", got)
 	}
 }
+
+// Signed out, then in again on the same browser: its subscription, bound to the old session, isn't listed (the
+// switch doesn't read "on" for nothing) until the app, loading, subscribes it again; then a mention pushes to it.
+func TestJourneyPushAfterSigningInAgain(t *testing.T) {
+	p := newPeople(t)
+	gen := general(t, p.owner, p.id)
+	laptop := "https://fcm.googleapis.com/member-laptop"
+	other := p.app.client(t)
+	login := func() {
+		t.Helper()
+		want(t, "sign in", other.do("POST", "/api/auth/login", map[string]string{"email": "member@kipitchat.test", "password": password},
+			nil), http.StatusOK)
+	}
+	login()
+	subscribe(t, other, laptop)
+	want(t, "sign out", other.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
+	login()
+	var d devices
+	if want(t, "devices", other.do("GET", "/api/push", nil, &d), http.StatusOK); len(d.Devices) != 0 {
+		t.Errorf("a browser on an ended session is listed: %+v", d.Devices)
+	}
+	say(t, p.owner, gen, "hi @Member", "")
+	if got := p.app.titles(); len(got) != 0 {
+		t.Errorf("pushed to an ended session: %v", got)
+	}
+	subscribe(t, other, laptop) // what the app does on load, the permission granted
+	say(t, p.owner, gen, "again @Member", "")
+	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Owner in #general · Club"}) {
+		t.Errorf("after subscribing again: %v", got)
+	}
+}

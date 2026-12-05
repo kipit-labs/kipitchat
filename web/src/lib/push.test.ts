@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deviceName } from "./push";
+import { deviceName, rebindPush } from "./push";
 
 describe("deviceName", () => {
   it.each([
@@ -11,4 +11,41 @@ describe("deviceName", () => {
     ["Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", "Firefox on Linux"],
     ["curl/8", "Browser"],
   ])("%s", (ua, want) => expect(deviceName(ua)).toBe(want));
+});
+
+describe("rebindPush", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A browser that may push (permission), with a subscription or none; returns the requests it makes. */
+  function browser(permission: string, sub: object | null) {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal("window", { isSecureContext: true, PushManager: {}, Notification: {} });
+    vi.stubGlobal("Notification", { permission });
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+      serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) },
+    });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(null, { status: 204 });
+    });
+    return calls;
+  }
+  const sub = { endpoint: "https://fcm.googleapis.com/x", toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "k", auth: "a" } }) };
+
+  it("subscribes this browser again, under the session signed in now", async () => {
+    const calls = browser("granted", sub);
+    await rebindPush();
+    expect(calls).toEqual([
+      { url: "/api/push/subscription", body: { name: "Firefox on Linux", endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "k", auth: "a" } } },
+    ]);
+  });
+
+  it("asks nothing and sends nothing without the permission or a subscription", async () => {
+    for (const [permission, s] of [["default", sub], ["denied", sub], ["granted", null]] as const) {
+      const calls = browser(permission, s);
+      await rebindPush();
+      expect(calls, permission).toEqual([]);
+    }
+  });
 });

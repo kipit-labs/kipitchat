@@ -47,6 +47,16 @@ export async function enablePush(publicKey: string) {
   return true;
 }
 
+/**
+ * Binds this browser's subscription, if it has one and may notify, to the session signed in now. A subscription
+ * pushes only while the session it was made with lasts: after signing out and in again it would stay silent.
+ */
+export async function rebindPush() {
+  if (!pushSupported() || Notification.permission !== "granted") return;
+  const sub = await currentPushSubscription();
+  if (sub) await pushApi.subscribe(deviceName(navigator.userAgent), sub.toJSON());
+}
+
 export async function disablePush() {
   const sub = await currentPushSubscription();
   if (!sub) return;
