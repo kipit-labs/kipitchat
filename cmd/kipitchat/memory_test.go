@@ -148,8 +148,8 @@ func (s *server) cpu(t *testing.T) time.Duration {
 
 func mib(b float64) float64 { return b / (1 << 20) }
 
-// The server idle, then holding 1 000 sockets of 125 people in one community, then 10 of them sending a message a
-// second each to its channel for 10 s, every message reaching every socket (100 000 frames).
+// The server idle, then holding 1 000 sockets of 125 people in one community, then 10 of them sending a message each
+// to its channel every 1.25 s, 10 times (12.5 s), every message reaching every socket (100 000 frames).
 func TestServerMemory(t *testing.T) {
 	if os.Getenv("KIPITCHAT_BENCH_MEMORY") == "" {
 		t.Skip("make bench-memory")
