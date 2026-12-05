@@ -129,8 +129,11 @@ export class Call {
     this.apply();
     pc.onicecandidate = (e) => e.candidate && this.deps.send("voice.candidate", e.candidate.toJSON());
     pc.ontrack = (e) => {
-      const user = e.streams[0]?.id;
-      if (user) this.set({ remotes: new Map(this.state.remotes).set(user, e.streams[0]) });
+      const stream = e.streams[0];
+      if (!stream) return;
+      this.set({ remotes: new Map(this.state.remotes).set(stream.id, stream) });
+      // Its sender left: the server took the track away on the next offer.
+      stream.onremovetrack = () => stream.getTracks().length || this.forget(stream.id);
     };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
@@ -164,7 +167,8 @@ export class Call {
       // The server gave up on the connection (the network changed, say): join again, a few times.
       if (code === "voice_ice_failed") this.again();
       else this.end(code);
-    } else if (f.t === "hello" && this.pc) this.again(); // the socket came back: the server ended the call with it
+    } else if (f.t === "voice.left") this.forget((f.d as { user_id: string }).user_id);
+    else if (f.t === "hello" && this.pc) this.again(); // the socket came back: the server ended the call with it
   };
 
   private async answer(sdp: string) {
@@ -177,6 +181,14 @@ export class Call {
     } catch {
       if (this.pc === pc) this.again();
     }
+  }
+
+  /** Lets go of user's audio: they left. */
+  private forget(user: string) {
+    if (!this.state.remotes.has(user)) return;
+    const remotes = new Map(this.state.remotes);
+    remotes.delete(user);
+    this.set({ remotes });
   }
 
   /** The network came back (or changed): a call not connected joins again. */

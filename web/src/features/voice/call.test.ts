@@ -11,6 +11,19 @@ class FakeTrack {
   }
 }
 
+class FakeStream {
+  tracks = [1];
+  onremovetrack?: () => void;
+  constructor(readonly id: string) {}
+  getTracks() {
+    return this.tracks;
+  }
+  removeTrack() {
+    this.tracks = [];
+    this.onremovetrack?.();
+  }
+}
+
 class FakePeer {
   connectionState = "new";
   closed = false;
@@ -18,7 +31,7 @@ class FakePeer {
   remote?: string;
   localDescription?: { sdp: string };
   onicecandidate?: (e: { candidate: { toJSON: () => unknown } | null }) => void;
-  ontrack?: (e: { streams: { id: string }[] }) => void;
+  ontrack?: (e: { streams: FakeStream[] }) => void;
   onconnectionstatechange?: () => void;
   addTrack(t: unknown) {
     this.tracks.push(t);
@@ -74,8 +87,16 @@ describe("Call", () => {
     last().onicecandidate?.({ candidate: { toJSON: () => ({ candidate: "c" }) } });
     last().onicecandidate?.({ candidate: null });
     expect(types().filter((t) => t === "voice.candidate")).toHaveLength(1);
-    last().ontrack?.({ streams: [{ id: "bo" }] });
-    expect([...call.get().remotes.keys()]).toEqual(["bo"]);
+    const bo = new FakeStream("bo");
+    last().ontrack?.({ streams: [bo] });
+    last().ontrack?.({ streams: [new FakeStream("cy")] });
+    last().ontrack?.({ streams: [] });
+    expect([...call.get().remotes.keys()]).toEqual(["bo", "cy"]);
+    // The others' audio goes with them: their track taken away, or their leaving.
+    bo.removeTrack();
+    call.receive({ t: "voice.left", d: { user_id: "cy", channel_id: "v", community_id: "k" } });
+    call.receive({ t: "voice.left", d: { user_id: "dan", channel_id: "v", community_id: "k" } });
+    expect(call.get().remotes.size).toBe(0);
     last().state("connected");
     expect(call.get().status).toBe("connected");
   });
