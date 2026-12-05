@@ -84,6 +84,8 @@ describe("Markdown", () => {
 
   it("makes @everyone stand out only for those who may call everyone", () => {
     expect(html("@everyone")).toBe("@everyone");
+    expect(html("@Everyone")).toBe("@Everyone"); // in any case, as the server reads it
+    expect(html("@EVERYONE", true)).toContain("<span");
     expect(html("@everyone", true)).toContain("<span");
     expect(html("@Ana")).toContain("<span");
   });

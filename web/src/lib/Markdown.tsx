@@ -3,8 +3,9 @@ import { useMemo, type ReactNode } from "react";
 import { parse, type Node } from "./markdown";
 
 /**
- * A message body as React elements: its markdown (lib/markdown) and nothing else, never HTML. @everyone stands out
- * only when everyone is true (its author may call everyone); otherwise it is text like any other.
+ * A message body as React elements: its markdown (lib/markdown) and nothing else, never HTML. @everyone, in any case,
+ * stands out only when everyone is true (its author may call everyone); otherwise it is text like any other, as for
+ * the server, which never takes it for one person's name.
  */
 export function Markdown({ text, everyone = false }: { text: string; everyone?: boolean }) {
   // A list re-renders on every event: each body is parsed once.
@@ -45,7 +46,7 @@ function render(nodes: Node[], everyone: boolean): ReactNode[] {
           </a>
         );
       case "mention":
-        return n.v !== "everyone" || everyone ? (
+        return n.v.toLowerCase() !== "everyone" || everyone ? (
           <span key={k} className={mention}>
             @{n.v}
           </span>
