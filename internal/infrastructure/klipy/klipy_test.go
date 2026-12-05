@@ -10,8 +10,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -279,5 +281,60 @@ func TestKlipysMediaHosts(t *testing.T) {
 	}
 	if _, err := New(key, "ftp://example.com"); err == nil {
 		t.Error("an ftp base")
+	}
+}
+
+// Many asking at once for a GIF the cache forgot make one call to KLIPY, and a slug KLIPY hasn't isn't asked about
+// again for a minute.
+func TestOneLookupAtATime(t *testing.T) {
+	f := newFake(t)
+	release := make(chan struct{})
+	var items atomic.Int32
+	h := f.Config.Handler
+	f.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/gifs/items") {
+			items.Add(1)
+			<-release
+		}
+		h.ServeHTTP(w, r)
+	})
+	c := client(t, f) // a fresh client: it knows no GIF
+	var wg sync.WaitGroup
+	errs := make(chan error, 20)
+	for range 20 {
+		wg.Go(func() {
+			m, err := c.Media(context.Background(), "cat-dance", domain.GIFMedium)
+			if err == nil {
+				m.Body.Close()
+			}
+			errs <- err
+		})
+	}
+	close(release)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if n := items.Load(); n != 1 {
+		t.Errorf("%d calls to KLIPY for one forgotten GIF", n)
+	}
+
+	now := time.Now()
+	c.now = func() time.Time { return now }
+	for range 3 {
+		if _, err := c.Media(context.Background(), "no-such", domain.GIFMedium); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("a slug KLIPY hasn't: %v", err)
+		}
+	}
+	if n := items.Load(); n != 2 {
+		t.Errorf("%d calls to KLIPY, want 2: a missing slug asked once", n)
+	}
+	now = now.Add(missingFor + time.Second)
+	_, _ = c.Media(context.Background(), "no-such", domain.GIFMedium)
+	if n := items.Load(); n != 3 {
+		t.Errorf("%d calls to KLIPY, want 3: asked again after a minute", n)
 	}
 }

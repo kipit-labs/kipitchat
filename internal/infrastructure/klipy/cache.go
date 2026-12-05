@@ -3,6 +3,7 @@ package klipy
 import (
 	"container/list"
 	"sync"
+	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -20,10 +21,12 @@ func fileIndex(file string) int {
 	return -1
 }
 
-// known is what is kept of a GIF: the URLs of the files Media serves, and nothing else ("" for one it hasn't).
+// known is what is kept of a GIF: the URLs of the files Media serves, and nothing else ("" for one it hasn't). For a
+// slug KLIPY hasn't, missing is until when it isn't asked about again.
 type known struct {
-	slug string
-	urls [len(gifFiles)]string
+	slug    string
+	urls    [len(gifFiles)]string
+	missing time.Time
 }
 
 // cache holds the last max GIFs seen, the least recently used going first.

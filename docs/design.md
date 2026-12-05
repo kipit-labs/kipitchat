@@ -108,7 +108,7 @@ Two layouts from one app, chosen by width.
   from the slug the sender picked (`items?slugs=`); a client never gives a URL nor a size. KLIPY's media URLs can't be
   derived from a slug, so the server keeps, for the 1024 GIFs used last (an LRU fed by searches and lookups), the URLs
   of the four files it serves and nothing else, about 0.5 MB full (`TestCacheMemory`), and asks KLIPY again for one
-  it forgot. It asks KLIPY for webp, jpg and gif files only (`format_filter`), so answers carry no mp4 nor webm.
+  it forgot, once however many want it at the same time; a slug KLIPY hasn't isn't asked about again for a minute. It asks KLIPY for webp, jpg and gif files only (`format_filter`), so answers carry no mp4 nor webm.
 - **The media proxy** (`infrastructure/klipy`) fetches only https URLs on KLIPY's media hosts (`static*.klipy.com`),
   redirects included (3 at most, on those hosts or the API's), so it can't be pointed elsewhere (SSRF); only
   `image/webp`, `image/gif` and `image/jpeg` come back, from kipitchat's origin with `sandbox` CSP and `nosniff`; a
