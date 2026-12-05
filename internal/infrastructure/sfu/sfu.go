@@ -125,7 +125,7 @@ func New(c Config) (*SFU, error) {
 	quiet := &logging.DefaultLoggerFactory{DefaultLogLevel: logging.LogLevelDisabled, Writer: io.Discard}
 	se := webrtc.SettingEngine{LoggerFactory: quiet}
 	se.SetICEUDPMux(webrtc.NewICEUDPMux(quiet.NewLogger("ice"), udp))
-	se.SetICETCPMux(webrtc.NewICETCPMux(quiet.NewLogger("ice"), tcp, 8))
+	se.SetICETCPMux(tcpMux(tcp, quiet.NewLogger("ice")))
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeTCP4})
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	// Disconnected after 5 s without a word, failed 10 s later: a peer that lost its network for 15 s is left.
