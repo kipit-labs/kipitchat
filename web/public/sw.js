@@ -40,7 +40,8 @@ async function page(req) {
     const res = await fetch(req);
     if (res.ok && !res.redirected && res.headers.get("Content-Type")?.startsWith("text/html")) {
       const html = await res.clone().text();
-      await (await caches.open(SHELL)).put("/", new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+      // The response itself, so the page opened offline keeps its security headers (CSP and all).
+      await (await caches.open(SHELL)).put("/", res.clone());
       await prune(assetsOf(html));
     }
     return res;
