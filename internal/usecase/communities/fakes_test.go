@@ -217,3 +217,12 @@ func (f *fakeRepo) MemberIDs(_ context.Context, community string) ([]string, err
 	}
 	return ids, f.err
 }
+
+func (f *fakeRepo) SetCommunityNotify(_ context.Context, community, user string, level domain.NotifyLevel) error {
+	i := f.index(community, user)
+	if i < 0 {
+		return domain.ErrNotFound
+	}
+	f.members[community][i].Notify = level
+	return f.err
+}

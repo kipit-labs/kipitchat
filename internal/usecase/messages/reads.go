@@ -23,3 +23,14 @@ func (s *Service) MarkRead(ctx context.Context, me, channelID, id string) (domai
 	}
 	return s.reads.Unread(ctx, me, channelID)
 }
+
+// SetNotify sets what the text channel pushes me: all, mentions, none, or "" for what my community does.
+func (s *Service) SetNotify(ctx context.Context, me, channelID string, level domain.NotifyLevel) error {
+	if level != "" && !level.Valid() {
+		return domain.ErrInvalidNotify
+	}
+	if _, _, err := s.channel(ctx, me, channelID); err != nil {
+		return err
+	}
+	return s.reads.SetChannelNotify(ctx, me, channelID, level)
+}

@@ -27,3 +27,18 @@ func TestMarkRead(t *testing.T) {
 		is(t, what, err, domain.ErrNotFound)
 	}
 }
+
+// Members set what a text channel pushes them, or follow their community ("").
+func TestSetChannelNotify(t *testing.T) {
+	s, _, _ := club(t)
+	reads := s.reads.(*fakeReads)
+	for _, l := range []domain.NotifyLevel{domain.NotifyAll, domain.NotifyNone, ""} {
+		is(t, "level "+string(l), s.SetNotify(ctx, "mem", "gen", l), nil)
+		if got := reads.last["notify mem gen"]; got != string(l) {
+			t.Errorf("stored %q, want %q", got, l)
+		}
+	}
+	is(t, "a level that isn't", s.SetNotify(ctx, "mem", "gen", "loud"), domain.ErrInvalidNotify)
+	is(t, "an outsider", s.SetNotify(ctx, "out", "gen", domain.NotifyAll), domain.ErrNotFound)
+	is(t, "a voice channel", s.SetNotify(ctx, "mem", "voice", domain.NotifyAll), domain.ErrNotFound)
+}

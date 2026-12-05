@@ -74,6 +74,12 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		}
 		a.reply(w, http.StatusOK, out, err)
 	})
+	mux.HandleFunc("PUT /api/channels/{id}/notify", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Level domain.NotifyLevel }
+		if a.decode(w, r, &in) {
+			a.reply(w, http.StatusNoContent, nil, m.SetNotify(r.Context(), a.me(r), r.PathValue("id"), in.Level))
+		}
+	})
 	mux.HandleFunc("GET /api/ws", func(w http.ResponseWriter, r *http.Request) {
 		u, _, _ := a.acc.User(r)
 		if err := hub.Serve(w, r, u.ID, a.acc.SessionToken(r)); err != nil {

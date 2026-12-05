@@ -98,8 +98,10 @@ var ownRoutes = map[string]access{
 	"GET /api/ws": member,
 	// Unreads: yours, in the communities you are a member of; another's channel or message is not found
 	// (journey_unreads_test.go).
-	"GET /api/unreads":            member,
-	"PUT /api/channels/{id}/read": member,
+	"GET /api/unreads":                 member,
+	"PUT /api/channels/{id}/read":      member,
+	"PUT /api/channels/{id}/notify":    member,
+	"PUT /api/communities/{id}/notify": member,
 }
 
 func path(pattern string) string {

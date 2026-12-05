@@ -35,7 +35,7 @@ func (s *Store) CreateCommunity(ctx context.Context, c domain.Community, first d
 
 func (s *Store) Communities(ctx context.Context, userID string) ([]domain.Community, error) {
 	var rows []communityRow
-	err := s.db.NewSelect().Model(&rows).ColumnExpr("c.*, m.role").Join("JOIN members AS m ON m.community_id = c.id").
+	err := s.db.NewSelect().Model(&rows).ColumnExpr("c.*, m.role, m.notify").Join("JOIN members AS m ON m.community_id = c.id").
 		Where("m.user_id = ?", userID).Order("m.joined_at", "c.id").Scan(ctx)
 	out := make([]domain.Community, len(rows))
 	for i, r := range rows {

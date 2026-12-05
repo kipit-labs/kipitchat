@@ -171,7 +171,8 @@
     "invalid_channel_order": "Les salons ont changé entre-temps : rechargez et réessayez.",
     "invalid_message": "Un message fait de 1 à 4000 caractères.",
     "too_many_sockets": "Trop d'onglets kipitchat sont ouverts. Fermez-en un et réessayez.",
-    "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page."
+    "invalid_frame": "L'application a envoyé quelque chose que le serveur ne comprend pas. Rechargez la page.",
+    "invalid_notify_level": "Choisissez tous les messages, seulement les mentions ou rien."
   },
   "messages": {
     "list": "Messages de #{{channel}}",

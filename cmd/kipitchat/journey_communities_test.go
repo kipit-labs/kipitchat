@@ -11,9 +11,9 @@ import (
 )
 
 type community struct {
-	ID, Name, Role string
-	OwnerID        string `json:"owner_id"`
-	Channels       []struct{ ID, Kind, Name string }
+	ID, Name, Role, Notify string
+	OwnerID                string `json:"owner_id"`
+	Channels               []struct{ ID, Kind, Name string }
 }
 
 type communityInvite struct {

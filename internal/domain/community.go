@@ -38,6 +38,8 @@ type Community struct {
 	OwnerID   string    `json:"owner_id"`
 	CreatedAt time.Time `json:"created_at"`
 	Role      Role      `json:"role,omitempty"`
+	// Notify is the asking member's level for it, where Role is filled in.
+	Notify NotifyLevel `json:"notify,omitempty"`
 }
 
 // Member is a user in a community.
@@ -47,6 +49,8 @@ type Member struct {
 	Name        string    `json:"name"`
 	Role        Role      `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
+	// Notify is their own business: no one else sees it.
+	Notify NotifyLevel `json:"-"`
 }
 
 // Ban keeps a user out of a community: they can't join it again until it is lifted.
@@ -144,6 +148,8 @@ type CommunityRepository interface {
 	RemoveMember(ctx context.Context, communityID, userID, by string) error
 	// SetRole has by give a member they outrank admin or member, never above their own role: ErrNotFound otherwise.
 	SetRole(ctx context.Context, communityID, userID string, role Role, by string) error
+	// SetCommunityNotify sets the member's notify level for the community: ErrNotFound for someone not a member.
+	SetCommunityNotify(ctx context.Context, communityID, userID string, level NotifyLevel) error
 	// HandOn makes member to the owner, and the owner from an admin, in one go.
 	HandOn(ctx context.Context, communityID, from, to string) error
 

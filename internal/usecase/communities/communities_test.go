@@ -263,3 +263,16 @@ func TestJoinRateLimited(t *testing.T) {
 		is(t, "member again", err, nil)
 	}
 }
+
+// A member sets what the community pushes them, and sees it on the community; outsiders get not found.
+func TestSetNotify(t *testing.T) {
+	s, _, id := club(t)
+	is(t, "set", s.SetNotify(ctx, "mem", id, domain.NotifyAll), nil)
+	if c, err := s.Get(ctx, "mem", id); err != nil || c.Notify != domain.NotifyAll {
+		t.Errorf("community = %+v, %v", c, err)
+	}
+	is(t, "an outsider", s.SetNotify(ctx, "out", id, domain.NotifyNone), domain.ErrNotFound)
+	for _, l := range []domain.NotifyLevel{"", "loud", "ALL"} {
+		is(t, "level "+string(l), s.SetNotify(ctx, "mem", id, l), domain.ErrInvalidNotify)
+	}
+}

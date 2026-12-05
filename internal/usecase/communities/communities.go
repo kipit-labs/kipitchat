@@ -88,8 +88,16 @@ func (s *Service) Get(ctx context.Context, me, id string) (domain.Community, err
 		return domain.Community{}, err
 	}
 	c, err := s.repo.Community(ctx, id)
-	c.Role = m.Role
+	c.Role, c.Notify = m.Role, m.Notify
 	return c, err
+}
+
+// SetNotify sets what the community pushes me: all, mentions or none.
+func (s *Service) SetNotify(ctx context.Context, me, id string, level domain.NotifyLevel) error {
+	if !level.Valid() {
+		return domain.ErrInvalidNotify
+	}
+	return s.repo.SetCommunityNotify(ctx, id, me, level)
 }
 
 // Rename is the admins'.
