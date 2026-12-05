@@ -209,3 +209,18 @@ test("GIFs keep still for reduced motion", async ({ page, account: _, bo }) => {
   await expect(play).toHaveAttribute("aria-pressed", "true");
   await expect(play.getByRole("img")).toHaveAttribute("src", "/api/gifs/dancing-cat/md.webp");
 });
+
+// A GIF whose file doesn't come says so in its place, at its size.
+test("an unavailable GIF says so", async ({ page, account: _, bo }) => {
+  await together(page, bo);
+  const channel = new URL(page.url()).pathname.split("/").at(-1)!;
+  const res = await page.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), gif: "lost-owl" } });
+  expect(res.status(), "send").toBe(201);
+  const gone = list(bo).getByText("GIF unavailable: Lost owl");
+  await expect(gone).toBeVisible();
+  const box = (await gone.boundingBox())!;
+  // the GIF's size, 300 × 300, narrowed to the column on a phone
+  expect(box.width).toBeGreaterThan(290);
+  expect(box.width).toBeLessThanOrEqual(300);
+  expect(box.height).toBeCloseTo(box.width, 0);
+});

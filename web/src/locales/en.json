@@ -260,7 +260,8 @@
     "none": "No GIFs found",
     "poweredBy": "Powered by KLIPY",
     "play": "Play {{title}}",
-    "sendFailed": "Couldn't send the GIF"
+    "sendFailed": "Couldn't send the GIF",
+    "unavailable": "GIF unavailable: {{title}}"
   },
   "unreads": {
     "new": "New messages",
