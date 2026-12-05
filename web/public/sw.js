@@ -72,7 +72,10 @@ async function asset(e) {
   const cached = await cache.match(e.request);
   if (cached) return cached;
   const res = await fetch(e.request);
-  if (res.ok) e.waitUntil(cache.put(e.request, res.clone()).catch(() => {}));
+  // An HTML answer under an asset's name is a proxy's error page, not the asset.
+  if (res.ok && !res.headers.get("Content-Type")?.startsWith("text/html")) {
+    e.waitUntil(cache.put(e.request, res.clone()).catch(() => {}));
+  }
   return res;
 }
 

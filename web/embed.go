@@ -31,6 +31,10 @@ func Handler() http.Handler {
 				return
 			}
 		}
+		if strings.HasPrefix(p, "assets/") { // another release's file: index.html under its name would be cached for good
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/"
