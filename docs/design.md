@@ -354,8 +354,9 @@ The reason kipitchat exists, so tests hold the numbers:
   - **The whole server** (`TestServerMemory`): `wire()` on SQLite with voice on, in a process of its own (the test
     binary). Idle, 1.2 MB of heap and 26 MB RSS. 125 people signed up in one community, 2.6 MB and 32 MB. Holding
     their 1 000 sockets (8 tabs each), 22.6 MB of heap and 87 MB RSS: 20.5 KB of heap and about 55 KB RSS a socket,
-    2 goroutines each (their 8 KB stacks are most of the RSS). Then 10 of them send a message a second for 10 s,
-    every one reaching every socket (100 000 frames): 22.8 MB of heap, 99 MB RSS, 13 % of a core. Fails above the
+    2 goroutines each (their 8 KB stacks are most of the RSS). Then 10 of them send a message each every 1.25 s,
+    10 times (12.5 s, within the sends limit), every one reaching every socket (100 000 frames): 22.8 MB of heap,
+    99 MB RSS, 13 % of a core. Fails above the
     budget, 30 MB of heap for the 1 000 sockets: within it, at 20 MB.
   - **The hub alone** (`BenchmarkIdleSockets`, in-process): 1 000 idle sockets, 17.0 MB of heap (17.4 KB each) and
     10 MB of goroutine stacks; fails above 30 MB. `TestIdleSocketsHeap` holds 200 in every test run.
