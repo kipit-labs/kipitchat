@@ -15,11 +15,12 @@
 One Go binary with SQLite and the React app embedded, in the spirit of Discord, installed as a PWA on phones and
 desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
 
-**Status: messages.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites, profile),
-and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels) and
-messages: send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
-history, on desktop and phone layouts. Unreads, mentions, voice and push come next; see
-[docs/design.md](docs/design.md) for the plan.
+**Status: unreads and push.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
+profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
+messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
+history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
+tabs) and Web Push of mentions or every message, by notify level, on desktop and phone layouts. Voice comes next;
+see [docs/design.md](docs/design.md) for the plan.
 
 ## Quick start
 
@@ -58,6 +59,10 @@ Environment variables, all optional:
 | `KIPITCHAT_OIDC_ISSUER` | none | An OpenID Connect provider to sign in at, e.g. kipitid's `https://id.example.com`. The sign-in page then has a "Continue with id.example.com" button. |
 | `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
+
+**Push** needs no setting: the VAPID keys are made on first use and kept in the database, and push services may
+contact the instance at `KIPITCHAT_APP_URL`. Browsers allow it over HTTPS (or localhost); on iPhone, in the app added
+to the home screen. Only the push services of Apple, Google, Mozilla and Microsoft are accepted.
 
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
@@ -105,7 +110,8 @@ internal/
   usecase/users/           kipitchat's own profile rules (name, language)
   usecase/communities/     communities, members and roles, kicks, bans, invite links
   usecase/channels/        a community's channels
-  usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing
+  usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing, mentions, unreads
+  usecase/push/            Web Push of messages: subscriptions, the queue and its workers
   usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
@@ -113,6 +119,7 @@ internal/
     passkeys/              WebAuthn
     smtp/                  the mailer
     kipitid/               kipitid's world for the accounts module: links, and the friendships it doesn't keep
+    webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
   delivery/ws/             the WebSocket hub: sockets per person, events to a community's members, typing
   config/                  KIPITCHAT_* settings
@@ -158,7 +165,13 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
-| GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
+| GET | `/api/unreads` | session | Yours in every text channel of your communities: `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
+| PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |
+| PUT | `/api/channels/{id}/notify` | member | `{level}`: `all`, `mentions`, `none`, or `""` to follow the community (`invalid_notify_level`). |
+| PUT | `/api/communities/{id}/notify` | member | `{level}`: `all`, `mentions` or `none`; `GET /api/communities/{id}` gives yours as `notify`. |
+| GET | `/api/push` | session | `{public_key, devices}`: the VAPID key and your browsers getting pushes. |
+| PUT DELETE | `/api/push/subscription` | session | The browser's `PushSubscription.toJSON()` and a `name` (`push_endpoint_invalid` for an unknown push service); pushes go to it while this session lasts, 10 browsers per person. Delete by `{endpoint}`, only your own. |
+| GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities, your unreads, and the `focus` frame that stops pushes of the channel a tab shows (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
 
 Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
 
