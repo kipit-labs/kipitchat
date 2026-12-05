@@ -133,6 +133,8 @@ func status(kind error) int {
 		return http.StatusConflict
 	case domain.IsKind(kind, domain.ErrLimited):
 		return http.StatusTooManyRequests
+	case domain.IsKind(kind, domain.ErrUnavailable):
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusBadRequest
 	}

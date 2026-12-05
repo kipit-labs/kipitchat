@@ -26,6 +26,8 @@ var (
 	ErrForbidden    = newKind("forbidden", accounts.ErrForbidden)
 	ErrInvalid      = newKind("invalid input", accounts.ErrInvalid)
 	ErrLimited      = newKind("too many attempts", accounts.ErrLimited)
+	// ErrUnavailable is the server too busy for it now: try again shortly.
+	ErrUnavailable = newKind("unavailable")
 )
 
 // IsKind is errors.Is(err, k) that also takes the accounts module's own errors of kind k, which don't know kipitchat's.

@@ -92,6 +92,7 @@ func New(key, base string) (*Client, error) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.TLSHandshakeTimeout = 10 * time.Second
 	t.ResponseHeaderTimeout = 10 * time.Second
+	t.MaxIdleConnsPerHost = 32 // as many as stream at once (gifs.MaxStreams): reused, not redialled
 	c.http = &http.Client{Transport: t, Timeout: mediaTimeout, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		api := r.URL.Scheme == u.Scheme && r.URL.Host == u.Host
 		if len(via) < 3 && (api || c.media(r.URL)) {
