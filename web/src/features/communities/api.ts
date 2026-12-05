@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { request } from "@/lib/api";
+import type { NotifyLevel } from "@/features/messages/unreads";
 
 export type Role = "owner" | "admin" | "member";
 
-export type Community = { id: string; name: string; owner_id: string; role: Role };
+/** notify is your level for the community, as GET /communities/{id} gives it. */
+export type Community = { id: string; name: string; owner_id: string; role: Role; notify?: NotifyLevel };
 export type ChannelKind = "text" | "voice";
 export type Channel = { id: string; community_id: string; kind: ChannelKind; name: string; position: number };
 export type CommunityWithChannels = Community & { channels: Channel[] };
@@ -39,6 +41,7 @@ export const communitiesApi = {
     request<Channel>("/channels", json("POST", { community_id, kind, name })),
   renameChannel: (id: string, name: string) => request<Channel>(`/channels/${id}`, json("PATCH", { name })),
   deleteChannel: (id: string) => request<void>(`/channels/${id}`, { method: "DELETE" }),
+  notify: (id: string, level: NotifyLevel) => request<void>(`${c(id)}/notify`, json("PUT", { level })),
   orderChannels: (id: string, ids: string[]) => request<Channel[]>(`${c(id)}/channels/order`, json("PUT", { ids })),
 };
 

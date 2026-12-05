@@ -208,5 +208,15 @@
     "unread": "unread",
     "mentions_one": "{{count}} mention",
     "mentions_other": "{{count}} mentions"
+  },
+  "notify": {
+    "title": "Notifications",
+    "community": "Notifications for {{name}}",
+    "channel": "Notifications for #{{name}}",
+    "all": "All messages",
+    "mentions": "Only mentions",
+    "none": "Nothing",
+    "default": "Community default ({{level}})",
+    "failed": "Couldn't save the notification setting"
   }
 }

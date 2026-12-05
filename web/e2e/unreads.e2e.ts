@@ -59,3 +59,39 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo }) 
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0]).toMatchObject({ unread: false, mentions: 0 });
   await expect(other).toHaveTitle("Orchard · kipitchat");
 });
+
+// The bells set what pushes, by keyboard: a channel follows its community until given its own level.
+test("notification levels are set from the bells by keyboard", async ({ page, account: _, bo, phone }) => {
+  const { id, general } = await orchard(page, bo);
+  await page.goto(`/c/${id}/${general}`);
+  await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+
+  // Opens the bell's menu with Enter, goes to level with key (the menu opens on its first level), picks it with Enter.
+  const choose = async (bell: string, key: "Home" | "End", level: string) => {
+    await page.getByRole("button", { name: bell }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitemradio").first()).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.getByRole("menuitemradio", { name: level })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeHidden();
+  };
+  const checked = async (bell: string, level: string) => {
+    await page.getByRole("button", { name: bell }).click();
+    await expect(page.getByRole("menuitemradio", { name: level })).toBeChecked();
+    await page.keyboard.press("Escape");
+  };
+
+  await checked("Notifications for #general", "Community default (Only mentions)");
+  await choose("Notifications for #general", "End", "Nothing");
+  await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0].notify).toBe("none");
+  await checked("Notifications for #general", "Nothing");
+
+  // The community's bell sits over its channels: on a phone, back to them.
+  if (phone) await page.getByRole("link", { name: "Back to channels" }).click();
+  await choose("Notifications for Orchard", "Home", "All messages");
+  await expect.poll(async () => (await (await page.request.get(`/api/communities/${id}`)).json()).notify).toBe("all");
+  if (phone) await channelLink(page, "general").click();
+  await choose("Notifications for #general", "Home", "Community default (All messages)");
+  await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0].notify).toBe("");
+});

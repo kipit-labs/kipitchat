@@ -215,5 +215,15 @@
     "mentions_one": "{{count}} mention",
     "mentions_many": "{{count}} de mentions",
     "mentions_other": "{{count}} mentions"
+  },
+  "notify": {
+    "title": "Notifications",
+    "community": "Notifications de {{name}}",
+    "channel": "Notifications de #{{name}}",
+    "all": "Tous les messages",
+    "mentions": "Mentions seulement",
+    "none": "Rien",
+    "default": "Réglage de la communauté ({{level}})",
+    "failed": "Impossible d'enregistrer le réglage des notifications"
   }
 }
