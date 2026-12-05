@@ -347,3 +347,10 @@ func TestBreaker(t *testing.T) {
 		t.Error("bad endpoint")
 	}
 }
+
+// Push services may contact the app at its https address; Apple refuses an http one.
+func TestSubject(t *testing.T) {
+	if subject("https://chat.example") != "https://chat.example" || subject("http://localhost:8097") != "mailto:push@kipitchat.invalid" {
+		t.Error("subject")
+	}
+}
