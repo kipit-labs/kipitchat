@@ -2,7 +2,7 @@ BIN := bin/kipitchat
 VERSION ?= $(shell cat VERSION 2>/dev/null || echo dev)
 export CGO_ENABLED := 0
 # Only goes up: raise it when coverage does.
-COVERAGE_FLOOR := 93.8
+COVERAGE_FLOOR := 93.9
 GOLANGCI_LINT_VERSION := v2.15.0
 PLAYWRIGHT_VERSION = $(shell node -p "require('./web/node_modules/@playwright/test/package.json').version")
 DEV_ENV := KIPITCHAT_ADDR=:8080 KIPITCHAT_DATA_DIR=./data KIPITCHAT_LOG_LEVEL=debug KIPITCHAT_APP_URL=http://localhost:5173
