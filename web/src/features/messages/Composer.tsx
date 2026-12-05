@@ -82,7 +82,8 @@ export function Composer({
   // Counted in characters (code points), as the server does, not UTF-16 units.
   const left = MAX_BODY - [...text].length;
   const submit = () => {
-    const body = text.trim();
+    // composed (NFC), as names usually are: the server compares mentions with names as they are written
+    const body = text.trim().normalize("NFC");
     if (!body || busy || left < 0) return;
     if (editing) edit.mutate({ id: editing.id, body });
     else send.mutate({ nonce: (draft.current ??= nonce()), body, reply_to: reply?.id });

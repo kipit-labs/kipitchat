@@ -54,8 +54,8 @@ func index(s, needle string, from int) int {
 // space is JavaScript's \s.
 func space(r rune) bool { return r == '\uFEFF' || r != '\u0085' && unicode.IsSpace(r) }
 
-// word is the parser's [\p{L}\p{N}].
-func word(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+// word is the parser's [\p{L}\p{N}\p{M}]: marks too, as राम and Zoë written decomposed need them.
+func word(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) }
 
 // before is the character before i in s, utf8.RuneError at the start.
 func before(s string, i int) rune {

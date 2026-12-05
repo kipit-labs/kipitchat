@@ -54,7 +54,7 @@ func TestMentionsHostile(t *testing.T) {
 }
 
 func TestHandle(t *testing.T) {
-	for name, want := range map[string]string{"Ana K.": "AnaK", "Zoë": "Zoë", "O'Brien-2": "OBrien-2", "j.doe": "j.doe", "🙂": ""} {
+	for name, want := range map[string]string{"Ana K.": "AnaK", "Zoë": "Zoë", "O'Brien-2": "OBrien-2", "j.doe": "j.doe", "🙂": "", "राम": "राम", "Zoe\u0308": "Zoe\u0308"} {
 		if got := Handle(name); got != want {
 			t.Errorf("Handle(%q) = %q, want %q", name, got, want)
 		}
