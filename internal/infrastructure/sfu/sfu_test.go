@@ -376,3 +376,34 @@ func TestTalkingDoesntBlock(t *testing.T) {
 	c.Talk(true)
 	heardMore(t, bo, "ana", 50) // a second of audio past her first talking
 }
+
+// A bad answer keeps the offer wanted after the one it failed to answer.
+func TestBadAnswerKeepsTheNextOffer(t *testing.T) {
+	s := newSFU(t, Config{})
+	bo := join(t, s, "room", "bo", false)
+	p, err := s.peer(bo.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.negotiate(); err != nil { // wanted while the first offer waits
+		t.Fatal(err)
+	}
+	if err := s.Answer(bo.id, "not sdp"); err == nil {
+		t.Fatal("a bad answer taken")
+	}
+	bo.mu.Lock()
+	first := bo.offers[0]
+	bo.mu.Unlock()
+	a, err := bo.Answer(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Answer(bo.id, a); err != nil {
+		t.Fatal(err)
+	}
+	bo.mu.Lock()
+	defer bo.mu.Unlock()
+	if len(bo.offers) != 2 {
+		t.Errorf("%d offers: the one wanted was lost", len(bo.offers))
+	}
+}
