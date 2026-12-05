@@ -1,6 +1,9 @@
 import { Smartphone, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
+
+import { focusHeading } from "@/lib/focus";
 
 import { dismissInstall, install, useInstall } from "./install";
 
@@ -9,6 +12,8 @@ export function InstallCard() {
   const { t } = useTranslation();
   const how = useInstall();
   if (how === "none") return null;
+  // The card goes with the button that had the focus: it moves to the page's heading rather than drop to the body.
+  const gone = () => focusHeading(document.querySelector("main"));
   return (
     <section aria-labelledby="install-title" className="mb-3 rounded-xl border bg-card p-3">
       <div className="flex items-start gap-2">
@@ -16,13 +21,22 @@ export function InstallCard() {
         <h2 id="install-title" className="flex-1 text-sm font-medium">
           {t("install.title")}
         </h2>
-        <Button size="icon-sm" variant="ghost" aria-label={t("install.dismiss")} onClick={dismissInstall} className="-mt-1 -mr-1">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t("install.dismiss")}
+          onClick={() => {
+            dismissInstall();
+            gone();
+          }}
+          className="-mt-1 -mr-1"
+        >
           <X />
         </Button>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{t(how === "ios" ? "install.ios" : "install.description")}</p>
       {how === "prompt" && (
-        <Button size="sm" className="mt-3 w-full" onClick={() => void install()}>
+        <Button size="sm" className="mt-3 w-full" onClick={() => install().then(gone, () => toast.error(t("errors.generic")))}>
           {t("install.install")}
         </Button>
       )}

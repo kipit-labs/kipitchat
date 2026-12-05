@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { isIOS } from "@/lib/ios";
+
 // How the app installs, as in kipitfit (src/lib/install.ts), with the card's dismissal remembered on this device.
 
 /** Chrome's install prompt event, not in TypeScript's DOM types. */
@@ -47,7 +49,7 @@ if (typeof window !== "undefined") {
 }
 
 const snapshot = () =>
-  installState({ installed, prompt: !!deferred, ios: /iPad|iPhone|iPod/.test(navigator.userAgent), dismissed });
+  installState({ installed, prompt: !!deferred, ios: isIOS(), dismissed });
 
 export function useInstall() {
   return useSyncExternalStore((l) => {

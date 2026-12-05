@@ -1,4 +1,5 @@
 import { request } from "@/lib/api";
+import { isIOS } from "@/lib/ios";
 
 // This browser's side of Web Push, as in kipitfit: the service worker shows what the server sends (public/sw.js).
 
@@ -16,7 +17,7 @@ export const pushApi = {
 export const pushSupported = () => window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 /** iPhone and iPad have push only in the app added to the home screen. */
-export const pushNeedsInstall = () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !("PushManager" in window);
+export const pushNeedsInstall = () => isIOS() && !("PushManager" in window);
 
 /** The user blocked notifications for this site: only the browser's settings let them back. */
 export const pushBlocked = () => "Notification" in window && Notification.permission === "denied";
