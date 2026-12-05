@@ -80,7 +80,7 @@ ports (80 and 443) out, or only a web proxy, can't join voice; IPv6-only network
 
 **GIFs** come from KLIPY, through the server only: it searches for the picker and streams the GIFs' files, so
 browsers never reach KLIPY and viewers' addresses stay with the instance. It fetches files only from KLIPY's media
-hosts (`static*.klipy.com`, https, redirects included), 8 MB at most each, and serves them to signed-in people only,
+hosts (`static*.klipy.com`, https, redirects included, never an address inside the network), 8 MB at most each, and serves them to signed-in people only,
 30 searches and 600 files a minute each. A message holds the GIF's KLIPY slug and size, found by the server: no
 client-given URL ever shows. Get a key at <https://partner.klipy.com/> (API Keys → Add Platform; a test key allows 100
 requests an hour, ask for production in the panel). KLIPY's terms ask for prior written approval of server-side
