@@ -179,3 +179,23 @@ func (f *fakeReads) SetChannelNotify(_ context.Context, user, channel string, le
 	f.last["notify "+user+" "+channel] = string(level)
 	return nil
 }
+
+// fakeGIFs is a GIF provider with one GIF, "cat-dance".
+type fakeGIFs struct{}
+
+var catGIF = domain.GIF{Slug: "cat-dance", Width: 498, Height: 280, Title: "Cat"}
+
+func (fakeGIFs) Search(context.Context, string, int) ([]domain.GIF, error) {
+	return []domain.GIF{catGIF}, nil
+}
+
+func (fakeGIFs) GIF(_ context.Context, slug string) (domain.GIF, error) {
+	if slug == catGIF.Slug {
+		return catGIF, nil
+	}
+	return domain.GIF{}, domain.ErrNotFound
+}
+
+func (fakeGIFs) Media(context.Context, string, string) (domain.GIFMedia, error) {
+	return domain.GIFMedia{}, domain.ErrNotFound
+}

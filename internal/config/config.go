@@ -48,6 +48,10 @@ type Config struct {
 	// (a container's are private).
 	PublicIP string
 
+	// GIFAPIKey (KIPITCHAT_GIF_API_KEY) is the KLIPY app key the GIF picker searches with; without it, GIFs are off.
+	// GIFAPIURL (KIPITCHAT_GIF_API_URL) replaces KLIPY's API, for tests: its media then come only from its own host.
+	GIFAPIKey, GIFAPIURL string
+
 	// Version is the running build (set by main, not the environment).
 	Version string
 }
@@ -79,6 +83,8 @@ func Load() (Config, error) {
 		LocalLoginOff:    env("KIPITCHAT_LOCAL_LOGIN", "true") == "false",
 		SecretKey:        env("KIPITCHAT_SECRET_KEY", ""),
 		PublicIP:         strings.TrimSpace(env("KIPITCHAT_PUBLIC_IP", "")),
+		GIFAPIKey:        strings.TrimSpace(env("KIPITCHAT_GIF_API_KEY", "")),
+		GIFAPIURL:        strings.TrimSpace(env("KIPITCHAT_GIF_API_URL", "")),
 	}
 	var err error
 	if c.SMTPPort, err = strconv.Atoi(env("KIPITCHAT_SMTP_PORT", "587")); err != nil {

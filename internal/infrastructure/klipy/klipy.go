@@ -1,0 +1,294 @@
+// Package klipy is the GIF provider: KLIPY's API (docs.klipy.com), called from the server only, so browsers never
+// reach KLIPY and their addresses stay with kipitchat. It searches GIFs, finds one by its slug, and streams a GIF's
+// files from KLIPY's media hosts, and nowhere else: each media URL KLIPY gives must be https on a host of its own, and
+// so must every redirect, which keeps the proxy from fetching anything else (SSRF).
+package klipy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+const (
+	// DefaultURL is KLIPY's API.
+	DefaultURL = "https://api.klipy.com"
+	// MaxMedia is the biggest GIF file streamed, in bytes; a message's is a few hundred KB.
+	MaxMedia = 8 << 20
+	// maxAPI is the biggest API answer read, in bytes.
+	maxAPI = 2 << 20
+	// PerPage is how many GIFs a search page holds.
+	PerPage = 24
+	// known holds this many GIFs' media URLs at most.
+	maxKnown = 4096
+	// apiTimeout bounds an API call; a media file's whole stream gets mediaTimeout.
+	apiTimeout   = 10 * time.Second
+	mediaTimeout = time.Minute
+)
+
+// mediaHost is KLIPY's media hosts: static.klipy.com, static1.klipy.com…
+var mediaHost = regexp.MustCompile(`^static[0-9]*\.klipy\.com$`)
+
+// mediaTypes are the types a GIF file may have: it is served from kipitchat's own origin, so never anything a
+// browser would run.
+var mediaTypes = map[string]bool{"image/webp": true, "image/gif": true, "image/jpeg": true}
+
+// Client is KLIPY's API with the app key, remembering the media URLs of the GIFs it saw last.
+type Client struct {
+	key  string
+	base *url.URL
+	// media says whether a media URL may be fetched.
+	media func(*url.URL) bool
+	http  *http.Client
+
+	mu    sync.Mutex
+	known map[string]item
+}
+
+var _ domain.GIFProvider = (*Client)(nil)
+
+// New is KLIPY's API at base (DefaultURL when ""), with key. Media come only from KLIPY's hosts over https; with
+// another base (a fake KLIPY, in tests), only from that base's own scheme and host.
+func New(key, base string) (*Client, error) {
+	if base == "" {
+		base = DefaultURL
+	}
+	u, err := url.Parse(strings.TrimRight(base, "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return nil, fmt.Errorf("klipy: %q isn't an http(s) URL", base)
+	}
+	c := &Client{key: key, base: u, known: map[string]item{}}
+	c.media = func(m *url.URL) bool { return m.Scheme == "https" && mediaHost.MatchString(m.Host) }
+	if base != DefaultURL {
+		c.media = func(m *url.URL) bool { return m.Scheme == u.Scheme && m.Host == u.Host }
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSHandshakeTimeout = 10 * time.Second
+	t.ResponseHeaderTimeout = 10 * time.Second
+	c.http = &http.Client{Transport: t, Timeout: mediaTimeout, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		api := r.URL.Scheme == u.Scheme && r.URL.Host == u.Host
+		if len(via) < 3 && (api || c.media(r.URL)) {
+			return nil
+		}
+		return errors.New("klipy: redirect refused")
+	}}
+	return c, nil
+}
+
+// rendition is one file of a GIF.
+type rendition struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// item is a GIF as KLIPY answers it: its files by size (hd, md, sm, xs) and format (gif, webp, jpg, mp4, webm).
+type item struct {
+	Slug  string                          `json:"slug"`
+	Title string                          `json:"title"`
+	Type  string                          `json:"type"` // "gif", or "ad" when the key has ads on
+	File  map[string]map[string]rendition `json:"file"`
+}
+
+// file is the rendition of one of the GIF files (domain.GIFFile), the animated one as webp or else gif.
+func (it item) file(name string) (rendition, bool) {
+	size, format, _ := strings.Cut(name, ".")
+	formats := []string{format}
+	if format == "webp" {
+		formats = append(formats, "gif")
+	}
+	for _, f := range formats {
+		if r, ok := it.File[size][f]; ok && r.URL != "" {
+			return r, true
+		}
+	}
+	return rendition{}, false
+}
+
+// gif is it as a message holds it, at the size a message shows.
+func (it item) gif() (domain.GIF, bool) {
+	r, ok := it.file(domain.GIFMedium)
+	if !ok || r.Width <= 0 || r.Height <= 0 || it.Slug == "" || it.Type != "gif" {
+		return domain.GIF{}, false
+	}
+	return domain.GIF{Slug: it.Slug, Width: r.Width, Height: r.Height, Title: it.Title}, true
+}
+
+// remember keeps the media URLs of items, which Media serves from without asking KLIPY again.
+func (c *Client) remember(items []item) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, it := range items {
+		// shortcut: a full map is dropped whole rather than its oldest; an LRU if lookups ever show up in the logs.
+		if len(c.known) >= maxKnown {
+			c.known = map[string]item{}
+		}
+		c.known[it.Slug] = it
+	}
+}
+
+// get calls the API at path under the key, and returns the GIFs it answers.
+func (c *Client) get(ctx context.Context, path string, q url.Values) ([]item, error) {
+	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
+	defer cancel()
+	u := *c.base
+	u.Path += "/api/v1/" + url.PathEscape(c.key) + path
+	u.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, c.redact(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("klipy: %s answered %d", path, res.StatusCode)
+	}
+	var out struct {
+		Data struct {
+			Data []item `json:"data"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxAPI)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("klipy: %s: %w", path, c.redact(err))
+	}
+	var items []item
+	for _, it := range out.Data.Data {
+		if _, ok := it.gif(); ok {
+			items = append(items, it)
+		}
+	}
+	c.remember(items)
+	return items, nil
+}
+
+// redact keeps the key, which is in the URL's path, out of an error's text.
+func (c *Client) redact(err error) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		ue.URL = c.base.Host
+	}
+	return err
+}
+
+func (c *Client) Search(ctx context.Context, q string, page int) ([]domain.GIF, error) {
+	path, v := "/gifs/trending", url.Values{}
+	if q != "" {
+		path = "/gifs/search"
+		v.Set("q", q)
+	}
+	v.Set("page", strconv.Itoa(page))
+	v.Set("per_page", strconv.Itoa(PerPage))
+	items, err := c.get(ctx, path, v)
+	out := make([]domain.GIF, 0, len(items))
+	for _, it := range items {
+		g, _ := it.gif()
+		out = append(out, g)
+	}
+	return out, err
+}
+
+func (c *Client) GIF(ctx context.Context, slug string) (domain.GIF, error) {
+	it, err := c.item(ctx, slug, false)
+	if err != nil {
+		return domain.GIF{}, err
+	}
+	g, _ := it.gif()
+	return g, nil
+}
+
+// item is the GIF slug names, remembered or, else or when fresh, asked of KLIPY.
+func (c *Client) item(ctx context.Context, slug string, remembered bool) (item, error) {
+	if remembered {
+		c.mu.Lock()
+		it, ok := c.known[slug]
+		c.mu.Unlock()
+		if ok {
+			return it, nil
+		}
+	}
+	items, err := c.get(ctx, "/gifs/items", url.Values{"slugs": {slug}})
+	if err != nil {
+		return item{}, err
+	}
+	for _, it := range items {
+		if it.Slug == slug {
+			return it, nil
+		}
+	}
+	return item{}, domain.ErrNotFound
+}
+
+func (c *Client) Media(ctx context.Context, slug, file string) (domain.GIFMedia, error) {
+	it, err := c.item(ctx, slug, true)
+	if err != nil {
+		return domain.GIFMedia{}, err
+	}
+	r, ok := it.file(file)
+	if !ok {
+		return domain.GIFMedia{}, domain.ErrNotFound
+	}
+	u, err := url.Parse(r.URL)
+	if err != nil || !c.media(u) {
+		return domain.GIFMedia{}, fmt.Errorf("klipy: media of %s off KLIPY's hosts", slug)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return domain.GIFMedia{}, err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return domain.GIFMedia{}, c.redact(err)
+	}
+	typ, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		err = domain.ErrNotFound
+	case res.StatusCode != http.StatusOK:
+		err = fmt.Errorf("klipy: media of %s answered %d", slug, res.StatusCode)
+	case !mediaTypes[typ]:
+		err = fmt.Errorf("klipy: media of %s is %q", slug, typ)
+	case res.ContentLength > MaxMedia:
+		err = fmt.Errorf("%w: media of %s is %d bytes, over %d", domain.ErrNotFound, slug, res.ContentLength, MaxMedia)
+	}
+	if err != nil {
+		res.Body.Close()
+		return domain.GIFMedia{}, err
+	}
+	return domain.GIFMedia{Body: &capped{ReadCloser: res.Body, left: MaxMedia}, Type: typ, Size: res.ContentLength}, nil
+}
+
+// errTooBig ends a stream that goes past MaxMedia, though it said it wouldn't (or didn't say).
+var errTooBig = errors.New("klipy: media over the size cap")
+
+// capped reads at most left bytes, then fails.
+type capped struct {
+	io.ReadCloser
+	left int64
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, errTooBig
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.ReadCloser.Read(p)
+	c.left -= int64(n)
+	return n, err
+}

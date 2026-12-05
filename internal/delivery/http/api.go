@@ -18,6 +18,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
@@ -43,6 +44,8 @@ type Services struct {
 	Push *push.Service
 	// Voice keeps who is in which voice channel.
 	Voice *voice.Service
+	// GIFs are the GIF picker's, through the provider: off without one.
+	GIFs *gifs.Service
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
@@ -60,11 +63,12 @@ type API struct {
 	kipitid bool
 	hub     *ws.Hub
 	voice   *voice.Service
+	gifs    *gifs.Service
 	handler http.Handler
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid, hub: s.Hub, voice: s.Voice}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {
@@ -79,6 +83,7 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	a.mountCommunities(mux, s.Communities, s.Channels)
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)
+	a.mountGIFs(mux, s.GIFs)
 	mux.HandleFunc("GET /api/communities/{id}/voice", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Voice.Participants(r.Context(), a.me(r), r.PathValue("id"))
 		a.reply(w, http.StatusOK, nonNil(out), err)

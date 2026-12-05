@@ -92,7 +92,8 @@ type pushTargetRow struct {
 
 // pushMessage reads message ? as its pushes show it, the start of its body only: the excerpt needs no more.
 const pushMessage = `SELECT c.id AS community_id, c.name AS community_name, ch.id AS channel_id, ch.name AS channel_name,
-	coalesce(au.name, '') AS author_name, substr(msg.body, 1, 400) AS body
+	coalesce(au.name, '') AS author_name,
+	CASE WHEN msg.gif IS NULL THEN substr(msg.body, 1, 400) ELSE 'GIF' END AS body
 	FROM messages AS msg
 	JOIN channels AS ch ON ch.id = msg.channel_id
 	JOIN communities AS c ON c.id = ch.community_id

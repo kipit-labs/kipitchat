@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/client"
@@ -235,4 +236,37 @@ func edit(s *Store, channel, id, by, body string) error {
 func del(s *Store, channel, id, by string) error {
 	_, err := s.DeleteMessage(context.Background(), channel, id, by)
 	return err
+}
+
+// A GIF message keeps the provider's GIF; its replies say they reply to a GIF, its pushes say "GIF", and deleted it
+// keeps no GIF.
+func TestGIFMessages(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	club := newCommunity(t, s, ana)
+	gen := general(t, s, club)
+	member(t, s, club, ana, bo)
+	cat := domain.GIF{Slug: "cat-dance", Width: 498, Height: 280, Title: "Cat"}
+	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), GIF: &cat}
+	isKind(t, "post a GIF", create(s, m), nil)
+	got, err := s.Message(ctx, gen, m.ID)
+	if err != nil || got.GIF == nil || *got.GIF != cat || got.Body != "" {
+		t.Fatalf("GIF message = %+v, %v", got, err)
+	}
+	reply := post(t, s, gen, bo, "nice", m.ID)
+	if r, _ := s.Message(ctx, gen, reply); r.ReplyTo == nil || !r.ReplyTo.GIF || r.GIF != nil {
+		t.Errorf("reply = %+v", r)
+	}
+	session(t, s, "sess-bo", bo, "", time.Now())
+	subscribe(t, s, bo, "sess-bo", "https://push/bo")
+	isKind(t, "bo all", s.SetCommunityNotify(ctx, club, bo, domain.NotifyAll), nil)
+	if ts, err := s.PushTargets(ctx, m.ID, false); err != nil || len(ts) != 1 || ts[0].Body != "GIF" {
+		t.Errorf("push targets = %+v, %v", ts, err)
+	}
+	_, err = s.DeleteMessage(ctx, gen, m.ID, ana)
+	isKind(t, "delete", err, nil)
+	if got, _ := s.Message(ctx, gen, m.ID); got.GIF != nil || got.DeletedAt == nil {
+		t.Errorf("deleted = %+v", got)
+	}
 }

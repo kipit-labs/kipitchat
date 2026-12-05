@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 )
 
 var ctx = context.Background()
@@ -28,7 +30,7 @@ func club(t *testing.T) (*Service, *fakeMessages, fakeMembers) {
 	members := fakeMembers{roles: map[string]domain.Role{"own": domain.RoleOwner, "adm": domain.RoleAdmin, "mem": domain.RoleMember}}
 	msgs := &fakeMessages{}
 	msgs.mayDelete = func(by string) bool { return domain.Can(domain.Member{Role: members.roles[by]}, domain.DeleteMessages) }
-	return NewService(msgs, &fakeReads{}, fakeChannels{}, communities.NewService(members)), msgs, members
+	return NewService(msgs, &fakeReads{}, fakeChannels{}, communities.NewService(members), gifs.NewService(&fakeGIFs{})), msgs, members
 }
 
 func send(t *testing.T, s *Service, me, body string) domain.Message {
@@ -211,4 +213,31 @@ func TestHistoryAndTyping(t *testing.T) {
 		_, err := s.Typing(ctx, c.me, c.channel)
 		is(t, "typing "+c.me+" in "+c.channel, err, domain.ErrNotFound)
 	}
+}
+
+// A GIF message is a GIF the provider has, found from its slug, with no text; it can't be edited, and with GIFs off
+// there is none.
+func TestSendGIF(t *testing.T) {
+	s, _, _ := club(t)
+	first := send(t, s, "own", "look")
+	m, created, err := s.Send(ctx, "mem", "gen", Draft{Nonce: "g1", GIF: "cat-dance", Body: " ", ReplyTo: first.ID})
+	if err != nil || !created || m.GIF == nil || *m.GIF != catGIF || m.Body != "" || m.ReplyTo == nil {
+		t.Fatalf("GIF = %+v, %v, %v", m, created, err)
+	}
+	if !slices.Equal(m.Mentioned, []string{"own"}) {
+		t.Errorf("a GIF replying mentions the author replied to: %v", m.Mentioned)
+	}
+	_, _, err = s.Send(ctx, "mem", "gen", Draft{Nonce: "g2", GIF: "cat-dance", Body: "and text"})
+	is(t, "a GIF with text", err, ErrInvalidBody)
+	_, _, err = s.Send(ctx, "mem", "gen", Draft{Nonce: "g3", GIF: "https://evil.example/x.gif"})
+	is(t, "not a slug", err, gifs.ErrInvalid)
+	_, _, err = s.Send(ctx, "mem", "gen", Draft{Nonce: "g4", GIF: "no-such"})
+	is(t, "unknown GIF", err, gifs.ErrInvalid)
+	_, err = s.Edit(ctx, "mem", "gen", m.ID, "words")
+	is(t, "edit a GIF", err, domain.ErrInvalid)
+
+	members := fakeMembers{roles: map[string]domain.Role{"mem": domain.RoleMember}}
+	off := NewService(&fakeMessages{}, &fakeReads{}, fakeChannels{}, communities.NewService(members), gifs.NewService(nil))
+	_, _, err = off.Send(ctx, "mem", "gen", Draft{Nonce: "g5", GIF: "cat-dance"})
+	is(t, "GIFs off", err, gifs.ErrOff)
 }

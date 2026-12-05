@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -270,6 +271,7 @@ type messageRow struct {
 	Nonce     string
 	Body      string
 	ReplyTo   string `bun:"reply_to,nullzero"`
+	GIF       string `bun:"gif,nullzero"` // JSON, domain.GIF
 	CreatedAt time.Time
 	EditedAt  *time.Time
 	DeletedAt *time.Time
@@ -280,6 +282,7 @@ type messageRow struct {
 	ReplyAuthorName string `bun:"reply_author_name,scanonly"`
 	ReplyBody       string `bun:"reply_body,scanonly"`
 	ReplyDeleted    bool   `bun:"reply_deleted,scanonly"`
+	ReplyGIF        bool   `bun:"reply_gif,scanonly"`
 }
 
 func (r messageRow) domain() domain.Message {
@@ -287,7 +290,13 @@ func (r messageRow) domain() domain.Message {
 		Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
 		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, Body: r.ReplyBody,
-			Deleted: r.ReplyDeleted}
+			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF}
+	}
+	if r.GIF != "" {
+		var g domain.GIF
+		if json.Unmarshal([]byte(r.GIF), &g) == nil { // written by CreateMessage only
+			m.GIF = &g
+		}
 	}
 	return m
 }
