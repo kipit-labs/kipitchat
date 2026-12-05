@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -322,7 +323,7 @@ func TestRemovalOrder(t *testing.T) {
 }
 
 // A tab says which channel it shows (focus): its person is watching it, until the tab shows another, none, or closes.
-// A frame naming an id too long is refused.
+// A frame naming an id too long is refused; past focusPerSecond in a second, frames are dropped.
 func TestFocus(t *testing.T) {
 	h, srv := testHub(t, Options{})
 	alice := dial(t, srv, "alice")
@@ -359,6 +360,13 @@ func TestFocus(t *testing.T) {
 	}
 	write(`{"t":"focus","d":{"channel_id":"general"}}`)
 	settled()
+	for i := range 2 * focusPerSecond {
+		write(fmt.Sprintf(`{"t":"focus","d":{"channel_id":"c%d"}}`, i))
+	}
+	settled()
+	if h.Watching("alice", fmt.Sprint("c", 2*focusPerSecond-1)) {
+		t.Error("a flood of focus frames all taken")
+	}
 	_ = alice.Close(websocket.StatusNormalClosure, "")
 	for start := time.Now(); h.Watching("alice", "general"); {
 		if time.Since(start) > 5*time.Second {

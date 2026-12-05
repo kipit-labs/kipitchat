@@ -21,6 +21,9 @@ const (
 	writeTimeout = 10 * time.Second
 	// typingEvery is how often a socket's typing frames are passed on, at most.
 	typingEvery = time.Second
+	// focusPerSecond is how many focus frames a socket has taken in a second: a tab sends one as it shows or hides a
+	// channel. Past it they're dropped, as each takes the hub's lock, everyone's.
+	focusPerSecond = 10
 	// maxID is the longest channel id a frame may name: a ULID fits.
 	maxID = 64
 )
@@ -32,8 +35,11 @@ type conn struct {
 	user, token string
 	out         chan []byte
 	// drop ends the socket without a word: Serve returns.
-	drop    context.CancelFunc
-	typed   time.Time
+	drop  context.CancelFunc
+	typed time.Time
+	// focused is when the second of focus frames counted in focuses began.
+	focused time.Time
+	focuses int
 	closing sync.Once
 	// focus is the channel the tab shows while visible, "" for none: no push of it then. Guarded by the hub's mu.
 	focus string
@@ -140,7 +146,12 @@ func (c *conn) read(ctx context.Context) {
 			continue
 		}
 		if f.T == Focus {
-			c.h.focus(c, d.ChannelID)
+			if time.Since(c.focused) >= time.Second {
+				c.focused, c.focuses = time.Now(), 0
+			}
+			if c.focuses++; c.focuses <= focusPerSecond {
+				c.h.focus(c, d.ChannelID)
+			}
 		} else {
 			c.typing(ctx, d.ChannelID)
 		}
