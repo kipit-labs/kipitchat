@@ -241,3 +241,13 @@ func TestSendGIF(t *testing.T) {
 	_, _, err = off.Send(ctx, "mem", "gen", Draft{Nonce: "g5", GIF: "cat-dance"})
 	is(t, "GIFs off", err, gifs.ErrOff)
 }
+
+// A GIF the provider can't give (it is down, or hasn't it) uses none of the sender's sends.
+func TestFailedGIFsTakeNoSend(t *testing.T) {
+	s, _, _ := club(t)
+	for i := range sends + 1 {
+		_, _, err := s.Send(ctx, "mem", "gen", Draft{Nonce: fmt.Sprint("g", i), GIF: "no-such"})
+		is(t, "unknown GIF", err, gifs.ErrInvalid)
+	}
+	send(t, s, "mem", "still sends")
+}

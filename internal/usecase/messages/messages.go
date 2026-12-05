@@ -123,18 +123,19 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	if err != nil {
 		return domain.Message{}, false, err
 	}
+	// Before the sends are counted: a provider down uses none of them (looking a GIF up counts as a search).
+	if d.GIF != "" {
+		g, err := s.gifs.GIF(ctx, me, d.GIF)
+		if err != nil {
+			return domain.Message{}, false, err
+		}
+		m.GIF = &g
+	}
 	if err := s.allSends.Take(me); err != nil {
 		return domain.Message{}, false, err
 	}
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
-	}
-	if d.GIF != "" {
-		g, err := s.gifs.GIF(ctx, d.GIF)
-		if err != nil {
-			return domain.Message{}, false, err
-		}
-		m.GIF = &g
 	}
 	mentioned, err = s.repo.CreateMessage(ctx, m, mentioned)
 	if domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
