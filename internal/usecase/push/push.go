@@ -42,6 +42,9 @@ type Service struct {
 	queue   chan string
 	pending sync.WaitGroup // queued and being sent
 	dropped atomic.Int64
+	// qmu orders Message and Run's end: once stopped, nothing is queued that Wait would wait for.
+	qmu     sync.Mutex
+	stopped bool
 	hosts   breaker
 	// timeout and deadline are sendTimeout and messageTimeout, shorter in tests.
 	timeout, deadline time.Duration
@@ -119,9 +122,15 @@ func (s *Service) Unsubscribe(ctx context.Context, me, endpoint string) error {
 }
 
 // Message queues the pushes of a message just sent, and returns at once. With Queue messages waiting already, its
-// pushes are dropped: the message and its unreads are stored, only the notification is lost.
+// pushes are dropped: the message and its unreads are stored, only the notification is lost. Once Run has stopped,
+// Message queues nothing.
 func (s *Service) Message(id string) {
 	if s == nil { // the API's tests run without pushes
+		return
+	}
+	s.qmu.Lock()
+	defer s.qmu.Unlock()
+	if s.stopped {
 		return
 	}
 	s.pending.Add(1)
@@ -152,6 +161,9 @@ func (s *Service) Run(ctx context.Context) {
 		})
 	}
 	wg.Wait()
+	s.qmu.Lock()
+	defer s.qmu.Unlock()
+	s.stopped = true
 	for {
 		select {
 		case <-s.queue:

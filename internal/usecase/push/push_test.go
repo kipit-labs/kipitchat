@@ -231,7 +231,7 @@ func TestSend(t *testing.T) {
 }
 
 // Past Queue messages waiting, a message's pushes are dropped and the send goes on; stopped, the workers push nothing
-// more of what is queued.
+// more of what is queued, and nothing more is queued.
 func TestQueueFull(t *testing.T) {
 	s, subs, sender, _ := newService(nil)
 	sender.block = make(chan struct{})
@@ -246,6 +246,14 @@ func TestQueueFull(t *testing.T) {
 	cancel()
 	s.Run(ctx) // stopped: drains the queue
 	s.Wait()
+	s.Message("m")
+	waited := make(chan struct{})
+	go func() { s.Wait(); close(waited) }()
+	select {
+	case <-waited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a message queued after Run stopped is waited for")
+	}
 	close(sender.block)
 	if got := sender.got(); len(got) != 0 {
 		t.Errorf("sent after stopping: %v", got)
