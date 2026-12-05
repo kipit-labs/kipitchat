@@ -288,3 +288,31 @@ func TestJourneyDeletedAccountTold(t *testing.T) {
 		t.Errorf("Ana deleted: %+v", r)
 	}
 }
+
+// Sessions ended here close their sockets at once, not at the next heartbeat: a sign-out of other browsers, an admin
+// signing someone out or banning them, an account deleted.
+func TestJourneySessionsEndedHereCloseSockets(t *testing.T) {
+	app := newTestApp(t)
+	adm := app.setUp(t)
+	ana := app.join(t, adm, "ana@kipitchat.test", "Ana")
+	anaID := userID(t, ana)
+	other := app.client(t) // Ana's other browser
+	want(t, "sign in", other.do("POST", "/api/auth/login", map[string]string{"email": "ana@kipitchat.test", "password": password}, nil),
+		http.StatusOK)
+	s := ana.socket()
+	want(t, "sign out the others", other.do("DELETE", "/api/me/sessions", nil, nil), http.StatusNoContent)
+	if code := s.closedWith(); code != ws.StatusSignedOut {
+		t.Errorf("signed out by another browser: %v", code)
+	}
+	s = other.socket()
+	want(t, "admin signs her out", adm.do("DELETE", "/api/admin/users/"+anaID+"/sessions", nil, nil), http.StatusNoContent)
+	if code := s.closedWith(); code != ws.StatusSignedOut {
+		t.Errorf("signed out by an admin: %v", code)
+	}
+	bo := app.join(t, adm, "bo@kipitchat.test", "Bo")
+	s = bo.socket()
+	want(t, "Bo deletes his account", bo.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
+	if code := s.closedWith(); code != ws.StatusSignedOut {
+		t.Errorf("deleted: %v", code)
+	}
+}
