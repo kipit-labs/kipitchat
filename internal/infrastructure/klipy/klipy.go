@@ -11,12 +11,15 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -94,6 +97,10 @@ func New(key, base string) (*Client, error) {
 	t.TLSHandshakeTimeout = 10 * time.Second
 	t.ResponseHeaderTimeout = 10 * time.Second
 	t.MaxIdleConnsPerHost = 32 // as many as stream at once (gifs.MaxStreams): reused, not redialled
+	if base == DefaultURL {
+		// shortcut: an HTTPS_PROXY inside the network would be refused too; skip public then if one is ever needed.
+		t.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: public}).DialContext
+	}
 	c.http = &http.Client{Transport: t, Timeout: mediaTimeout, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		api := r.URL.Scheme == u.Scheme && r.URL.Host == u.Host
 		if len(via) < 3 && (api || c.media(r.URL)) {
@@ -102,6 +109,22 @@ func New(key, base string) (*Client, error) {
 		return errors.New("klipy: redirect refused")
 	}}
 	return c, nil
+}
+
+// cgnat is the shared address space (RFC 6598) carriers and tailnets use.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// public refuses to dial an address that isn't public: KLIPY's hosts resolving inside (private, loopback,
+// link-local, CGNAT…) can't take the proxy into kipitchat's own network, whatever the URL checks let through.
+func public(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if a := ap.Addr().Unmap(); !a.IsGlobalUnicast() || a.IsPrivate() || cgnat.Contains(a) {
+		return fmt.Errorf("klipy: %s isn't a public address", a)
+	}
+	return nil
 }
 
 // rendition is one file of a GIF.

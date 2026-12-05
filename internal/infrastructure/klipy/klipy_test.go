@@ -290,6 +290,35 @@ func klipysMediaHosts(t *testing.T, base string) {
 	}
 }
 
+// KLIPY's client dials public addresses only: none inside kipitchat's network, whatever a host resolves to.
+func TestOnlyPublicAddresses(t *testing.T) {
+	for a, ok := range map[string]bool{
+		"151.101.1.1:443": true, "[2606:4700::1]:443": true,
+		"127.0.0.1:443": false, "[::1]:443": false, "10.0.0.5:443": false, "172.16.3.4:443": false,
+		"192.168.1.1:443": false, "169.254.169.254:80": false, "[fe80::1]:443": false, "100.64.0.1:443": false,
+		"100.127.255.254:443": false, "0.0.0.0:443": false, "[::]:443": false, "224.0.0.1:443": false,
+		"[fd00::1]:443": false, "[::ffff:10.0.0.1]:443": false, "255.255.255.255:443": false,
+	} {
+		if err := public("tcp", a, nil); (err == nil) != ok {
+			t.Errorf("%s: %v", a, err)
+		}
+	}
+	// KLIPY's own client won't reach a server on loopback; a fake KLIPY's (tests) may.
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	c, err := New(key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.http.Get(srv.URL)
+	if err == nil {
+		_ = res.Body.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "isn't a public address") {
+		t.Errorf("KLIPY's client reached %s: %v", srv.URL, err)
+	}
+}
+
 // Many asking at once for a GIF the cache forgot make one call to KLIPY, and a slug KLIPY hasn't isn't asked about
 // again for a minute.
 func TestOneLookupAtATime(t *testing.T) {
