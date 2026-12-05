@@ -5,6 +5,7 @@ package push
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,7 +27,12 @@ const (
 	workers     = 4
 	perMessage  = 8
 	sendTimeout = 10 * time.Second
-	maxBody     = 200
+	// messageTimeout bounds a message's whole fan-out: what isn't sent by then isn't.
+	messageTimeout = time.Minute
+	// recheck is how many browsers are pushed before the targets are read again: a kick, ban or delete midway stops
+	// the rest.
+	recheck = 100
+	maxBody = 200
 )
 
 // Service sends pushes. Message queues a message's and returns: workers (Run) send them, so neither the hub nor the
@@ -36,6 +42,9 @@ type Service struct {
 	queue   chan string
 	pending sync.WaitGroup // queued and being sent
 	dropped atomic.Int64
+	hosts   breaker
+	// timeout and deadline are sendTimeout and messageTimeout, shorter in tests.
+	timeout, deadline time.Duration
 
 	mu    sync.Mutex
 	vapid *domain.VAPID
@@ -58,7 +67,7 @@ type Options struct {
 }
 
 func NewService(o Options) *Service {
-	return &Service{Options: o, queue: make(chan string, Queue)}
+	return &Service{Options: o, queue: make(chan string, Queue), timeout: sendTimeout, deadline: messageTimeout}
 }
 
 // Devices is the key browsers subscribe with, and my browsers that get pushes.
@@ -156,9 +165,12 @@ func (s *Service) Run(ctx context.Context) {
 // Wait returns once the messages queued so far are pushed.
 func (s *Service) Wait() { s.pending.Wait() }
 
-// send pushes message id to its targets, read now (membership, levels, sessions), but those watching its channel.
-// Failures are logged; browsers gone from their push service are forgotten.
+// send pushes message id to its targets, read now (membership, levels, sessions) and again every recheck browsers,
+// but those watching its channel, within messageTimeout. Failures are logged; browsers gone from their push service are
+// forgotten, push services failing again and again skipped for a while.
 func (s *Service) send(ctx context.Context, id string) {
+	ctx, cancel := context.WithTimeout(ctx, s.deadline)
+	defer cancel()
 	targets, err := s.Subs.PushTargets(ctx, id, s.ExternalOnly)
 	if err != nil || len(targets) == 0 {
 		if err != nil {
@@ -173,25 +185,67 @@ func (s *Service) send(ctx context.Context, id string) {
 	}
 	slots := make(chan struct{}, perMessage)
 	var wg sync.WaitGroup
-	for _, t := range targets {
-		if s.Watching(t.Subscription.UserID, t.ChannelID) {
-			continue
-		}
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			ctx, cancel := context.WithTimeout(ctx, sendTimeout)
-			defer cancel()
-			err := s.Sender.Send(ctx, v, s.AppURL, t.Subscription, notice(t))
-			switch {
-			case domain.IsKind(err, domain.ErrPushGone):
-				_ = s.Subs.DeletePushEndpoint(ctx, t.Subscription.Endpoint)
-			case err != nil:
-				s.Log.Warn("push", "device", t.Subscription.Name, "err", err)
+	defer wg.Wait()
+	for len(targets) > 0 {
+		n := min(recheck, len(targets))
+		for _, t := range targets[:n] {
+			if s.Watching(t.Subscription.UserID, t.ChannelID) {
+				continue
 			}
-		})
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				s.Log.Warn("push: a message's fan-out took too long, the rest skipped", "message", id)
+				return
+			}
+			if !s.hosts.allow(t.Subscription.Endpoint) {
+				<-slots
+				continue
+			}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				s.push(ctx, v, t)
+			})
+		}
+		if targets = targets[n:]; len(targets) > 0 {
+			if targets, err = s.still(ctx, id, targets); err != nil {
+				s.Log.Error("push targets", "err", err)
+				return
+			}
+		}
 	}
-	wg.Wait()
+}
+
+// still is which of rest message id still pushes to: who was kicked or banned, signed out or muted it since, or the
+// message deleted, gets nothing more.
+func (s *Service) still(ctx context.Context, id string, rest []domain.PushTarget) ([]domain.PushTarget, error) {
+	now, err := s.Subs.PushTargets(ctx, id, s.ExternalOnly)
+	if err != nil {
+		return nil, err
+	}
+	keep := make(map[string]bool, len(now))
+	for _, t := range now {
+		keep[t.Subscription.Endpoint] = true
+	}
+	return slices.DeleteFunc(rest, func(t domain.PushTarget) bool { return !keep[t.Subscription.Endpoint] }), nil
+}
+
+// push sends t its push within s.timeout, and counts how its push service did.
+func (s *Service) push(ctx context.Context, v domain.VAPID, t domain.PushTarget) {
+	sctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	err := s.Sender.Send(sctx, v, s.AppURL, t.Subscription, notice(t))
+	gone := domain.IsKind(err, domain.ErrPushGone)
+	// out of the message's time is no fault of the push service's
+	if s.hosts.record(t.Subscription.Endpoint, err != nil && !gone && ctx.Err() == nil) {
+		s.Log.Warn("push service failing: skipped for a while", "host", host(t.Subscription.Endpoint), "for", breakFor)
+	}
+	switch {
+	case gone:
+		_ = s.Subs.DeletePushEndpoint(context.WithoutCancel(ctx), t.Subscription.Endpoint)
+	case err != nil:
+		s.Log.Warn("push", "device", t.Subscription.Name, "err", err)
+	}
 }
 
 // notice is what a push of t's message says, in the recipient's language: who wrote where, and the start of the
