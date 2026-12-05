@@ -3,12 +3,15 @@ package push
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -25,8 +28,11 @@ type fakeSubs struct {
 	mu      sync.Mutex
 	subs    []domain.PushSubscription
 	targets map[string][]domain.PushTarget
-	gone    []string
-	err     error
+	// later is what PushTargets answers once read again, when set: who is left midway.
+	later map[string][]domain.PushTarget
+	reads int
+	gone  []string
+	err   error
 }
 
 func (f *fakeSubs) ListPushSubscriptions(_ context.Context, user string, _ bool) ([]domain.PushSubscription, error) {
@@ -63,6 +69,11 @@ func (f *fakeSubs) PushTargets(_ context.Context, id string, _ bool) ([]domain.P
 	if id == "broken" {
 		return nil, errors.New("disk")
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.reads++; f.reads > 1 && f.later != nil {
+		return f.later[id], nil
+	}
 	return f.targets[id], nil
 }
 
@@ -79,12 +90,14 @@ func (f *fakeSettings) SetSetting(_ context.Context, k, v string) error {
 	return nil
 }
 
-// fakeSender records what it sends; endpoints ending in "/gone" are gone, in "/fail" fail.
+// fakeSender records what it sends; endpoints ending in "/gone" are gone, in "/fail" fail, at a hang.test host hang
+// until their time is out.
 type fakeSender struct {
 	mu    sync.Mutex
 	sent  []string
 	made  int
 	block chan struct{} // when set, each send waits for it
+	hung  atomic.Int32
 }
 
 func (f *fakeSender) NewVAPID() (domain.VAPID, error) {
@@ -92,11 +105,15 @@ func (f *fakeSender) NewVAPID() (domain.VAPID, error) {
 	return domain.VAPID{PublicKey: "pub", PrivateKey: "priv"}, nil
 }
 
-func (f *fakeSender) Send(_ context.Context, _ domain.VAPID, _ string, s domain.PushSubscription, m domain.PushMessage) error {
+func (f *fakeSender) Send(ctx context.Context, _ domain.VAPID, _ string, s domain.PushSubscription, m domain.PushMessage) error {
 	if f.block != nil {
 		<-f.block
 	}
 	switch {
+	case strings.HasSuffix(host(s.Endpoint), "hang.test"):
+		f.hung.Add(1)
+		<-ctx.Done()
+		return ctx.Err()
 	case strings.HasSuffix(s.Endpoint, "/gone"):
 		return domain.ErrPushGone
 	case strings.HasSuffix(s.Endpoint, "/fail"):
@@ -232,5 +249,92 @@ func TestQueueFull(t *testing.T) {
 	close(sender.block)
 	if got := sender.got(); len(got) != 0 {
 		t.Errorf("sent after stopping: %v", got)
+	}
+}
+
+func targets(n int, endpoint func(i int) string) []domain.PushTarget {
+	out := make([]domain.PushTarget, n)
+	for i := range out {
+		out[i] = target(fmt.Sprint("u", i), endpoint(i), "en")
+	}
+	return out
+}
+
+// A push service that hangs is given up on after breakAfter sends, and skipped for the next messages; the others still
+// get theirs.
+func TestHangingPushService(t *testing.T) {
+	s, subs, sender, _ := newService(nil)
+	s.timeout = 20 * time.Millisecond
+	run(t, s)
+	subs.targets["m"] = append(targets(30, func(i int) string { return fmt.Sprint("https://hang.test/", i) }),
+		targets(3, func(i int) string { return fmt.Sprint("https://fcm.googleapis.com/", i) })...)
+	s.Message("m")
+	s.Wait()
+	if n := sender.hung.Load(); n < breakAfter || n > breakAfter+perMessage {
+		t.Errorf("%d sends to the hanging service", n)
+	}
+	s.Message("m")
+	s.Wait()
+	if got := sender.got(); len(got) != 6 {
+		t.Errorf("sent %d to the working service", len(got))
+	}
+	if n := sender.hung.Load(); n > breakAfter+perMessage {
+		t.Errorf("hanging service tried again: %d", n)
+	}
+}
+
+// A message's fan-out stops at its deadline, however many push services hang.
+func TestMessageDeadline(t *testing.T) {
+	s, subs, sender, _ := newService(nil)
+	s.deadline = 50 * time.Millisecond
+	run(t, s)
+	subs.targets["m"] = targets(40, func(i int) string { return fmt.Sprint("https://", i, ".hang.test/") })
+	start := time.Now()
+	s.Message("m")
+	s.Wait()
+	if d, n := time.Since(start), sender.hung.Load(); d > 5*time.Second || n != perMessage {
+		t.Errorf("%d sends in %v", n, d)
+	}
+	if len(s.hosts.hosts) != 0 {
+		t.Errorf("the deadline counted against push services: %v", s.hosts.hosts)
+	}
+}
+
+// Targets are read again every recheck browsers: someone kicked midway gets no more.
+func TestRecheck(t *testing.T) {
+	s, subs, sender, _ := newService(nil)
+	run(t, s)
+	all := targets(250, func(i int) string { return fmt.Sprint("https://fcm.googleapis.com/", i) })
+	subs.targets["m"], subs.later = all, map[string][]domain.PushTarget{"m": all[:150]}
+	s.Message("m")
+	s.Wait()
+	if got := sender.got(); len(got) != 150 || subs.reads != 2 {
+		t.Errorf("sent %d, read targets %d times", len(got), subs.reads)
+	}
+}
+
+// After breakFor, a push service is tried again; a success clears its failures.
+func TestBreaker(t *testing.T) {
+	var b breaker
+	const e = "https://fcm.googleapis.com/x"
+	for range breakAfter - 1 {
+		b.record(e, true)
+	}
+	if !b.allow(e) || !b.record(e, true) || b.allow(e) || b.allow("https://fcm.googleapis.com/y") {
+		t.Fatal("service not skipped after breakAfter failures")
+	}
+	if !b.allow("https://web.push.apple.com/x") {
+		t.Error("another service skipped")
+	}
+	b.hosts["fcm.googleapis.com"].until = time.Now()
+	if !b.allow(e) || !b.record(e, true) {
+		t.Error("not skipped again after one more failure")
+	}
+	b.record(e, false)
+	if !b.allow(e) || b.record(e, true) {
+		t.Error("a success didn't clear the failures")
+	}
+	if host("::") != "" {
+		t.Error("bad endpoint")
 	}
 }
