@@ -40,6 +40,23 @@ export function mediaError(e: unknown): CallError {
   return "unsupported";
 }
 
+/** A key event, as pttKey reads it. */
+type Key = Pick<KeyboardEvent, "type" | "code" | "repeat" | "ctrlKey" | "metaKey" | "altKey"> & {
+  target: EventTarget | null;
+};
+
+/**
+ * What a key does to push-to-talk: true holds, false lets go, undefined nothing. V held talks, unless typed in a text
+ * field, repeated or with a modifier; V going up always lets go, wherever the focus went meanwhile.
+ */
+export function pttKey(e: Key): boolean | undefined {
+  if (e.code !== "KeyV") return undefined;
+  if (e.type === "keyup") return false;
+  const t = e.target as { isContentEditable?: boolean; tagName?: string } | null;
+  const typing = !!t && (!!t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName ?? ""));
+  return e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing ? undefined : true;
+}
+
 const idle: CallState = {
   channel: undefined,
   name: undefined,
