@@ -33,14 +33,17 @@ var ErrInvalidBody = domain.Coded(domain.ErrInvalid, "invalid_message", "a messa
 // not found, and so is a message under a channel it isn't in.
 type Service struct {
 	repo        domain.MessageRepository
+	reads       domain.ReadRepository
 	channels    domain.ChannelRepository
 	communities *communities.Service
 	sends       *limit.Limiter
 	allSends    *limit.Limiter
 }
 
-func NewService(repo domain.MessageRepository, channels domain.ChannelRepository, c *communities.Service) *Service {
-	return &Service{repo: repo, channels: channels, communities: c, sends: limit.New(sends, sendWindow),
+func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
+	c *communities.Service,
+) *Service {
+	return &Service{repo: repo, reads: reads, channels: channels, communities: c, sends: limit.New(sends, sendWindow),
 		allSends: limit.New(allSends, sendWindow)}
 }
 

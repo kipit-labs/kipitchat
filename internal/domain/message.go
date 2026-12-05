@@ -39,7 +39,7 @@ type Reply struct {
 // MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.
 type MessageRepository interface {
 	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members, whom it
-	// returns; ErrConflict when its author already sent one with its nonce.
+	// returns, and read by its author; ErrConflict when its author already sent one with its nonce.
 	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.
 	Message(ctx context.Context, channelID, id string) (Message, error)

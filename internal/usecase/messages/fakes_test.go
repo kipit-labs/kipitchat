@@ -149,3 +149,25 @@ func (f *fakeMessages) DeleteMessage(_ context.Context, channel, id, by string) 
 	delete(f.mentions, id)
 	return removed, f.err
 }
+
+// fakeReads keeps the last message each "user channel" read.
+type fakeReads struct{ last map[string]string }
+
+func (f *fakeReads) Unreads(_ context.Context, user string) ([]domain.Unread, error) {
+	return []domain.Unread{{ChannelID: "gen", LastReadID: f.last[user+" gen"]}}, nil
+}
+
+func (f *fakeReads) Unread(_ context.Context, user, channel string) (domain.Unread, error) {
+	return domain.Unread{ChannelID: channel, LastReadID: f.last[user+" "+channel]}, nil
+}
+
+func (f *fakeReads) MarkRead(_ context.Context, user, channel, id string) error {
+	if id == "missing" {
+		return domain.ErrNotFound
+	}
+	if f.last == nil {
+		f.last = map[string]string{}
+	}
+	f.last[user+" "+channel] = max(f.last[user+" "+channel], id)
+	return nil
+}

@@ -72,7 +72,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	}
 	t.Cleanup(acc.Wait)
 	cs := communities.NewService(st)
-	ms := messages.NewService(st, st, cs)
+	ms := messages.NewService(st, st, st, cs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(ctx, token)
