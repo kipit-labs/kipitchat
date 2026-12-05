@@ -4,7 +4,9 @@ package gifs
 
 import (
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -30,7 +32,11 @@ var (
 	ErrOff     = domain.Coded(domain.ErrNotFound, "gifs_off", "GIFs are off on this server")
 	ErrInvalid = domain.Coded(domain.ErrInvalid, "invalid_gif", "no such GIF")
 	ErrBusy    = domain.Coded(domain.ErrUnavailable, "gifs_busy", "too many GIFs on their way: try again shortly")
+	ErrDown    = domain.Coded(domain.ErrUnavailable, "gifs_unavailable", "the GIF provider can't be reached")
 )
+
+// downLogEvery is how often a provider failing is logged, at most.
+const downLogEvery = time.Minute
 
 // slug is what a provider's GIF slug looks like: anything else isn't asked for.
 var slug = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -42,12 +48,36 @@ type Service struct {
 	files    *limit.Limiter
 	// streams holds a token for each file streaming.
 	streams chan struct{}
+	log     *slog.Logger
+	// Now is time.Now, for tests; logged when a failure was last logged.
+	Now    func() time.Time
+	mu     sync.Mutex
+	logged time.Time
 }
 
-// NewService is the GIFs through provider: off when nil.
-func NewService(provider domain.GIFProvider) *Service {
+// NewService is the GIFs through provider (off when nil), its failures logged on log.
+func NewService(provider domain.GIFProvider, log *slog.Logger) *Service {
 	return &Service{provider: provider, searches: limit.New(searches, time.Minute), files: limit.New(files, time.Minute),
-		streams: make(chan struct{}, MaxStreams)}
+		streams: make(chan struct{}, MaxStreams), log: log, Now: time.Now}
+}
+
+// down is err from the provider as the user gets it: a GIF it hasn't, a request given up, or else ErrDown, the provider
+// failing, logged as a warning at most once a minute (it may be down a while, for every request).
+func (s *Service) down(err error) error {
+	if err == nil || domain.IsKind(err, domain.ErrNotFound) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	s.mu.Lock()
+	now := s.Now()
+	log := now.Sub(s.logged) >= downLogEvery
+	if log {
+		s.logged = now
+	}
+	s.mu.Unlock()
+	if log {
+		s.log.Warn("the GIF provider failed (logged once a minute at most)", "err", err)
+	}
+	return ErrDown
 }
 
 // On says whether GIFs are on.
@@ -65,7 +95,8 @@ func (s *Service) Search(ctx context.Context, me, q string, page int) ([]domain.
 	if err := s.searches.Take(me); err != nil {
 		return nil, err
 	}
-	return s.provider.Search(ctx, q, page)
+	out, err := s.provider.Search(ctx, q, page)
+	return out, s.down(err)
 }
 
 // GIF is the provider's GIF slug names, as a message of mine holds it: ErrInvalid when there is none. Each asks the
@@ -82,9 +113,9 @@ func (s *Service) GIF(ctx context.Context, me, name string) (domain.GIF, error) 
 	}
 	g, err := s.provider.GIF(ctx, name)
 	if domain.IsKind(err, domain.ErrNotFound) {
-		err = ErrInvalid
+		return g, ErrInvalid
 	}
-	return g, err
+	return g, s.down(err)
 }
 
 // Media streams one of a GIF's files (domain.GIFFile) from the provider: 600 a minute a person, and MaxStreams at once
@@ -107,7 +138,7 @@ func (s *Service) Media(ctx context.Context, me, name, file string) (domain.GIFM
 	m, err := s.provider.Media(ctx, name, file)
 	if err != nil {
 		<-s.streams
-		return m, err
+		return m, s.down(err)
 	}
 	m.Body = &stream{ReadCloser: m.Body, done: func() { <-s.streams }}
 	return m, nil

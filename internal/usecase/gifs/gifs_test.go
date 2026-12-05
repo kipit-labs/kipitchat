@@ -1,12 +1,15 @@
 package gifs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -49,7 +52,7 @@ func code(err error) string {
 
 // Without a provider, every call says GIFs are off, and nothing is asked of anyone.
 func TestOff(t *testing.T) {
-	s := NewService(nil)
+	s := NewService(nil, slog.Default())
 	if s.On() {
 		t.Error("on without a provider")
 	}
@@ -65,7 +68,7 @@ func TestOff(t *testing.T) {
 
 func TestSearch(t *testing.T) {
 	p := &provider{}
-	s := NewService(p)
+	s := NewService(p, slog.Default())
 	if got, err := s.Search(context.Background(), "me", "  cat ", 1); err != nil || len(got) != 1 || got[0] != cat {
 		t.Errorf("search: %v %v", got, err)
 	}
@@ -84,7 +87,7 @@ func TestSearch(t *testing.T) {
 
 // 30 searches a minute a person; the others search on.
 func TestSearchLimit(t *testing.T) {
-	s := NewService(&provider{})
+	s := NewService(&provider{}, slog.Default())
 	for range searches {
 		if _, err := s.Search(context.Background(), "me", "", 1); err != nil {
 			t.Fatal(err)
@@ -101,7 +104,7 @@ func TestSearchLimit(t *testing.T) {
 // A message's GIF is one the provider has; a slug that can't be one isn't asked for.
 func TestGIF(t *testing.T) {
 	p := &provider{}
-	s := NewService(p)
+	s := NewService(p, slog.Default())
 	if g, err := s.GIF(context.Background(), "me", "cat-dance"); err != nil || g != cat {
 		t.Errorf("GIF: %v %v", g, err)
 	}
@@ -117,7 +120,7 @@ func TestGIF(t *testing.T) {
 
 func TestMedia(t *testing.T) {
 	p := &provider{}
-	s := NewService(p)
+	s := NewService(p, slog.Default())
 	m, err := s.Media(context.Background(), "me", "cat-dance", domain.GIFMedium)
 	if err != nil || m.Type != "image/webp" {
 		t.Fatalf("media: %v %v", m, err)
@@ -143,7 +146,7 @@ func TestMedia(t *testing.T) {
 
 // At most MaxStreams files stream at once, everyone's together; past them, ErrBusy, until one closes.
 func TestStreamsCap(t *testing.T) {
-	s := NewService(&provider{})
+	s := NewService(&provider{}, slog.Default())
 	var open []domain.GIFMedia
 	for i := range MaxStreams {
 		m, err := s.Media(context.Background(), fmt.Sprint("p", i), "cat-dance", domain.GIFMedium)
@@ -171,5 +174,37 @@ func TestStreamsCap(t *testing.T) {
 		t.Fatalf("a token lost to a failure: %v", err)
 	} else {
 		m.Body.Close()
+	}
+}
+
+// down is a provider that fails, as one that can't be reached.
+type down struct{ provider }
+
+func (*down) Search(context.Context, string, int) ([]domain.GIF, error) {
+	return nil, errors.New("dial tcp: connection refused")
+}
+
+// A provider failing answers gifs_unavailable, and is logged as a warning once a minute at most, not per request.
+func TestProviderDown(t *testing.T) {
+	var buf bytes.Buffer
+	s := NewService(&down{}, slog.New(slog.NewTextHandler(&buf, nil)))
+	now := time.Now()
+	s.Now = func() time.Time { return now }
+	for range 3 {
+		if _, err := s.Search(context.Background(), "me", "", 1); code(err) != "gifs_unavailable" || !domain.IsKind(err, domain.ErrUnavailable) {
+			t.Fatalf("provider down: %v", err)
+		}
+	}
+	if n := strings.Count(buf.String(), "level=WARN"); n != 1 || strings.Contains(buf.String(), "level=ERROR") {
+		t.Errorf("logged %d warnings: %s", n, buf.String())
+	}
+	now = now.Add(downLogEvery)
+	_, _ = s.Search(context.Background(), "me", "", 1)
+	if n := strings.Count(buf.String(), "level=WARN"); n != 2 {
+		t.Errorf("a minute later, %d warnings", n)
+	}
+	// A GIF it hasn't, or a request given up, is no failure of the provider's.
+	if _, err := s.Media(context.Background(), "me", "no-such", domain.GIFMedium); !domain.IsKind(err, domain.ErrNotFound) || code(err) != "" {
+		t.Errorf("unknown GIF: %v", err)
 	}
 }

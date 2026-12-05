@@ -247,7 +247,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		}
 		log.Info("GIFs on, through KLIPY")
 	}
-	gs := gifs.NewService(gp)
+	gs := gifs.NewService(gp, log)
 	ms := messages.NewService(st, st, st, cs, gs)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {
