@@ -30,9 +30,15 @@ func (r pushRow) domain() domain.PushSubscription {
 		Auth: r.Auth, CreatedAt: r.CreatedAt}
 }
 
+// liveSession is the condition that subscription ps's session se, joined on ps.session_id, still lasts at time ?.
+const liveSession = "se.id = ps.session_id AND se.user_id = ps.user_id AND se.expires_at > ?"
+
+// ListPushSubscriptions are the user's browsers whose session still lasts: those that get pushes. One subscribed
+// under a session that ended is left out until the browser subscribes again, signed in anew.
 func (s *Store) ListPushSubscriptions(ctx context.Context, userID string) ([]domain.PushSubscription, error) {
 	var rows []pushRow
-	if err := s.db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at", "id").Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&rows).Join("JOIN sessions AS se ON "+liveSession, now()).Where("ps.user_id = ?", userID).
+		Order("ps.created_at", "ps.id").Scan(ctx); err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]domain.PushSubscription, len(rows))
@@ -88,7 +94,7 @@ const pushTargets = `SELECT ps.*, u.language, c.id AS community_id, c.name AS co
 	JOIN members AS mb ON mb.community_id = c.id AND mb.user_id != msg.author_id
 	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
 	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
-	JOIN sessions AS se ON se.id = ps.session_id AND se.user_id = ps.user_id AND se.expires_at > ?
+	JOIN sessions AS se ON ` + liveSession + `
 	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = ch.id
 	WHERE msg.id = ? AND msg.deleted_at IS NULL AND (coalesce(np.level, mb.notify) = 'all' OR coalesce(np.level, mb.notify) = 'mentions'
 		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { Separator } from "@kipit-labs/kipitidy/separator";
 import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { focusHeading } from "@/lib/focus";
+import { rebindPush } from "@/lib/push";
 import { setTitle } from "@/lib/title";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
 import { SocketProvider } from "@/features/messages/SocketProvider";
@@ -24,6 +26,13 @@ export function Layout() {
   const me = useMe();
   const { pathname } = useLocation();
   useTitleBadge();
+  const qc = useQueryClient();
+  useEffect(() => {
+    // Best effort: the switch on the account page shows whether it took.
+    rebindPush()
+      .then(() => qc.invalidateQueries({ queryKey: ["push"] }))
+      .catch(() => {});
+  }, [qc]);
   // On phones the rail shows with a community's channels (or none chosen), every other page full screen.
   const home = pathname === "/" || /^\/c\/[^/]+$/.test(pathname);
   const main = useRef<HTMLElement>(null);
