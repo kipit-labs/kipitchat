@@ -150,8 +150,8 @@ web/                 React app, go:embed web/dist
 - **Data:** `/data` is a `local-path` volume on that node, which keeps the pod there. Longhorn and Velero's
   node-agent don't run on it, so Velero's daily backup can't take the volume. A nightly CronJob on the same node
   replaces it: `VACUUM INTO` a copy (consistent while the app writes) and upload it to a Garage S3 bucket, whose
-  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts. Both
-  come with the ops manifests, which don't exist yet.
+  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts. The
+  manifests are in the ops repo, `clusters/homelab/infrastructure/kipitchat/` (CronJob `kipitchat-backup`).
 
 ## Shared accounts
 
