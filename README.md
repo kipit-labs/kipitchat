@@ -19,8 +19,9 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
 messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
 history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
-tabs) and Web Push of mentions or every message, by notify level, on desktop and phone layouts. Voice comes next;
-see [docs/design.md](docs/design.md) for the plan.
+tabs), Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
+push-to-talk, a ring around who talks), on desktop and phone layouts. PWA polish comes next; see
+[docs/design.md](docs/design.md) for the plan.
 
 ## Quick start
 
@@ -58,6 +59,8 @@ Environment variables, all optional:
 | `KIPITCHAT_SMTP_FROM` | none | The sender, e.g. `kipitchat <chat@example.com>`; required with a host. |
 | `KIPITCHAT_OIDC_ISSUER` | none | An OpenID Connect provider to sign in at, e.g. kipitid's `https://id.example.com`. The sign-in page then has a "Continue with id.example.com" button. |
 | `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
+| `KIPITCHAT_VOICE_PORT` | `7881` | The voice port, UDP and TCP on the same number: publish both. `0` picks a free one (tests). |
+| `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
 
 **Push** needs no setting: the VAPID keys are made on first use and kept in the database, the private one sealed
@@ -66,6 +69,11 @@ cleared and every browser subscribes again). Push services may contact the insta
 HTTPS; at an http one (localhost) they get a placeholder `mailto:` address, as Apple refuses http. Browsers allow
 push over HTTPS (or localhost); on iPhone, in the app added to the home screen. Only the push services of Apple,
 Google, Mozilla and Microsoft are accepted.
+
+**Voice** is an SFU inside the binary (pion): each person sends one Opus stream, the server forwards it to the others
+without decoding. All of it goes through `KIPITCHAT_VOICE_PORT`, UDP, or TCP where UDP is blocked; there is no STUN
+nor TURN server, so a browser must reach `KIPITCHAT_PUBLIC_IP` on that port directly. Networks that allow only web
+ports (80 and 443) out, or only a web proxy, can't join voice; IPv6-only networks need NAT64, as phone networks have.
 
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
@@ -115,6 +123,7 @@ internal/
   usecase/channels/        a community's channels
   usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing, mentions, unreads
   usecase/push/            Web Push of messages: subscriptions, the queue and its workers
+  usecase/voice/           who is in which voice channel: joins, the limits, mute and deafen, drops on a kick or ban
   usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
@@ -123,8 +132,9 @@ internal/
     smtp/                  the mailer
     kipitid/               kipitid's world for the accounts module: links, and the friendships it doesn't keep
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
+    sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
-  delivery/ws/             the WebSocket hub: sockets per person, events to a community's members, typing
+  delivery/ws/             the WebSocket hub: sockets per person, events to a community's members, typing, voice signalling
   config/                  KIPITCHAT_* settings
 web/                       React app (src/features/<area>, src/lib); web/embed.go embeds web/dist
 ```
@@ -164,6 +174,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | POST | `/api/channels` | admin | `{community_id, kind, name}`: `kind` `text` or `voice`; added last. |
 | PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
+| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, reply_to?}`: body 1 to 4000 characters (`invalid_message`), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`. |
@@ -174,7 +185,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | PUT | `/api/communities/{id}/notify` | member | `{level}`: `all`, `mentions` or `none`; `GET /api/communities/{id}` gives yours as `notify`. |
 | GET | `/api/push` | session | `{public_key, devices}`: the VAPID key and your browsers getting pushes. |
 | PUT DELETE | `/api/push/subscription` | session | The browser's `PushSubscription.toJSON()` and a `name` (`push_endpoint_invalid` for an unknown push service); pushes go to it while this session lasts, 10 browsers per person. Delete by `{endpoint}`, only your own. |
-| GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities, your unreads, and the `focus` frame that stops pushes of the channel a tab shows (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
+| GET | `/api/ws` | session | The WebSocket, same origin only: events of your communities, your unreads, the `focus` frame that stops pushes of the channel a tab shows, and voice signalling (see docs/design.md, HTTP API and socket); 8 per person (`too_many_sockets`). |
 
 Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
 
@@ -184,7 +195,9 @@ Passwords: 10 characters minimum, 72 bytes maximum (bcrypt).
 detector and fails under `COVERAGE_FLOOR`; CI runs it. The end-to-end journeys in `cmd/kipitchat/*_test.go` drive the
 real wiring over HTTP on a fresh SQLite database, and `routes_test.go` lists who may call each route. `make e2e`
 builds the app and runs the UI tests (`web/e2e`) with Playwright in its Docker image: WebKit at iPhone size and
-desktop Chromium, on the real binary, a fresh database and a fake kipitid. Rules for contributors (and Claude) are in
+desktop Chromium, on the real binary, a fresh database and a fake kipitid; voice runs on Chromium only, with its fake
+microphone (WebKit has none), on the voice port 8197. `go test -bench VoiceRoom -run '^$' ./internal/infrastructure/sfu`
+measures the SFU with 25 people in a voice channel. Rules for contributors (and Claude) are in
 [CLAUDE.md](CLAUDE.md).
 
 ## License

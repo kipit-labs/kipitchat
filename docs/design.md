@@ -26,12 +26,14 @@ Two layouts from one app, chosen by width.
   with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list
   while connected (mute, deafen, leave, who is talking).
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
-  screen, members behind a button. The voice bar stays above the composer while connected.
+  screen, members behind a button. The voice bar sits at the foot of the channel list while connected; the voice
+  channel's own page has the controls, push-to-talk a wide button to hold.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
   the last read. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones).
-- **Voice channel** — the people in it, a ring while each talks, mute and deafen per person; joining needs one tap,
-  so the browser's microphone prompt follows a user gesture.
+- **Voice channel** — the people in it, a ring while each talks, mute, deafen, push-to-talk and leave; joining needs
+  one tap (Join), so the browser's microphone prompt follows a user gesture. Screen readers hear who joins, leaves and
+  starts talking, politely and at most every 10 s a person.
 - **Community settings** — name, icon, channels (add, rename, reorder, delete), members and roles, invite links.
 - **Me** — profile, notifications on this device (what pushes is set from each community's and channel's bell), sessions,
   passkeys, language, theme, delete account. Shared with kipitfit where kipitidy has the pieces.
@@ -54,8 +56,9 @@ Two layouts from one app, chosen by width.
 - Typing indicators.
 
 ### Voice
-- Join one voice channel at a time; mute, deafen, who is talking, per-person volume on your side.
-- Push-to-talk on desktop while the tab has focus (a browser can't take keys from other apps).
+- Join one voice channel at a time; mute, deafen, who is talking.
+- Push-to-talk: hold V on a desktop while the tab has focus (a browser can't take keys from other apps), or hold the
+  button on a phone.
 - Up to 25 people per voice channel in v1.
 
 ### Push
@@ -71,7 +74,7 @@ Two layouts from one app, chosen by width.
 ### Later, not in v1
 - Direct messages and group DMs (a channel with no community; the data model leaves room).
 - Pictures and files (local disk first, an S3 bucket later through the same media port as kipitfit).
-- Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
+- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
@@ -111,13 +114,18 @@ web/                 React app, go:embed web/dist
   stored.
 - **Voice is an SFU, not a mesh.** Each person sends one Opus stream up; the server forwards it to the others
   without decoding (no transcoding, little CPU). The voice use case owns the rules (who may join, the 25 cap, mute
-  state); `infrastructure/sfu` owns pion behind a domain port, so use-case tests run on a fake.
+  state); `infrastructure/sfu` owns pion behind a domain port, so use-case tests run on a fake. The server always
+  offers, waiting for its own candidates first (it never trickles); the client answers and trickles. No interceptors
+  (no NACK, reports or congestion control for audio), Opus only, with the audio-level header extension.
 - **Voice networking.** All voice traffic goes through one UDP port (ICE UDP mux, `KIPITCHAT_VOICE_PORT`, default
   7881) with ICE over TCP on the same port number as a fallback for networks that block UDP. The server announces
   `KIPITCHAT_PUBLIC_IP` as its candidate (it runs in a container behind the host). The server has a public address,
   so clients behind NAT reach it without TURN; TURN waits until a real network needs it. In the homelab the
   Cloudflare tunnel carries only HTTP and the home connection blocks UDP, so the server runs on the offsite node and
-  publishes the port there (see Stack).
+  publishes the port there (see Stack). IPv4 only, no mDNS. With no STUN nor TURN, a browser must reach the public
+  IP on 7881 directly, by UDP or TCP: networks that let only web ports (80, 443) out, or only through a web proxy,
+  can't join voice, and IPv6-only ones need NAT64 (phone networks have it). A network change (wifi to cellular) drops
+  the ICE path; the client joins again by itself (below).
 
 ### Stack
 - Go 1.26, `net/http` ServeMux patterns, `log/slog`; `github.com/coder/websocket` for the socket;
@@ -191,6 +199,7 @@ JSON, session cookie, as kipitfit.
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
+| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, reply_to?}`; `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}` |
@@ -217,11 +226,23 @@ the same tests as every other write. Every event goes to the community's members
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
+| `voice.join` | to the server | a member, for a voice channel of theirs: the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
+| `voice.offer` | to you | the socket in the call: the server's SDP offer, at the join and when someone starts or stops sending | `{sdp}` |
+| `voice.answer` | to the server | the socket in the call, answering the last offer | `{sdp}`, up to 32 KiB (the only frame over 4 KiB) |
+| `voice.candidate` | to the server | the socket in the call, trickling its ICE candidates; past 32, ignored | `RTCIceCandidate.toJSON()`: `{candidate, sdpMid, sdpMLineIndex, usernameFragment}` |
+| `voice.mute` | to the server | the socket in the call, for itself only | `{muted, deafened}` |
+| `voice.leave` | to the server | the socket in the call | `{}` |
+| `voice.end` | to you | the socket whose call ended without its asking, or whose `voice.join` was refused | `{code, params?}`: `not_found` (not a member any more, the channel gone), `voice_moved`, `voice_channel_full`, `voice_ice_failed`, `voice_no_media`, `rate_limited` |
+| `voice.state` | to members | the community's members: someone joined, muted, deafened, started or stopped talking | `{community_id, channel_id, user_id, name, muted, deafened, talking}` |
+| `voice.left` | to members | the community's members: someone left a voice channel | `{community_id, channel_id, user_id}` |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
-Coming: `channel.*`, `community.*`, and `voice.*` with voice. A socket
+No voice frame names a peer: the socket is the call, so a socket can't answer, mute or leave for another. Voice
+frames count 50 a second per socket, past that dropped (`voice.leave` never is).
+
+Coming: `channel.*` and `community.*`. A socket
 closes with `4001` when its session ends (signed out, banned, deleted), `1001` when it misses a heartbeat, `1009` on a
-frame over 4 KiB; one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
+frame over 4 KiB (a `voice.answer` over 32 KiB); one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
 except after `4001`, and catches up over HTTP on `hello`.
 
 ## Rules of the domain
@@ -239,8 +260,8 @@ except after `4001`, and catches up over HTTP on `hello`.
   socket: a slow client is dropped, never waited for. A ping every 30 s, which also checks the session; one not
   answered within 30 s closes the socket. A typing frame checks the session too. These checks don't count as using
   the session: an idle one still expires. A ban, a sign-out everywhere or a deletion that comes from kipitid closes
-  the person's sockets at once (the sync rechecks those people's sockets once per page of changes); one made here
-  closes them at the next heartbeat. Events go out one at a time, each to the audience it read, so someone removed
+  the person's sockets at once (the sync rechecks those people's sockets once per page of changes), and so does one
+  made here (a sign-out everywhere, a session signed out, an account deleted or leaving kipitchat). Events go out one at a time, each to the audience it read, so someone removed
   gets nothing after their own `member.remove`.
 - **Messages and gone accounts:** every way an account goes empties its messages in the same transaction: deleting
   your own account, an instance admin deleting it, leaving kipitchat while connected to kipitid (`LeaveUser`, which
@@ -286,7 +307,28 @@ except after `4001`, and catches up over HTTP on `hello`.
   oldest admin, else its oldest member (by `joined_at`), in the deletion's transaction; a community with nobody else
   in it is deleted. An owner banned at kipitid stays the owner: their communities run on under their admins until an
   instance admin override comes.
-- **Leaving voice** happens on `voice.leave`, on socket close, and when ICE fails for 15 s.
+- **Voice:** only a member joins, and only a voice channel of the community: anyone else, a text channel or another
+  community's id is `not_found`. 25 people a channel (`voice_channel_full`), one call a person (a join elsewhere,
+  from any tab, ends the other with `voice_moved`; the same socket joining again moves quietly), 10 joins a minute a
+  person (`rate_limited`). Each join is a new SFU peer, so what an old one reports is ignored. Joins and drops take
+  one lock, so a kick racing a join leaves no call behind.
+- **Mute is the server's:** a muted person's packets aren't forwarded, whatever their client does, and a deafened one
+  hears nothing and is muted too. Only the person mutes themselves; there is no muting others in v1. The client also
+  turns its microphone track off, so a muted browser sends silence.
+- **Talking** comes from the audio-level RTP header extension (RFC 6464) the browser writes on each packet: louder
+  than -50 dBov is talking, held 500 ms after the last loud packet, sent as `voice.state` on each change. The server
+  reads it without decoding, so it costs nothing per listener, and it is the same for everyone; client-side analysis
+  would need an AudioContext per stream on every phone.
+- **Voice limits:** audio only (the server's offers carry one audio m-line, Opus; video can't be answered in, a
+  second track is ignored), 128 kbit/s of payload a person (past it the second's packets are dropped; the offer asks
+  64), 32 ICE candidates a peer, a 32 KiB answer, 50 voice frames a second a socket.
+- **Leaving voice** happens on `voice.leave`, on socket close, when the peer isn't connected 15 s after joining or
+  its ICE fails (`voice_ice_failed`: 5 s without a word, then 10 s), and after 30 s without audio
+  (`voice_no_media`). Losing access ends the call at once, tracks and subscriptions both, before anything else is
+  forwarded: a kick, a ban, leaving the community, the channel or community deleted (`not_found`), and every way a
+  session or account ends (sign-out everywhere, a session signed out, deletion, leaving kipitchat, a kipitid ban or
+  deletion), which close the sockets and so the calls. The client joins again by itself when its connection fails,
+  its socket comes back or the network does, three times before it gives up.
 
 ## Memory budgets
 
@@ -295,7 +337,11 @@ The reason kipitchat exists, so tests hold the numbers (to tune once there is a 
 - **Client:** a Playwright test opens a channel with 10 000 messages, scrolls to the top and back, and fails if the
   JS heap (`performance.memory`, Chromium) passes 60 MB.
 - **Server:** a Go benchmark holds 1 000 idle sockets and fails above 30 MB of heap; one with 25 people in a voice
-  channel reports heap and CPU per person. The push queue holds message ids only (1024 at most) and at most 32 sends
+  channel reports heap and CPU per person (`BenchmarkVoiceRoom`, the SFU alone in a process, each person sending 50
+  packets a second). On a Ryzen 7 7700X: about 12.5 MB of heap (440 KB a person) and 47 MB RSS whoever talks; CPU 3 %
+  of a core with all 25 muted, 3.6 % with one talking, 6.4 % with three, 34 % with all 25 (600 forwarded streams);
+  40 goroutines a person (mostly the RTCP reads of its 24 tracks). A client offering many host addresses multiplies
+  the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. The push queue holds message ids only (1024 at most) and at most 32 sends
   are in flight.
 - No library goes in for a few lines: markdown, emoji shortcodes and the time format are our own small code with
   vitest tests.
@@ -308,10 +354,15 @@ plus:
 - **Socket contract:** `internal/delivery/ws` unit tests run the hub on fakes (sessions, audiences, typing): who
   gets which event, nothing for non-members, the limits, heartbeats and session checks, the order of a removal. The
   journeys (`cmd/kipitchat/journey_socket_test.go`) run it on the real store through `wire()`.
-- **Voice journey:** `cmd/kipitchat/journey_voice_test.go` joins two pion clients through the real `wire()` and
-  checks audio packets reach the other one.
-- **UI voice:** Playwright in Chromium with fake media (`--use-fake-device-for-media-stream`): two pages join a voice
-  channel and see each other talking. WebKit runs the text journeys; voice on an iPhone is tested by hand.
+- **Voice journey:** `cmd/kipitchat/journey_voice_test.go` joins pion clients (`infrastructure/sfu/sfutest`) through
+  the real `wire()` and checks audio packets reach the others, the talking state, mute, the IDORs, and that each way
+  of losing access stops the media both ways at once. `infrastructure/sfu` tests the SFU on loopback (UDP and TCP,
+  the timeouts, the limits) and counts goroutines and peers after 20 joins and leaves; `usecase/voice` races joins,
+  leaves and kicks.
+- **UI voice:** Playwright in Chromium with fake media (`--use-fake-device-for-media-stream`, on voice port 8197):
+  two pages join a voice channel, see each other talking, mute, deafen, push-to-talk and leave; the microphone is
+  asked for on Join only; refused or missing, the call says why. WebKit has no fake microphone: it runs the text
+  journeys, and voice on an iPhone is tested by hand (the PR's checklist).
 - Two-browser journeys for live messages: one page sends, the other sees it without reloading.
 
 ## Build order
