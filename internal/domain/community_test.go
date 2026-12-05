@@ -3,13 +3,13 @@ package domain
 import "testing"
 
 func TestCan(t *testing.T) {
-	actions := []Action{EditCommunity, DeleteCommunity, ManageChannels, ManageInvites, ManageMembers, DeleteMessages}
+	actions := []Action{EditCommunity, DeleteCommunity, ManageChannels, ManageInvites, ManageMembers, DeleteMessages, MentionEveryone}
 	for role, want := range map[Role][]bool{
-		RoleOwner:  {true, true, true, true, true, true},
-		RoleAdmin:  {true, false, true, true, true, true},
-		RoleMember: {false, false, false, false, false, false},
-		"":         {false, false, false, false, false, false},
-		"root":     {false, false, false, false, false, false},
+		RoleOwner:  {true, true, true, true, true, true, true},
+		RoleAdmin:  {true, false, true, true, true, true, true},
+		RoleMember: {false, false, false, false, false, false, false},
+		"":         {false, false, false, false, false, false, false},
+		"root":     {false, false, false, false, false, false, false},
 	} {
 		for i, a := range actions {
 			if got := Can(Member{Role: role}, a); got != want[i] {

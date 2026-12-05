@@ -114,7 +114,7 @@ func TestJourneyMessages(t *testing.T) {
 	var sent []message
 	for range 55 { // past the rate limit: straight into the store
 		m := domain.Message{ID: ids.New(), ChannelID: ch.ID, AuthorID: p.ownerID, Nonce: ids.New(), Body: "m"}
-		if err := p.app.st.CreateMessage(context.Background(), m); err != nil {
+		if _, err := p.app.st.CreateMessage(context.Background(), m, nil); err != nil {
 			t.Fatal(err)
 		}
 		sent = append(sent, message{ID: m.ID})

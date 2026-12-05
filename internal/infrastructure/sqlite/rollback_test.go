@@ -9,6 +9,7 @@ import (
 	"github.com/kipit-labs/kipitid/accounts"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/ids"
 )
 
 // failOn makes the statement a trigger fires on fail, until the test ends.
@@ -61,5 +62,45 @@ func TestUnreadsRollBack(t *testing.T) {
 			}
 		}
 		_, _ = s.db.ExecContext(ctx, "DROP TRIGGER fail")
+	}
+}
+
+// A message's mentions are written in its transaction, an edit's and a delete's mentions in
+// theirs: one failing fails the write whole.
+func TestMessageWritesRollBack(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	club := newCommunity(t, s, ana)
+	gen := general(t, s, club)
+	member(t, s, club, ana, bo)
+	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), Body: "@Bo"}
+
+	for _, when := range []string{"BEFORE INSERT ON mentions"} {
+		failOn(t, s, when)
+		if _, err := s.CreateMessage(ctx, m, []string{bo}); err == nil {
+			t.Errorf("send with %s: no error", when)
+		}
+		_, err := s.Message(ctx, gen, m.ID)
+		isKind(t, "the message, after "+when, err, domain.ErrNotFound)
+		_, _ = s.db.ExecContext(ctx, "DROP TRIGGER fail")
+	}
+
+	_, err := s.CreateMessage(ctx, m, []string{bo})
+	isKind(t, "send", err, nil)
+	failOn(t, s, "BEFORE DELETE ON mentions")
+	if _, _, err := s.EditMessage(ctx, gen, m.ID, ana, "nobody", nil); err == nil {
+		t.Error("edit: no error")
+	}
+	if _, err := s.DeleteMessage(ctx, gen, m.ID, ana); err == nil {
+		t.Error("delete: no error")
+	}
+	if got, _ := s.Message(ctx, gen, m.ID); got.Body != "@Bo" || len(mentionsOf(t, s, m.ID)) != 1 {
+		t.Errorf("after failed writes: %+v, mentions %v", got, mentionsOf(t, s, m.ID))
+	}
+	_, _ = s.db.ExecContext(ctx, "DROP TRIGGER fail")
+	failOn(t, s, "BEFORE INSERT ON mentions")
+	if _, _, err := s.EditMessage(ctx, gen, m.ID, ana, "@Bo again", []string{bo, ana}); err == nil {
+		t.Error("edit adding a mention: no error")
 	}
 }
