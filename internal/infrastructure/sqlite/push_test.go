@@ -3,8 +3,10 @@ package sqlite
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/kipit-labs/kipitid/accounts"
 
@@ -161,5 +163,31 @@ func TestPushTargetsLiveSessions(t *testing.T) {
 	}
 	if bos, _ := s.ListPushSubscriptions(ctx, bo, true); len(bos) != 0 {
 		t.Errorf("Bo's listed, local sign-in off: %+v", bos)
+	}
+}
+
+// A long message is read once, cut to its excerpt, and shared by its targets: not copied per browser.
+func TestPushTargetsShareTheExcerpt(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo := newUser(t, s, "Ana"), newUser(t, s, "Bo")
+	club := newCommunity(t, s, ana)
+	member(t, s, club, ana, bo)
+	session(t, s, "sess-bo", bo, "", time.Now())
+	for _, d := range []string{"a", "b", "c"} {
+		subscribe(t, s, bo, "sess-bo", "https://push/"+d)
+	}
+	m := domain.Message{ID: ids.New(), ChannelID: general(t, s, club), AuthorID: ana, Nonce: ids.New(), Body: strings.Repeat("é", 4000)}
+	_, err := s.CreateMessage(ctx, m, []string{bo})
+	isKind(t, "send", err, nil)
+	ts, err := s.PushTargets(ctx, m.ID, false)
+	isKind(t, "targets", err, nil)
+	if len(ts) != 3 || ts[0].Body != strings.Repeat("é", 400) {
+		t.Fatalf("%d targets, body of %d bytes", len(ts), len(ts[0].Body))
+	}
+	for _, x := range ts[1:] {
+		if unsafe.StringData(x.Body) != unsafe.StringData(ts[0].Body) {
+			t.Error("each target has its own copy of the body")
+		}
 	}
 }

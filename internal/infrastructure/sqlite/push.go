@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
@@ -85,23 +87,23 @@ func (s *Store) DeletePushEndpoint(ctx context.Context, endpoint string) error {
 
 type pushTargetRow struct {
 	pushRow
-	Language      string
-	CommunityID   string
-	CommunityName string
-	ChannelID     string
-	ChannelName   string
-	AuthorName    string
-	Body          string
+	Language string
 }
 
-// pushTargets reads, for message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
-const pushTargets = `SELECT ps.*, u.language, c.id AS community_id, c.name AS community_name, ch.id AS channel_id,
-	ch.name AS channel_name, coalesce(au.name, '') AS author_name, msg.body
+// pushMessage reads message ? as its pushes show it, the start of its body only: the excerpt needs no more.
+const pushMessage = `SELECT c.id AS community_id, c.name AS community_name, ch.id AS channel_id, ch.name AS channel_name,
+	coalesce(au.name, '') AS author_name, substr(msg.body, 1, 400) AS body
 	FROM messages AS msg
 	JOIN channels AS ch ON ch.id = msg.channel_id
 	JOIN communities AS c ON c.id = ch.community_id
 	LEFT JOIN users AS au ON au.id = msg.author_id
-	JOIN members AS mb ON mb.community_id = c.id AND mb.user_id != msg.author_id
+	WHERE msg.id = ? AND msg.deleted_at IS NULL`
+
+// pushTargets reads, for message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
+const pushTargets = `SELECT ps.*, u.language
+	FROM messages AS msg
+	JOIN channels AS ch ON ch.id = msg.channel_id
+	JOIN members AS mb ON mb.community_id = ch.community_id AND mb.user_id != msg.author_id
 	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
 	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
 	JOIN sessions AS se ON ` + liveSession + `
@@ -110,15 +112,24 @@ const pushTargets = `SELECT ps.*, u.language, c.id AS community_id, c.name AS co
 		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))
 	ORDER BY ps.user_id, ps.created_at, ps.id`
 
+// PushTargets reads the message once and shares it among its targets: a long body isn't copied for each browser.
 func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]domain.PushTarget, error) {
+	var m domain.PushTarget
+	if err := s.db.NewRaw(pushMessage, messageID).Scan(ctx, &m.CommunityID, &m.CommunityName, &m.ChannelID, &m.ChannelName, &m.AuthorName,
+		&m.Body); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil // deleted, or never was
+		}
+		return nil, mapErr(err)
+	}
 	var rows []pushTargetRow
 	if err := s.db.NewRaw(pushTargets, append(live(externalOnly), messageID)...).Scan(ctx, &rows); err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]domain.PushTarget, len(rows))
 	for i, r := range rows {
-		out[i] = domain.PushTarget{Subscription: r.domain(), Language: r.Language, CommunityID: r.CommunityID, CommunityName: r.CommunityName,
-			ChannelID: r.ChannelID, ChannelName: r.ChannelName, AuthorName: r.AuthorName, Body: r.Body}
+		out[i] = m
+		out[i].Subscription, out[i].Language = r.domain(), r.Language
 	}
 	return out, nil
 }
