@@ -9,8 +9,10 @@ import { Separator } from "@kipit-labs/kipitidy/separator";
 import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { focusHeading } from "@/lib/focus";
+import { setTitle } from "@/lib/title";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
 import { SocketProvider } from "@/features/messages/SocketProvider";
+import { useTitleBadge } from "@/features/messages/unreads";
 
 /**
  * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
@@ -21,6 +23,7 @@ export function Layout() {
   const { t } = useTranslation();
   const me = useMe();
   const { pathname } = useLocation();
+  useTitleBadge();
   // On phones the rail shows with a community's channels (or none chosen), every other page full screen.
   const home = pathname === "/" || /^\/c\/[^/]+$/.test(pathname);
   const main = useRef<HTMLElement>(null);
@@ -31,7 +34,7 @@ export function Layout() {
   const title =
     pathname === "/" ? "" : pathname.startsWith("/admin") ? t("nav.admin") : pathname === "/settings" ? t("nav.settings") : null;
   useEffect(() => {
-    if (title !== null) document.title = title ? `${title} · kipitchat` : "kipitchat";
+    if (title !== null) setTitle(title);
   }, [title]);
 
   useEffect(() => {

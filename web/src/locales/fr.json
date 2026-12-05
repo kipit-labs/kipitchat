@@ -208,5 +208,12 @@
     "over_one": "{{count}} caractère de trop",
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
+  },
+  "unreads": {
+    "new": "Nouveaux messages",
+    "unread": "non lu",
+    "mentions_one": "{{count}} mention",
+    "mentions_many": "{{count}} de mentions",
+    "mentions_other": "{{count}} mentions"
   }
 }

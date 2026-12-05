@@ -202,5 +202,11 @@
     "deleteFailed": "Couldn't delete the message",
     "over_one": "{{count}} character too many",
     "over_other": "{{count}} characters too many"
+  },
+  "unreads": {
+    "new": "New messages",
+    "unread": "unread",
+    "mentions_one": "{{count}} mention",
+    "mentions_other": "{{count}} mentions"
   }
 }
