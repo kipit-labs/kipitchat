@@ -123,7 +123,7 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
     },
   };
   const editLast = () => {
-    const m = messages.filter((m) => m.author_id === me).at(-1);
+    const m = messages.filter((m) => m.author_id === me && !m.gif).at(-1);
     if (m) {
       setReply(null);
       setEditing(m);
@@ -247,7 +247,7 @@ function Live({ channel, me }: { channel: string; me: string }) {
         const { user_id: id, name = "" } = d;
         setTypists((m) => new Map(m).set(id, { name, until: Date.now() + typingFor }));
       } else if (f.t === "message.new" && d.author_id !== me) {
-        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: plain(parse(d.body ?? "")).slice(0, 300) });
+        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: d.gif ? d.gif.title || t("gifs.gif") : plain(parse(d.body ?? "")).slice(0, 300) });
         setSaid((s) => ({ text, n: s.n + 1 }));
         setTypists((m) => {
           if (!m.has(d.author_id!)) return m;

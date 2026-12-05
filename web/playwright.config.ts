@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // kipitfit's (8092), kipitrek's (8091) nor kipitid's (8093), whose suites may run at the same time.
 const port = Number(process.env.E2E_PORT ?? 8097);
 export const OIDC_PORT = port - 5400;
+const GIF_PORT = port - 5300;
 export const SETUP_TOKEN = "e2e-setup-token";
 
 // UI tests drive the real app (Go binary, embedded build, SQLite) in a real browser: WebKit at phone size, as on the
@@ -37,6 +38,8 @@ export default defineConfig({
   webServer: [
     // A fake kipitid (e2e/oidc.mjs) to sign in at, next to passwords.
     { command: `exec node e2e/oidc.mjs ${OIDC_PORT} http://localhost:${port}`, port: OIDC_PORT, reuseExistingServer: false },
+    // A fake KLIPY (e2e/gifs.mjs) for the GIF picker: the server proxies it, browsers never reach it.
+    { command: `exec node e2e/gifs.mjs ${GIF_PORT}`, port: GIF_PORT, reuseExistingServer: false },
     {
       command: "rm -rf e2e-data && exec ../bin/kipitchat",
       url: `http://localhost:${port}/api/health`,
@@ -55,6 +58,8 @@ export default defineConfig({
         KIPITCHAT_OIDC_CLIENT_SECRET: "e2e-oidc-secret-0123456789abcdef",
         // Turns on authenticator apps (TOTP), which admins need for the admin pages.
         KIPITCHAT_SECRET_KEY: "e2e-secret-key-0123456789abcdef0123456789",
+        KIPITCHAT_GIF_API_KEY: "e2e-gif-key",
+        KIPITCHAT_GIF_API_URL: `http://localhost:${GIF_PORT}`,
         // Each test's browsers send an address of their own (e2e/fixtures.ts).
         KIPITCHAT_REAL_IP_HEADER: "X-Real-IP",
         KIPITCHAT_TRUSTED_PROXIES: "127.0.0.1,::1",

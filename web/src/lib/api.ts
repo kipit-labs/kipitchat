@@ -40,9 +40,9 @@ export const fetcher = <T>(url: string, init: RequestInit) => request<T>(url.rep
 /** The account of the accounts module: kipitchat adds no field of its own yet. */
 export type User = Account;
 
-/** The accounts module's state; oidc is the provider's issuer, when there is one, and account its account page when it is
- * kipitid. */
-export type AuthState = AccountsState<User> & { oidc?: string; account?: string };
+/** The accounts module's state; oidc is the provider's issuer, when there is one, account its account page when it is
+ * kipitid, and gifs whether the GIF picker is on. */
+export type AuthState = AccountsState<User> & { oidc?: string; account?: string; gifs?: boolean };
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),

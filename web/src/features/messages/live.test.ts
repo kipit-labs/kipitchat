@@ -13,6 +13,7 @@ const msg = (id: string, body = "hi"): Message => ({
   author_id: "a",
   author_name: "Ana",
   body,
+  gif: null,
   reply_to: null,
   created_at: "",
   edited_at: null,
@@ -49,7 +50,7 @@ describe("apply", () => {
 
   it("drops the messages of an account that went", () => {
     const qc = client();
-    apply(qc, "me", { t: "message.new", d: { ...msg("2", "re"), author_id: "b", reply_to: { id: "1", author_id: "a", author_name: "Ana", body: "hi", deleted: false } } });
+    apply(qc, "me", { t: "message.new", d: { ...msg("2", "re"), author_id: "b", reply_to: { id: "1", author_id: "a", author_name: "Ana", body: "hi", deleted: false, gif: false } } });
     apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "a" } });
     expect(bodies(qc)).toEqual(["hi", "re"]); // kicked: what she said stays
     apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "a", erased: true } });

@@ -154,3 +154,58 @@ test("a reply's quote leads to the message replied to", async ({ page, account: 
   await expect(original).toBeFocused();
   await expect(original).toBeInViewport();
 });
+
+/** Fails the test if page ever calls the GIF provider (the fake KLIPY): only the server may. */
+function neverCallsTheProvider(page: Page) {
+  page.on("request", (r) => expect(new URL(r.url()).port, `the browser called ${r.url()}`).not.toBe(String(Number(new URL(page.url() || "http://localhost:8097").port) - 5300)));
+}
+
+// Ana opens the GIF picker: trending first, then what she types, found once she pauses; she goes to one by keyboard
+// (a tap on a phone) and sends it. Bo sees it at once, at its aspect ratio, from the server: neither browser ever
+// calls the provider.
+test("people send GIFs from the picker", async ({ page, account: _, bo, phone }) => {
+  await together(page, bo);
+  neverCallsTheProvider(page);
+  neverCallsTheProvider(bo);
+  await page.getByRole("button", { name: "Send a GIF" }).click();
+  const picker = page.getByRole("dialog", { name: "GIFs" });
+  await expect(picker.getByRole("list", { name: "Trending GIFs" }).getByRole("button")).toHaveCount(3);
+  await expect(picker.getByRole("searchbox", { name: "Search KLIPY" })).toBeFocused();
+  await expect(picker.getByText("Powered by KLIPY")).toBeVisible();
+  await picker.getByRole("searchbox", { name: "Search KLIPY" }).fill("parrot");
+  const results = picker.getByRole("list", { name: "GIFs for parrot" });
+  await expect(results.getByRole("button")).toHaveCount(1);
+  if (phone) await results.getByRole("button", { name: "Party parrot" }).click();
+  else {
+    await page.keyboard.press("ArrowDown");
+    await expect(results.getByRole("button", { name: "Party parrot" })).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+  await expect(picker).toBeHidden();
+
+  const gif = list(bo).getByRole("img", { name: "Party parrot" });
+  await expect(gif).toBeVisible();
+  await expect(gif).toHaveAttribute("src", "/api/gifs/party-parrot/md.webp");
+  const box = (await gif.boundingBox())!;
+  expect(box.height).toBeLessThanOrEqual(300);
+  expect(box.width / box.height).toBeCloseTo(280 / 498, 1);
+  // A GIF has no text to edit.
+  await page.getByRole("button", { name: /^Actions on Ana's message at .*: Party parrot$/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Reply" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
+});
+
+// With reduced motion asked for, a GIF shows its first frame, and plays from a tap.
+test("GIFs keep still for reduced motion", async ({ page, account: _, bo }) => {
+  await together(page, bo);
+  const channel = new URL(page.url()).pathname.split("/").at(-1)!;
+  const res = await page.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), gif: "dancing-cat" } });
+  expect(res.status(), "send").toBe(201);
+  await bo.emulateMedia({ reducedMotion: "reduce" });
+  await bo.reload();
+  const play = list(bo).getByRole("button", { name: "Play Dancing cat" });
+  await expect(play.getByRole("img")).toHaveAttribute("src", "/api/gifs/dancing-cat/md.jpg");
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  await expect(play.getByRole("img")).toHaveAttribute("src", "/api/gifs/dancing-cat/md.webp");
+});
