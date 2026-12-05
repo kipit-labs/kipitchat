@@ -4,8 +4,10 @@ package gifs
 
 import (
 	"context"
+	"io"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,11 +22,14 @@ const (
 	// searches per minute a person; files (a picker page is 24, a channel shows many) per minute a person.
 	searches = 30
 	files    = 600
+	// MaxStreams is how many files stream from the provider at once, everyone's together.
+	MaxStreams = 32
 )
 
 var (
 	ErrOff     = domain.Coded(domain.ErrNotFound, "gifs_off", "GIFs are off on this server")
 	ErrInvalid = domain.Coded(domain.ErrInvalid, "invalid_gif", "no such GIF")
+	ErrBusy    = domain.Coded(domain.ErrUnavailable, "gifs_busy", "too many GIFs on their way: try again shortly")
 )
 
 // slug is what a provider's GIF slug looks like: anything else isn't asked for.
@@ -35,11 +40,14 @@ type Service struct {
 	provider domain.GIFProvider
 	searches *limit.Limiter
 	files    *limit.Limiter
+	// streams holds a token for each file streaming.
+	streams chan struct{}
 }
 
 // NewService is the GIFs through provider: off when nil.
 func NewService(provider domain.GIFProvider) *Service {
-	return &Service{provider: provider, searches: limit.New(searches, time.Minute), files: limit.New(files, time.Minute)}
+	return &Service{provider: provider, searches: limit.New(searches, time.Minute), files: limit.New(files, time.Minute),
+		streams: make(chan struct{}, MaxStreams)}
 }
 
 // On says whether GIFs are on.
@@ -75,7 +83,8 @@ func (s *Service) GIF(ctx context.Context, name string) (domain.GIF, error) {
 	return g, err
 }
 
-// Media streams one of a GIF's files (domain.GIFFile) from the provider: 600 a minute a person.
+// Media streams one of a GIF's files (domain.GIFFile) from the provider: 600 a minute a person, and MaxStreams at once
+// in all (ErrBusy past them), each until its Body is closed.
 func (s *Service) Media(ctx context.Context, me, name, file string) (domain.GIFMedia, error) {
 	if !s.On() {
 		return domain.GIFMedia{}, ErrOff
@@ -86,5 +95,28 @@ func (s *Service) Media(ctx context.Context, me, name, file string) (domain.GIFM
 	if err := s.files.Take(me); err != nil {
 		return domain.GIFMedia{}, err
 	}
-	return s.provider.Media(ctx, name, file)
+	select {
+	case s.streams <- struct{}{}:
+	default:
+		return domain.GIFMedia{}, ErrBusy
+	}
+	m, err := s.provider.Media(ctx, name, file)
+	if err != nil {
+		<-s.streams
+		return m, err
+	}
+	m.Body = &stream{ReadCloser: m.Body, done: func() { <-s.streams }}
+	return m, nil
+}
+
+// stream gives its token back once closed.
+type stream struct {
+	io.ReadCloser
+	done func()
+	once sync.Once
+}
+
+func (s *stream) Close() error {
+	s.once.Do(s.done)
+	return s.ReadCloser.Close()
 }

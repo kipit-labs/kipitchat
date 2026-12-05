@@ -3,6 +3,7 @@ package gifs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -137,5 +138,38 @@ func TestMedia(t *testing.T) {
 	}
 	if _, err := s.Media(context.Background(), "me", "cat-dance", domain.GIFSmall); code(err) != "rate_limited" {
 		t.Errorf("past the limit: %v", err)
+	}
+}
+
+// At most MaxStreams files stream at once, everyone's together; past them, ErrBusy, until one closes.
+func TestStreamsCap(t *testing.T) {
+	s := NewService(&provider{})
+	var open []domain.GIFMedia
+	for i := range MaxStreams {
+		m, err := s.Media(context.Background(), fmt.Sprint("p", i), "cat-dance", domain.GIFMedium)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, m)
+	}
+	_, err := s.Media(context.Background(), "late", "cat-dance", domain.GIFMedium)
+	if code(err) != "gifs_busy" || !domain.IsKind(err, domain.ErrUnavailable) {
+		t.Fatalf("past the cap: %v", err)
+	}
+	open[0].Body.Close()
+	open[0].Body.Close() // twice gives back one token
+	m, err := s.Media(context.Background(), "late", "cat-dance", domain.GIFMedium)
+	if err != nil {
+		t.Fatalf("after one closed: %v", err)
+	}
+	m.Body.Close()
+	if _, err := s.Media(context.Background(), "late", "no-such", domain.GIFMedium); !domain.IsKind(err, domain.ErrNotFound) {
+		t.Fatalf("a failed file: %v", err)
+	}
+	// A failed file gave its token back: one is still free.
+	if m, err := s.Media(context.Background(), "late", "cat-dance", domain.GIFMedium); err != nil {
+		t.Fatalf("a token lost to a failure: %v", err)
+	} else {
+		m.Body.Close()
 	}
 }

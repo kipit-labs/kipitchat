@@ -215,7 +215,8 @@
     "voice_ice_failed": "The call couldn't connect, or lost its connection. Check your network and join again.",
     "voice_no_media": "No sound came from your microphone for a while, so you left the call. On a phone, keep kipitchat on screen during calls.",
     "gifs_off": "GIFs are off on this server.",
-    "invalid_gif": "That GIF can't be found."
+    "invalid_gif": "That GIF can't be found.",
+    "gifs_busy": "Too many GIFs on their way: try again shortly."
   },
   "messages": {
     "list": "Messages in #{{channel}}",

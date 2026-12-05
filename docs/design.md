@@ -113,7 +113,8 @@ Two layouts from one app, chosen by width.
   redirects included (3 at most, on those hosts or the API's), so it can't be pointed elsewhere (SSRF); only
   `image/webp`, `image/gif` and `image/jpeg` come back, from kipitchat's origin with `sandbox` CSP and `nosniff`; a
   file over 8 MB is refused, or cut at 8 MB when it doesn't say its length; 10 s for headers, a minute for a file.
-  It streams (a 32 KB buffer), never holding a file in memory. Signed-in people only, 30 searches and 600 files a
+  It streams (a 32 KB buffer), never holding a file in memory, 32 files at once in all (past them `503 gifs_busy`), on
+  32 kept connections. Signed-in people only, 30 searches and 600 files a
   minute each. The key is in KLIPY's URL path: errors never carry the URL. `KIPITCHAT_GIF_API_KEY` turns it on;
   without it the button is hidden and the routes answer `gifs_off`. Tests run on fake KLIPYs
   (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
