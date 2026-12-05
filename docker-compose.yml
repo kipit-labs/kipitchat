@@ -6,8 +6,12 @@ services:
     image: ghcr.io/kipit-labs/kipitchat:dev
     ports:
       - "8080:8080"
+      # Voice: UDP, and TCP for networks that block UDP. The browsers reach it at KIPITCHAT_PUBLIC_IP.
+      - "7881:7881/udp"
+      - "7881:7881/tcp"
     environment:
       KIPITCHAT_APP_URL: http://localhost:8080
+      KIPITCHAT_PUBLIC_IP: 127.0.0.1
     volumes:
       - kipitchat-data:/data
     restart: unless-stopped

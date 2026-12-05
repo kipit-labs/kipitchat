@@ -29,5 +29,5 @@ COPY --from=api /out/kipitchat /kipitchat
 COPY --from=api --chown=65532:65532 /out/data /data
 ENV KIPITCHAT_DATA_DIR=/data
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 7881/udp 7881/tcp
 ENTRYPOINT ["/kipitchat"]
