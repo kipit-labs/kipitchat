@@ -46,7 +46,7 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo }) 
 
   await channelLink(page, "general, 1 mention").click();
   await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Messages in #general" }).getByRole("listitem").filter({ hasText: /^New messages$/ })).toBeVisible();
   await expect(page).toHaveTitle("general · Orchard · kipitchat");
   // Read there, read here: her other tab clears without a reload.
   await expect(railLink(other, "Orchard")).toBeVisible();
