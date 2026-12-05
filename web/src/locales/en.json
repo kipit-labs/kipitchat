@@ -218,5 +218,14 @@
     "none": "Nothing",
     "default": "Community default ({{level}})",
     "failed": "Couldn't save the notification setting"
+  },
+  "push": {
+    "title": "Notifications",
+    "description": "Get notified on this device of what your communities' and channels' bells ask for: mentions by default.",
+    "thisDevice": "Notifications on this device",
+    "unsupported": "This browser can't show notifications.",
+    "needsInstall": "On iPhone and iPad, add kipitchat to your home screen first, then turn notifications on from there.",
+    "blocked": "Notifications are blocked for this site: allow them in your browser's settings.",
+    "failed": "Couldn't change notifications on this device"
   }
 }

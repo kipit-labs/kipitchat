@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, mainNav, test } from "./fixtures";
+import { expect, mainNav, openSettings, test } from "./fixtures";
 
 /** A community "Orchard" of page's with other in it; returns its id and its #general's. */
 async function orchard(page: Page, other: Page): Promise<{ id: string; general: string }> {
@@ -94,4 +94,33 @@ test("notification levels are set from the bells by keyboard", async ({ page, ac
   if (phone) await channelLink(page, "general").click();
   await choose("Notifications for #general", "Home", "Community default (All messages)");
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0].notify).toBe("");
+});
+
+// Nothing asks to notify on load: the browser is asked only when the switch is tapped (here, refused), and the service
+// worker isn't registered before it's allowed. The browser's permission is stubbed: headless browsers refuse it outright.
+test("notifications are asked for only on a tap", async ({ page, account: _, phone }) => {
+  await page.addInitScript(() => {
+    if (!("Notification" in window)) return;
+    const w = window as unknown as { asked: number };
+    w.asked = 0;
+    Object.defineProperty(Notification, "permission", { get: () => (w.asked ? "denied" : "default") });
+    Notification.requestPermission = async () => (w.asked++, "denied");
+  });
+  await page.reload();
+  const asked = () => page.evaluate(() => (window as unknown as { asked?: number }).asked ?? 0);
+  const registered = () => page.evaluate(async () => "serviceWorker" in navigator && !!(await navigator.serviceWorker.getRegistration()));
+  await openSettings(page);
+  await expect(page.getByText("Get notified on this device")).toBeVisible();
+  expect(await asked()).toBe(0);
+  if (phone) {
+    // WebKit at iPhone size: push only in the app on the home screen.
+    await expect(page.getByText(/add kipitchat to your home screen|can't show notifications/)).toBeVisible();
+    return;
+  }
+  const toggle = page.getByRole("switch", { name: "Notifications on this device" });
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(page.getByText("Notifications are blocked for this site")).toBeVisible();
+  expect(await asked()).toBe(1);
+  expect(await registered()).toBe(false);
 });
