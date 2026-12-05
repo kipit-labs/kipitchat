@@ -87,7 +87,7 @@ export function useTitleBadge() {
 }
 
 /** Applies a socket frame to the unreads. A message in a channel they don't know (just made) refetches them, and so do
- * a delete, which may have taken the last unread message, and being put out of a community. */
+ * a delete of an unread message, which may have been the last one, and being put out of a community. */
 export function applyUnread(qc: QueryClient, me: string, f: Frame) {
   const list = qc.getQueryData<Unread[]>(unreadsKey);
   if (!list) return;
@@ -104,9 +104,13 @@ export function applyUnread(qc: QueryClient, me: string, f: Frame) {
       else void qc.invalidateQueries({ queryKey: unreadsKey });
       break;
     }
-    case "message.delete":
-      void qc.invalidateQueries({ queryKey: unreadsKey });
+    case "message.delete": {
+      // Its mentions are taken back by their own frames; only whether the channel is still unread needs the server.
+      const m = f.d as { id: string; channel_id: string };
+      const u = list.find((x) => x.channel_id === m.channel_id);
+      if (u?.unread && m.id > u.last_read_id) void qc.invalidateQueries({ queryKey: unreadsKey });
       break;
+    }
     case "member.remove":
       if ((f.d as { user_id: string }).user_id === me) void qc.invalidateQueries({ queryKey: unreadsKey });
       break;

@@ -65,7 +65,7 @@ describe("unreads", () => {
     expect(badge(undefined)).toEqual({ mentions: 0, unread: false });
   });
 
-  it("applies the socket's frames, and refetches for a channel it doesn't know or one's removal", async () => {
+  it("applies the socket's frames, and refetches for a channel it doesn't know, an unread message's delete or one's removal", async () => {
     const qc = new QueryClient();
     applyUnread(qc, "me", { t: "read", d: u("c", "9") }); // nothing fetched yet: nothing to change
     expect(qc.getQueryData(unreadsKey)).toBeUndefined();
@@ -76,14 +76,22 @@ describe("unreads", () => {
     applyUnread(qc, "me", { t: "read", d: u("c", "6") });
     expect(qc.getQueryData<Unread[]>(unreadsKey)![0]).toMatchObject({ unread: false, mentions: 0 });
     const stale = () => qc.getQueryState(unreadsKey)!.isInvalidated;
-    applyUnread(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "bo" } });
-    expect(stale()).toBe(false);
+    for (const f of [
+      { t: "member.remove", d: { community_id: "k", user_id: "bo" } },
+      { t: "message.delete", d: { id: "6", channel_id: "c" } }, // read already
+      { t: "message.delete", d: { id: "8", channel_id: "d" } }, // in a channel with nothing unread
+      { t: "message.delete", d: { id: "8", channel_id: "x" } },
+    ]) {
+      qc.setQueryData(unreadsKey, [u("c", "6", { unread: true }), u("d", "6")]);
+      applyUnread(qc, "me", f);
+      expect(stale(), f.t).toBe(false);
+    }
     for (const f of [
       { t: "message.new", d: { ...msg("8", "bo"), channel_id: "new" } },
-      { t: "message.delete", d: { id: "6", channel_id: "c" } },
+      { t: "message.delete", d: { id: "7", channel_id: "c" } },
       { t: "member.remove", d: { community_id: "k", user_id: "me" } },
     ]) {
-      qc.setQueryData(unreadsKey, [u("c", "6")]);
+      qc.setQueryData(unreadsKey, [u("c", "6", { unread: true })]);
       applyUnread(qc, "me", f);
       expect(stale(), f.t).toBe(true);
     }
