@@ -1,8 +1,10 @@
 package messages
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -19,6 +21,18 @@ func (f fakeMembers) Member(_ context.Context, community, user string) (domain.M
 		return domain.Member{CommunityID: community, UserID: user, Role: r}, nil
 	}
 	return domain.Member{}, domain.ErrNotFound
+}
+
+// names are the members' names: their id, but adm's.
+var names = map[string]string{"adm": "Ada Min."}
+
+func (f fakeMembers) Members(_ context.Context, community string) ([]domain.Member, error) {
+	var out []domain.Member
+	for id, r := range f.roles {
+		out = append(out, domain.Member{CommunityID: community, UserID: id, Role: r, Name: cmp.Or(names[id], id)})
+	}
+	slices.SortFunc(out, func(a, b domain.Member) int { return strings.Compare(a.UserID, b.UserID) })
+	return out, nil
 }
 
 // fakeChannels are club's text channels "gen", "chat" and "news" and voice channel "voice", and "away", another
@@ -41,6 +55,8 @@ func (fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error
 // by the author, deletes by the author or whoever del allows.
 type fakeMessages struct {
 	msgs []domain.Message
+	// mentions are who each message mentions, by its id.
+	mentions map[string][]string
 	// mayDelete is whether by may delete others' messages, as the store reads the role at the write.
 	mayDelete func(by string) bool
 	err       error
@@ -50,16 +66,35 @@ func (f *fakeMessages) find(channel, id string) int {
 	return slices.IndexFunc(f.msgs, func(m domain.Message) bool { return m.ID == id && m.ChannelID == channel })
 }
 
-func (f *fakeMessages) CreateMessage(_ context.Context, m domain.Message) error {
+func (f *fakeMessages) CreateMessage(_ context.Context, m domain.Message, mentioned []string) ([]string, error) {
 	if f.err != nil {
-		return f.err
+		return nil, f.err
 	}
 	if slices.ContainsFunc(f.msgs, func(o domain.Message) bool { return o.AuthorID == m.AuthorID && o.Nonce == m.Nonce }) {
-		return domain.ErrConflict
+		return nil, domain.ErrConflict
 	}
 	m.CreatedAt = time.Now()
 	f.msgs = append(f.msgs, m)
-	return nil
+	f.mention(m.ID, mentioned)
+	return mentioned, nil
+}
+
+func (f *fakeMessages) mention(id string, users []string) {
+	if f.mentions == nil {
+		f.mentions = map[string][]string{}
+	}
+	f.mentions[id] = users
+}
+
+// diff is what is in a and not in b.
+func diff(a, b []string) []string {
+	var out []string
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func (f *fakeMessages) Message(_ context.Context, channel, id string) (domain.Message, error) {
@@ -91,22 +126,26 @@ func (f *fakeMessages) Messages(_ context.Context, channel, before, after string
 	return out[max(0, len(out)-limit):], f.err
 }
 
-func (f *fakeMessages) EditMessage(_ context.Context, channel, id, by, body string) error {
+func (f *fakeMessages) EditMessage(_ context.Context, channel, id, by, body string, mentioned []string) (added, removed []string, err error) {
 	i := f.find(channel, id)
 	if i < 0 || f.msgs[i].AuthorID != by || f.msgs[i].DeletedAt != nil {
-		return domain.ErrNotFound
+		return nil, nil, domain.ErrNotFound
 	}
 	now := time.Now()
 	f.msgs[i].Body, f.msgs[i].EditedAt = body, &now
-	return f.err
+	added, removed = diff(mentioned, f.mentions[id]), diff(f.mentions[id], mentioned)
+	f.mention(id, mentioned)
+	return added, removed, f.err
 }
 
-func (f *fakeMessages) DeleteMessage(_ context.Context, channel, id, by string) error {
+func (f *fakeMessages) DeleteMessage(_ context.Context, channel, id, by string) ([]string, error) {
 	i := f.find(channel, id)
 	if i < 0 || f.msgs[i].DeletedAt != nil || f.msgs[i].AuthorID != by && !f.mayDelete(by) {
-		return domain.ErrNotFound
+		return nil, domain.ErrNotFound
 	}
 	now := time.Now()
 	f.msgs[i].Body, f.msgs[i].DeletedAt = "", &now
-	return f.err
+	removed := f.mentions[id]
+	delete(f.mentions, id)
+	return removed, f.err
 }

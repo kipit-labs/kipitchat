@@ -103,6 +103,8 @@ const (
 	ManageMembers
 	// DeleteMessages deletes anyone's messages; everyone deletes their own.
 	DeleteMessages
+	// MentionEveryone makes @everyone mention every member; from anyone else it is text.
+	MentionEveryone
 )
 
 // Can is whether m may do a in their community: the owner anything, admins all but deleting it, members none.

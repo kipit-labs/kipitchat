@@ -78,7 +78,8 @@ type Draft struct {
 // Send posts d in the channel, replying to a message of the same channel that isn't deleted. created is false when d
 // was sent before, with its nonce. Each person sends up to 5 messages per 5 seconds in a channel, 10 in all.
 func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m domain.Message, created bool, err error) {
-	if _, _, err := s.channel(ctx, me, channelID); err != nil {
+	_, member, err := s.channel(ctx, me, channelID)
+	if err != nil {
 		return m, false, err
 	}
 	if d.Body, err = body(d.Body); err != nil {
@@ -91,6 +92,7 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 		return sent, false, err
 	}
 	m = domain.Message{ID: ids.New(), ChannelID: channelID, AuthorID: me, Nonce: d.Nonce, Body: d.Body}
+	replyAuthor := ""
 	if d.ReplyTo != "" {
 		r, err := s.repo.Message(ctx, channelID, d.ReplyTo)
 		if err == nil && r.DeletedAt != nil {
@@ -100,6 +102,11 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 			return domain.Message{}, false, err
 		}
 		m.ReplyTo = &domain.Reply{ID: r.ID}
+		replyAuthor = r.AuthorID
+	}
+	mentioned, err := s.mentioned(ctx, member, d.Body, replyAuthor)
+	if err != nil {
+		return domain.Message{}, false, err
 	}
 	if err := s.allSends.Take(me); err != nil {
 		return domain.Message{}, false, err
@@ -107,13 +114,15 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
 	}
-	if err := s.repo.CreateMessage(ctx, m); domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
+	mentioned, err = s.repo.CreateMessage(ctx, m, mentioned)
+	if domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
 		sent, err := s.sent(ctx, me, channelID, d.Nonce)
 		return sent, false, err
 	} else if err != nil {
 		return domain.Message{}, false, err
 	}
 	m, err = s.repo.Message(ctx, channelID, m.ID)
+	m.Mentioned = mentioned
 	return m, err == nil, err
 }
 
@@ -139,9 +148,9 @@ func (s *Service) message(ctx context.Context, me, channelID, id string) (domain
 	return m, member, err
 }
 
-// Edit changes the body of a message of mine.
+// Edit changes the body of a message of mine, and who it mentions.
 func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain.Message, error) {
-	m, _, err := s.message(ctx, me, channelID, id)
+	m, member, err := s.message(ctx, me, channelID, id)
 	if err != nil {
 		return m, err
 	}
@@ -151,10 +160,21 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if b, err = body(b); err != nil {
 		return domain.Message{}, err
 	}
-	if err := s.repo.EditMessage(ctx, channelID, id, me, b); err != nil {
+	replyAuthor := ""
+	if m.ReplyTo != nil {
+		replyAuthor = m.ReplyTo.AuthorID
+	}
+	mentioned, err := s.mentioned(ctx, member, b, replyAuthor)
+	if err != nil {
 		return domain.Message{}, err
 	}
-	return s.repo.Message(ctx, channelID, id)
+	added, removed, err := s.repo.EditMessage(ctx, channelID, id, me, b, mentioned)
+	if err != nil {
+		return domain.Message{}, err
+	}
+	m, err = s.repo.Message(ctx, channelID, id)
+	m.Mentioned, m.Unmentioned = added, removed
+	return m, err
 }
 
 // Delete empties a message: mine, or anyone's for an admin. The message returned is the one deleted, its body gone.
@@ -166,10 +186,11 @@ func (s *Service) Delete(ctx context.Context, me, channelID, id string) (domain.
 	if m.AuthorID != me && !domain.Can(member, domain.DeleteMessages) {
 		return domain.Message{}, communities.ErrNotAllowed
 	}
-	if err := s.repo.DeleteMessage(ctx, channelID, id, me); err != nil {
+	removed, err := s.repo.DeleteMessage(ctx, channelID, id, me)
+	if err != nil {
 		return domain.Message{}, err
 	}
-	m.Body = ""
+	m.Body, m.Unmentioned = "", removed
 	return m, nil
 }
 
@@ -183,6 +204,43 @@ func (s *Service) History(ctx context.Context, me, channelID, before, after stri
 		return nil, err
 	}
 	return s.repo.Messages(ctx, channelID, before, after, PageSize)
+}
+
+// mentioned are the members body mentions (Mentions) by their handle, every one of them for @everyone from an admin or
+// the owner, and replyAuthor, the author of the message it replies to: never me, the author.
+func (s *Service) mentioned(ctx context.Context, me domain.Member, body, replyAuthor string) ([]string, error) {
+	names := map[string]bool{}
+	for _, n := range Mentions(body) {
+		names[strings.ToLower(n)] = true
+	}
+	if len(names) == 0 && replyAuthor == "" {
+		return nil, nil
+	}
+	everyone := names["everyone"] && domain.Can(me, domain.MentionEveryone)
+	delete(names, "everyone") // a name for all, never one person's
+	members, err := s.communities.Members(ctx, me.UserID, me.CommunityID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, m := range members {
+		if m.UserID != me.UserID && (everyone || m.UserID == replyAuthor || names[strings.ToLower(Handle(m.Name))]) {
+			out = append(out, m.UserID)
+		}
+	}
+	return out, nil
+}
+
+// Handle is how a mention names a person: their name without the characters a mention can't hold (anything but
+// letters, digits, "_", "." and "-"), trailing dots dropped. "Ana K." is @AnaK; any case does.
+func Handle(name string) string {
+	h := strings.Map(func(r rune) rune {
+		if word(r) || r == '_' || r == '.' || r == '-' {
+			return r
+		}
+		return -1
+	}, name)
+	return strings.TrimRight(h, ".")
 }
 
 // Typing is the channel I'm typing in, for its members to see: not found when I may not write there.

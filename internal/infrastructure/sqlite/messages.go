@@ -27,13 +27,45 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 		Join("LEFT JOIN users AS ru ON ru.id = r.author_id")
 }
 
-func (s *Store) CreateMessage(ctx context.Context, m domain.Message) error {
+func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned []string) (got []string, err error) {
 	row := messageRow{ID: m.ID, ChannelID: m.ChannelID, AuthorID: m.AuthorID, Nonce: m.Nonce, Body: m.Body, CreatedAt: now()}
 	if m.ReplyTo != nil {
 		row.ReplyTo = m.ReplyTo.ID
 	}
-	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
-	return foreignKey(err)
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+			return foreignKey(err)
+		}
+		got, err = mention(ctx, tx, m.ChannelID, m.ID, mentioned)
+		return err
+	})
+	return got, err
+}
+
+// mention has the message mention users, those still members of its community, and returns who it newly mentions.
+func mention(ctx context.Context, tx bun.Tx, channelID, messageID string, users []string) ([]string, error) {
+	var got []string
+	if len(users) == 0 {
+		return got, nil
+	}
+	err := tx.NewRaw(`INSERT INTO mentions (user_id, channel_id, message_id)
+		SELECT mb.user_id, ch.id, ? FROM members AS mb JOIN channels AS ch ON ch.community_id = mb.community_id
+		WHERE ch.id = ? AND mb.user_id IN (?) ON CONFLICT DO NOTHING RETURNING user_id`, messageID, channelID, bun.List(users)).
+		Scan(ctx, &got)
+	return got, mapErr(err)
+}
+
+// unmention takes the message's mentions of anyone not in keep away, and returns whose.
+func unmention(ctx context.Context, tx bun.Tx, messageID string, keep []string) ([]string, error) {
+	var gone []string
+	q := "DELETE FROM mentions WHERE message_id = ? RETURNING user_id"
+	args := []any{messageID}
+	if len(keep) > 0 {
+		q = "DELETE FROM mentions WHERE message_id = ? AND user_id NOT IN (?) RETURNING user_id"
+		args = append(args, bun.List(keep))
+	}
+	err := tx.NewRaw(q, args...).Scan(ctx, &gone)
+	return gone, mapErr(err)
 }
 
 func (s *Store) Message(ctx context.Context, channelID, id string) (domain.Message, error) {
@@ -80,17 +112,36 @@ func memberOf(extra string) string {
 }
 
 // EditMessage checks who edits inside the write: by must be its author and a member still, whatever the use case read.
-func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string) error {
-	return affected(s.db.NewUpdate().Model((*messageRow)(nil)).Set("body = ?, edited_at = ?", body, now()).
-		Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL AND msg.author_id = ?", id, channelID, by).
-		Where(memberOf(""), by).Exec(ctx))
+// Its mentions become mentioned, in the same transaction.
+func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string, mentioned []string) (added, removed []string, err error) {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = ?, edited_at = ?", body, now()).
+			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL AND msg.author_id = ?", id, channelID, by).
+			Where(memberOf(""), by).Exec(ctx)); err != nil {
+			return err
+		}
+		if removed, err = unmention(ctx, tx, id, mentioned); err != nil {
+			return err
+		}
+		added, err = mention(ctx, tx, channelID, id, mentioned)
+		return err
+	})
+	return added, removed, err
 }
 
-// DeleteMessage checks who deletes inside the write: by must be a member still, and its author or an admin.
-func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) error {
-	return affected(s.db.NewUpdate().Model((*messageRow)(nil)).Set("body = '', deleted_at = ?", now()).
-		Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
-		Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by).Exec(ctx))
+// DeleteMessage checks who deletes inside the write: by must be a member still, and its author or an admin. Its mentions
+// go with it.
+func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error) {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', deleted_at = ?", now()).
+			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
+			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by).Exec(ctx)); err != nil {
+			return err
+		}
+		removed, err = unmention(ctx, tx, id, nil)
+		return err
+	})
+	return removed, err
 }
 
 // eraseMessagesOf empties the user's messages and forgets they wrote them, in the transaction deleting their account,

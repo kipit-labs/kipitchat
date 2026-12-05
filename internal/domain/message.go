@@ -21,6 +21,10 @@ type Message struct {
 	CreatedAt time.Time  `json:"created_at"`
 	EditedAt  *time.Time `json:"edited_at"`
 	DeletedAt *time.Time `json:"-"`
+	// Mentioned and Unmentioned are who the write that returns the message newly mentions, and no longer does: the
+	// people its mention counts change for. Their own business: never sent to the others.
+	Mentioned   []string `json:"-"`
+	Unmentioned []string `json:"-"`
 }
 
 // Reply is what a message shows of the one it replies to: its start, or that it was deleted.
@@ -34,9 +38,9 @@ type Reply struct {
 
 // MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.
 type MessageRepository interface {
-	// CreateMessage saves m, replying to m.ReplyTo.ID if set; ErrConflict when its author already sent one with its
-	// nonce.
-	CreateMessage(ctx context.Context, m Message) error
+	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members, whom it
+	// returns; ErrConflict when its author already sent one with its nonce.
+	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.
 	Message(ctx context.Context, channelID, id string) (Message, error)
 	// MessageByNonce is the message the author sent with nonce.
@@ -44,10 +48,11 @@ type MessageRepository interface {
 	// Messages are the channel's that aren't deleted, oldest first: the limit newest before before ("" for the
 	// newest), or with after the limit oldest after it.
 	Messages(ctx context.Context, channelID, before, after string, limit int) ([]Message, error)
-	// EditMessage has by, its author and a member of the community still, change its body: ErrNotFound otherwise, for
-	// a deleted message too.
-	EditMessage(ctx context.Context, channelID, id, by, body string) error
-	// DeleteMessage has by, its author still a member or an admin of the community, empty it: ErrNotFound otherwise,
-	// for a deleted message too.
-	DeleteMessage(ctx context.Context, channelID, id, by string) error
+	// EditMessage has by, its author and a member of the community still, change its body and its mentions to those of
+	// mentioned still members: ErrNotFound otherwise, for a deleted message too. It returns who it newly mentions and
+	// who it no longer does.
+	EditMessage(ctx context.Context, channelID, id, by, body string, mentioned []string) (added, removed []string, err error)
+	// DeleteMessage has by, its author still a member or an admin of the community, empty it and take its mentions
+	// away, returning whose: ErrNotFound otherwise, for a deleted message too.
+	DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error)
 }

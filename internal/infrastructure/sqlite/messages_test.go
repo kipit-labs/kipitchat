@@ -28,7 +28,7 @@ func post(t *testing.T, s *Store, channel, author, body, reply string) string {
 	if reply != "" {
 		m.ReplyTo = &domain.Reply{ID: reply}
 	}
-	isKind(t, "post "+body, s.CreateMessage(context.Background(), m), nil)
+	isKind(t, "post "+body, create(s, m), nil)
 	return m.ID
 }
 
@@ -57,15 +57,15 @@ func TestMessages(t *testing.T) {
 
 	// The nonce is the author's key: once only, and it finds the message again.
 	dup := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: m.Nonce, Body: "again"}
-	isKind(t, "same nonce", s.CreateMessage(ctx, dup), domain.ErrConflict)
+	isKind(t, "same nonce", create(s, dup), domain.ErrConflict)
 	if got, err := s.MessageByNonce(ctx, ana, m.Nonce); err != nil || got.ID != first {
 		t.Errorf("by nonce = %+v, %v", got, err)
 	}
 	_, err = s.MessageByNonce(ctx, bo, m.Nonce)
 	isKind(t, "someone else's nonce", err, domain.ErrNotFound)
-	isKind(t, "no channel", s.CreateMessage(ctx, domain.Message{ID: ids.New(), ChannelID: "nope", AuthorID: ana, Nonce: "n", Body: "x"}),
+	isKind(t, "no channel", create(s, domain.Message{ID: ids.New(), ChannelID: "nope", AuthorID: ana, Nonce: "n", Body: "x"}),
 		domain.ErrNotFound)
-	isKind(t, "reply to nothing", s.CreateMessage(ctx, domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: "n",
+	isKind(t, "reply to nothing", create(s, domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: "n",
 		Body: "x", ReplyTo: &domain.Reply{ID: "nope"}}), domain.ErrNotFound)
 
 	reply := post(t, s, gen, bo, "hi Ana", first)
@@ -101,31 +101,31 @@ func TestMessages(t *testing.T) {
 	}
 
 	// Only the author edits, a member still; a deleted message isn't edited.
-	isKind(t, "edit, not the author", s.EditMessage(ctx, gen, first, bo, "x"), domain.ErrNotFound)
-	isKind(t, "edit under another channel", s.EditMessage(ctx, elsewhere, first, ana, "x"), domain.ErrNotFound)
-	isKind(t, "edit", s.EditMessage(ctx, gen, first, ana, "hello all"), nil)
+	isKind(t, "edit, not the author", edit(s, gen, first, bo, "x"), domain.ErrNotFound)
+	isKind(t, "edit under another channel", edit(s, elsewhere, first, ana, "x"), domain.ErrNotFound)
+	isKind(t, "edit", edit(s, gen, first, ana, "hello all"), nil)
 	if m, _ := s.Message(ctx, gen, first); m.Body != "hello all" || m.EditedAt == nil {
 		t.Errorf("edited = %+v", m)
 	}
 	boSays := post(t, s, gen, bo, "bo's", "")
 	isKind(t, "kick bo", s.RemoveMember(ctx, club, bo, ana), nil)
-	isKind(t, "edit, kicked", s.EditMessage(ctx, gen, boSays, bo, "x"), domain.ErrNotFound)
-	isKind(t, "delete, kicked", s.DeleteMessage(ctx, gen, boSays, bo), domain.ErrNotFound)
+	isKind(t, "edit, kicked", edit(s, gen, boSays, bo, "x"), domain.ErrNotFound)
+	isKind(t, "delete, kicked", del(s, gen, boSays, bo), domain.ErrNotFound)
 	if m, _ := s.Message(ctx, gen, boSays); m.Body != "bo's" || m.AuthorName != "Bo" {
 		t.Errorf("a kicked member's message stays: %+v", m)
 	}
 
 	// The author or an admin deletes; the rank is the one at the write.
 	member(t, s, club, ana, bo)
-	isKind(t, "delete, a member not the author", s.DeleteMessage(ctx, gen, first, bo), domain.ErrNotFound)
+	isKind(t, "delete, a member not the author", del(s, gen, first, bo), domain.ErrNotFound)
 	isKind(t, "admin bo", s.SetRole(ctx, club, bo, domain.RoleAdmin, ana), nil)
-	isKind(t, "delete, an admin", s.DeleteMessage(ctx, gen, third, bo), nil)
+	isKind(t, "delete, an admin", del(s, gen, third, bo), nil)
 	isKind(t, "member bo", s.SetRole(ctx, club, bo, domain.RoleMember, ana), nil)
-	isKind(t, "delete, demoted", s.DeleteMessage(ctx, gen, reply, ana), nil) // ana is its admin, still
-	isKind(t, "delete, the author", s.DeleteMessage(ctx, gen, boSays, bo), nil)
-	isKind(t, "delete twice", s.DeleteMessage(ctx, gen, boSays, bo), domain.ErrNotFound)
-	isKind(t, "delete, an outsider", s.DeleteMessage(ctx, gen, first, cy), domain.ErrNotFound)
-	isKind(t, "edit deleted", s.EditMessage(ctx, gen, boSays, bo, "x"), domain.ErrNotFound)
+	isKind(t, "delete, demoted", del(s, gen, reply, ana), nil) // ana is its admin, still
+	isKind(t, "delete, the author", del(s, gen, boSays, bo), nil)
+	isKind(t, "delete twice", del(s, gen, boSays, bo), domain.ErrNotFound)
+	isKind(t, "delete, an outsider", del(s, gen, first, cy), domain.ErrNotFound)
+	isKind(t, "edit deleted", edit(s, gen, boSays, bo, "x"), domain.ErrNotFound)
 	if got := join(page("", "", 50)); got != "hello all" {
 		t.Errorf("after deletes: %s", got)
 	}
@@ -219,4 +219,20 @@ func TestHandOverMessages(t *testing.T) {
 	if m, _ := s.Message(ctx, general(t, s, club), said); m.AuthorID != ana || m.Body != "from before" {
 		t.Errorf("message = %+v", m)
 	}
+}
+
+// create, edit and del are the store's writes of a message, mentioning no one, for their error.
+func create(s *Store, m domain.Message) error {
+	_, err := s.CreateMessage(context.Background(), m, nil)
+	return err
+}
+
+func edit(s *Store, channel, id, by, body string) error {
+	_, _, err := s.EditMessage(context.Background(), channel, id, by, body, nil)
+	return err
+}
+
+func del(s *Store, channel, id, by string) error {
+	_, err := s.DeleteMessage(context.Background(), channel, id, by)
+	return err
 }
