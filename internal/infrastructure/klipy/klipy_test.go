@@ -258,9 +258,18 @@ func TestErrorsHideTheKey(t *testing.T) {
 	}
 }
 
-// Without a base, media come only from KLIPY's hosts, over https.
+// Without a base, or with KLIPY's own (a trailing slash or not), media come only from KLIPY's hosts, over https.
 func TestKlipysMediaHosts(t *testing.T) {
-	c, err := New(key, "")
+	for _, base := range []string{"", DefaultURL, DefaultURL + "/"} {
+		t.Run(base, func(t *testing.T) { klipysMediaHosts(t, base) })
+	}
+	if _, err := New(key, "ftp://example.com"); err == nil {
+		t.Error("an ftp base")
+	}
+}
+
+func klipysMediaHosts(t *testing.T, base string) {
+	c, err := New(key, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,9 +287,6 @@ func TestKlipysMediaHosts(t *testing.T) {
 		if c.media(p) != ok {
 			t.Errorf("%s: %v", u, !ok)
 		}
-	}
-	if _, err := New(key, "ftp://example.com"); err == nil {
-		t.Error("an ftp base")
 	}
 }
 

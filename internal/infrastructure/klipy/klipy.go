@@ -77,10 +77,11 @@ var _ domain.GIFProvider = (*Client)(nil)
 // New is KLIPY's API at base (DefaultURL when ""), with key. Media come only from KLIPY's hosts over https; with
 // another base (a fake KLIPY, in tests), only from that base's own scheme and host.
 func New(key, base string) (*Client, error) {
+	base = strings.TrimRight(base, "/")
 	if base == "" {
 		base = DefaultURL
 	}
-	u, err := url.Parse(strings.TrimRight(base, "/"))
+	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, fmt.Errorf("klipy: %q isn't an http(s) URL", base)
 	}
