@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -32,6 +33,8 @@ const (
 	PerPage = 24
 	// MaxKnown is how many GIFs' media URLs are kept at most (about 0.5 MB, TestCacheMemory).
 	MaxKnown = 1024
+	// missingFor is how long a slug KLIPY hasn't stays known as missing.
+	missingFor = time.Minute
 	// formats are the only formats asked of KLIPY: the files served, and gif in case a GIF has no webp.
 	formats = "webp,jpg,gif"
 	// apiTimeout bounds an API call; a media file's whole stream gets mediaTimeout.
@@ -55,6 +58,18 @@ type Client struct {
 	http  *http.Client
 
 	known *cache
+	// now is time.Now, for tests.
+	now func() time.Time
+
+	// lookups are the slugs being asked of KLIPY: a second Media of one waits for the first's answer.
+	mu      sync.Mutex
+	lookups map[string]*lookup
+}
+
+// lookup is a slug being asked of KLIPY; done closes once err is set.
+type lookup struct {
+	done chan struct{}
+	err  error
 }
 
 var _ domain.GIFProvider = (*Client)(nil)
@@ -69,7 +84,7 @@ func New(key, base string) (*Client, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, fmt.Errorf("klipy: %q isn't an http(s) URL", base)
 	}
-	c := &Client{key: key, base: u, known: newCache(MaxKnown)}
+	c := &Client{key: key, base: u, known: newCache(MaxKnown), now: time.Now, lookups: map[string]*lookup{}}
 	c.media = func(m *url.URL) bool { return m.Scheme == "https" && mediaHost.MatchString(m.Host) }
 	if base != DefaultURL {
 		c.media = func(m *url.URL) bool { return m.Scheme == u.Scheme && m.Host == u.Host }
@@ -229,17 +244,54 @@ func (c *Client) item(ctx context.Context, slug string) (item, error) {
 	return item{}, domain.ErrNotFound
 }
 
+// lookup is the GIF slug names, kept or asked of KLIPY: once at a time for a slug, however many want it (a channel
+// opening on a forgotten GIF), and not again for a minute when KLIPY hasn't it.
+func (c *Client) lookup(ctx context.Context, slug string) (known, error) {
+	if k, ok := c.known.get(slug); ok && k.missing.IsZero() {
+		return k, nil
+	} else if ok && c.now().Before(k.missing) {
+		return known{}, domain.ErrNotFound
+	}
+	c.mu.Lock()
+	l, asking := c.lookups[slug]
+	if !asking {
+		l = &lookup{done: make(chan struct{})}
+		c.lookups[slug] = l
+	}
+	c.mu.Unlock()
+	if !asking {
+		// on its own context: those waiting on it shouldn't fail because the first went away
+		_, l.err = c.item(context.WithoutCancel(ctx), slug) // remembers it
+		if domain.IsKind(l.err, domain.ErrNotFound) {
+			c.known.put(known{slug: slug, missing: c.now().Add(missingFor)})
+		}
+		c.mu.Lock()
+		delete(c.lookups, slug)
+		c.mu.Unlock()
+		close(l.done)
+	}
+	select {
+	case <-l.done:
+	case <-ctx.Done():
+		return known{}, ctx.Err()
+	}
+	if l.err != nil {
+		return known{}, l.err
+	}
+	if k, ok := c.known.get(slug); ok && k.missing.IsZero() {
+		return k, nil
+	}
+	return known{}, domain.ErrNotFound
+}
+
 func (c *Client) Media(ctx context.Context, slug, file string) (domain.GIFMedia, error) {
 	i := fileIndex(file)
 	if i < 0 {
 		return domain.GIFMedia{}, domain.ErrNotFound
 	}
-	k, ok := c.known.get(slug)
-	if !ok {
-		if _, err := c.item(ctx, slug); err != nil { // remembers it
-			return domain.GIFMedia{}, err
-		}
-		k, _ = c.known.get(slug)
+	k, err := c.lookup(ctx, slug)
+	if err != nil {
+		return domain.GIFMedia{}, err
 	}
 	if k.urls[i] == "" {
 		return domain.GIFMedia{}, domain.ErrNotFound
