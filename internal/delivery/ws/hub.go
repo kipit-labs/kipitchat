@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/usecase/voice"
 )
 
 // Event types the server sends.
@@ -27,6 +28,19 @@ const (
 	// Mention tells a person, on their sockets, that a message mentions them (on) or no longer does.
 	Mention = "mention"
 	Error   = "error"
+
+	// Voice frames from a client, for the call of its socket.
+	VoiceJoin      = "voice.join"
+	VoiceAnswer    = "voice.answer"
+	VoiceCandidate = "voice.candidate"
+	VoiceMute      = "voice.mute"
+	VoiceLeave     = "voice.leave"
+	// VoiceOffer and VoiceEnd go to the socket of a call: the SFU's offer, and the call ending without it asking.
+	VoiceOffer = "voice.offer"
+	VoiceEnd   = "voice.end"
+	// VoiceState and VoiceLeft go to a community's members: someone joining or changing, someone leaving.
+	VoiceState = "voice.state"
+	VoiceLeft  = "voice.left"
 )
 
 var (
@@ -51,12 +65,14 @@ type Options struct {
 	// Typing is the community of the channel me types in, an error when me may not.
 	Typing func(ctx context.Context, me, channelID string) (communityID string, err error)
 	Log    *slog.Logger
+	// Voice takes the voice frames; nil, they're refused.
+	Voice *voice.Service
 
 	// PerUser is how many sockets a user may hold at once (8), one per tab.
 	PerUser int
 	// Buffer is how many events a socket holds while its client reads (64): a client slower than that is dropped.
 	Buffer int
-	// ReadLimit is the biggest frame a client may send, in bytes (4096).
+	// ReadLimit is the biggest frame a client may send, in bytes (4096), but a voice answer (answerLimit).
 	ReadLimit int64
 	// Heartbeat is how often the server pings each client and checks its session (30 s); a client that hasn't
 	// answered a ping in Heartbeat is dropped.
