@@ -195,6 +195,25 @@ test("people send GIFs from the picker", async ({ page, account: _, bo, phone })
   await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
 });
 
+// Tab from the search box always reaches the GIFs: after Ana went to the third trending one, a search finding one GIF
+// still takes her to it.
+test("the GIFs stay in reach of Tab", async ({ page, account: _, bo }) => {
+  await together(page, bo);
+  await page.getByRole("button", { name: "Send a GIF" }).click();
+  const picker = page.getByRole("dialog", { name: "GIFs" });
+  const search = picker.getByRole("searchbox", { name: "Search KLIPY" });
+  await expect(picker.getByRole("list", { name: "Trending GIFs" }).getByRole("button")).toHaveCount(3);
+  await search.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(picker.getByRole("button", { name: "Party parrot" })).toBeFocused();
+  await search.fill("dog");
+  const results = picker.getByRole("list", { name: "GIFs for dog" });
+  await expect(results.getByRole("button")).toHaveCount(1);
+  await search.press("Tab");
+  await expect(results.getByRole("button", { name: "Waving dog" })).toBeFocused();
+});
+
 // With reduced motion asked for, a GIF shows its first frame, and plays from a tap.
 test("GIFs keep still for reduced motion", async ({ page, account: _, bo }) => {
   await together(page, bo);
