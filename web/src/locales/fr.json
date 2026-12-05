@@ -267,7 +267,8 @@
     "none": "Aucun GIF trouvé",
     "poweredBy": "Fourni par KLIPY",
     "play": "Lire {{title}}",
-    "sendFailed": "Impossible d'envoyer le GIF"
+    "sendFailed": "Impossible d'envoyer le GIF",
+    "unavailable": "GIF indisponible : {{title}}"
   },
   "unreads": {
     "new": "Nouveaux messages",

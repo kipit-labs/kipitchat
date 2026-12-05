@@ -10,7 +10,7 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 /**
  * A message's GIF at its aspect ratio, 300 px at most. With reduced motion asked for, its first frame, which plays
- * while hovered, or from a tap until the next.
+ * while hovered, or from a tap until the next. A file that doesn't come says so in its place, at its size.
  */
 export function Gif({ gif }: { gif: GifData }) {
   const { t } = useTranslation();
@@ -19,6 +19,16 @@ export function Gif({ gif }: { gif: GifData }) {
   const [pinned, setPinned] = useState(false);
   const { width, height } = fit(gif, MAX);
   const alt = gif.title || t("gifs.gif");
+  const [broken, setBroken] = useState(false);
+  if (broken)
+    return (
+      <p
+        style={{ width, aspectRatio: `${width} / ${height}` }}
+        className="mt-0.5 flex max-w-full items-center justify-center rounded-md bg-muted p-2 text-center text-xs text-muted-foreground"
+      >
+        {t("gifs.unavailable", { title: alt })}
+      </p>
+    );
   const img = (still: boolean) => (
     <img
       src={gifURL(gif.slug, still ? "md.jpg" : "md.webp")}
@@ -26,6 +36,7 @@ export function Gif({ gif }: { gif: GifData }) {
       width={width}
       height={height}
       loading="lazy"
+      onError={() => setBroken(true)}
       // the stored ratio, whatever the file's
       style={{ aspectRatio: `${width} / ${height}` }}
       className="block h-auto max-w-full rounded-md bg-muted object-cover"
