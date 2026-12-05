@@ -1,6 +1,6 @@
 // kipitchat's service worker, as kipitfit's: the app opens with no signal, and says so.
 // - Pages: the network first, else the last index.html (the app shell, nothing of an account in it).
-// - /assets (hashed names): from the cache, else the network, kept; a new release's index.html drops the last one's.
+// - /assets (hashed names): from the cache, else the network, kept; a new release's index.html drops what it doesn't name.
 // - /api is never cached: an old message list would look live. Offline, the app shows it is (src/lib/online.ts).
 // - Push: shows what the server sends, one notification per channel (its tag), the newest replacing the last.
 // - A tap focuses an open tab on the channel, else opens one.
@@ -13,13 +13,8 @@ const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    (async () => {
-      const res = await fetch("/", { cache: "no-cache" });
-      if (!res.ok) return;
-      const html = await res.clone().text();
-      await (await caches.open(SHELL)).put("/", res);
-      await (await caches.open(ASSETS)).addAll(assetsOf(html));
-    })()
+    fetch("/", { cache: "no-cache" })
+      .then(keep)
       .catch(() => {}) // no shell kept yet: the next page load keeps it
       .then(() => self.skipWaiting()),
   );
@@ -52,19 +47,18 @@ async function page(e) {
 
 async function keep(res) {
   if (!res.ok || res.redirected || !res.headers.get("Content-Type")?.startsWith("text/html")) return;
-  const html = await res.clone().text();
-  // The response itself, so the page opened offline keeps its security headers (CSP and all).
-  await (await caches.open(SHELL)).put("/", res);
-  await prune(assetsOf(html));
-}
-
-// A new release's index.html no longer names the last one's scripts and styles: they go (fonts stay).
-async function prune(keep) {
-  const cache = await caches.open(ASSETS);
-  for (const req of await cache.keys()) {
-    const path = new URL(req.url).pathname;
-    if (/\.(js|css)$/.test(path) && !keep.includes(path)) await cache.delete(req);
+  const list = assetsOf(await res.clone().text());
+  const shell = await caches.open(SHELL);
+  const old = await shell.match("/");
+  if (!old || assetsOf(await old.text()).join() !== list.join()) {
+    // A release: its scripts and styles are kept before its page is (a failure leaves the last release whole), and
+    // everything else goes, the last one's fonts and images too; this one's are kept again as they are used.
+    const cache = await caches.open(ASSETS);
+    await cache.addAll(list);
+    for (const req of await cache.keys()) if (!list.includes(new URL(req.url).pathname)) await cache.delete(req);
   }
+  // The response itself, so the page opened offline keeps its security headers (CSP and all).
+  await shell.put("/", res);
 }
 
 async function asset(e) {
