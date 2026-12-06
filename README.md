@@ -24,6 +24,40 @@ push-to-talk, a ring around who talks), on desktop and phone layouts. It install
 no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
 the plan and the numbers.
 
+## Screenshots
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop-dark.png">
+  <img alt="A community on desktop: the rail with unread badges, the channels, a conversation with a reply, a mention and markdown, and the members" src="docs/screenshots/desktop-light.png">
+</picture>
+
+<table>
+  <tr>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/channels-dark.png">
+  <img alt="A community's text and voice channels, an unread mention on one, beside the rail of communities" src="docs/screenshots/channels-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png">
+  <img alt="A text channel on a phone: messages with a reply, a mention, bold, italics, code and strikethrough" src="docs/screenshots/chat-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/voice-dark.png">
+  <img alt="A voice channel with three people, a ring around the two talking, one muted, and the mute, deafen, leave and push-to-talk buttons" src="docs/screenshots/voice-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/members-dark.png">
+  <img alt="The community's members: the owner, an admin, then the others" src="docs/screenshots/members-light.png">
+</picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Communities, text and voice channels</sub></td>
+    <td align="center"><sub>Replies, mentions and a small markdown</sub></td>
+    <td align="center"><sub>Voice, with a ring around who talks</sub></td>
+    <td align="center"><sub>Members and their roles</sub></td>
+  </tr>
+</table>
+
 ## Quick start
 
 ```sh
