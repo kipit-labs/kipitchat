@@ -98,7 +98,7 @@ Environment variables, all optional:
 | `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
 | `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it there is no GIF button. See **GIFs** below. |
 | `KIPITCHAT_GIF_API_URL` | `https://api.klipy.com` | Another KLIPY API, for tests: GIF files then come only from its own host. |
-| `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
+| `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. The sign-in page then goes straight to the provider, except just after signing out or leaving, or when a sign-in there failed. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
 
 **Push** needs no setting: the VAPID keys are made on first use and kept in the database, the private one sealed
 with `KIPITCHAT_SECRET_KEY` when it is set (keep that key: losing it stops pushes until the `webpush` setting is
