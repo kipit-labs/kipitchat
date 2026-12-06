@@ -56,3 +56,25 @@ test("a failed sign-in at kipitid says what went wrong", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveText("This sign-in expired or was started in another browser: start again.");
 });
+
+test.describe("with kipitid the only way in", () => {
+  // No service worker: it would answer the requests page.route changes.
+  test.use({ serviceWorkers: "block" });
+
+  test("goes straight there and back to the page, but not right after signing out", async ({ page }) => {
+    await page.route("**/api/auth/state", async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), localOff: true, passkeys: false } });
+    });
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
+    await page.getByLabel("Email").fill(`e2e-${crypto.randomUUID()}@e2e.test`);
+    await page.getByLabel("Name").fill("Ana");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByLabel("Name")).toHaveValue("Ana");
+    await expect(page).toHaveURL(/\/settings$/);
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("link", { name: provider })).toBeVisible();
+  });
+});
