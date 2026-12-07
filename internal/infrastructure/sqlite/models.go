@@ -251,7 +251,7 @@ type channelRow struct {
 	bun.BaseModel `bun:"table:channels,alias:ch"`
 
 	ID          string `bun:"id,pk"`
-	CommunityID string
+	CommunityID string `bun:"community_id,nullzero"` // NULL for a private conversation
 	Kind        string
 	Name        string
 	Position    int

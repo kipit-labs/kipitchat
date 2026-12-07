@@ -66,6 +66,7 @@ func TestJourneyFriends(t *testing.T) {
 
 	// Leaving kipitchat and coming back keeps them.
 	want(t, "bo leaves", bo.do("DELETE", "/api/me", map[string]string{"password": ""}, nil), http.StatusNoContent)
+	anas.expect(ws.MemberRemove, nil)
 	if c := connections(t, ana); names(c.Friends) != "Bo " {
 		t.Errorf("ana's, bo gone = %+v", c)
 	}

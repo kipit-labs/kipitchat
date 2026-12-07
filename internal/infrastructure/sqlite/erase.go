@@ -25,11 +25,15 @@ func dropOwnRows(ctx context.Context, tx bun.Tx, userID string) error {
 }
 
 // eraseUser takes everything of the user's out of kipitchat but their communities (handOnOwned): their own rows
-// (dropOwnRows), the mentions their messages made, and their messages' bodies (eraseMessagesOf). Every way an account
+// (dropOwnRows), the mentions their messages made, their messages' bodies (eraseMessagesOf) and the conversations no one
+// is left in (dropDirects). Every way an account
 // goes calls it in its transaction: deleting it, an instance admin deleting it, leaving kipitchat, a deletion at
 // kipitid.
 func eraseUser(ctx context.Context, tx bun.Tx, userID string) error {
 	if err := dropOwnRows(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := dropDirects(ctx, tx, userID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM mentions WHERE message_id IN (SELECT id FROM messages WHERE author_id = ?)",

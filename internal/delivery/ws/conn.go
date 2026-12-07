@@ -181,7 +181,7 @@ func (c *conn) read(ctx context.Context) {
 	}
 }
 
-// typing tells the channel's community I'm typing there, if I may write in it, at most every typingEvery.
+// typing tells the channel's others I'm typing there, if I may write in it, at most every typingEvery.
 func (c *conn) typing(ctx context.Context, channelID string) {
 	if time.Since(c.typed) < typingEvery {
 		return
@@ -191,12 +191,12 @@ func (c *conn) typing(ctx context.Context, channelID string) {
 	if !ok {
 		return
 	}
-	community, err := c.h.o.Typing(ctx, c.user, channelID)
+	ch, err := c.h.o.Typing(ctx, c.user, channelID)
 	if err != nil {
 		c.fail(err)
 		return
 	}
-	c.h.Publish(ctx, community, Typing, map[string]string{"community_id": community, "channel_id": channelID, "user_id": c.user,
+	c.h.Publish(ctx, domain.Room(ch.CommunityID, channelID), Typing, map[string]string{"community_id": ch.CommunityID, "channel_id": channelID, "user_id": c.user,
 		"name": name}, c.user)
 }
 

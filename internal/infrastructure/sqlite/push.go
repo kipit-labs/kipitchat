@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
@@ -91,24 +92,23 @@ type pushTargetRow struct {
 }
 
 // pushMessage reads message ? as its pushes show it, the start of its body only: the excerpt needs no more.
-const pushMessage = `SELECT c.id AS community_id, c.name AS community_name, ch.id AS channel_id, ch.name AS channel_name,
+const pushMessage = `SELECT coalesce(c.id, '') AS community_id, coalesce(c.name, '') AS community_name, ch.id AS channel_id, ch.name AS channel_name,
 	coalesce(au.name, '') AS author_name,
 	CASE WHEN msg.gif IS NULL THEN substr(msg.body, 1, 400) ELSE 'GIF' END AS body
 	FROM messages AS msg
 	JOIN channels AS ch ON ch.id = msg.channel_id
-	JOIN communities AS c ON c.id = ch.community_id
+	LEFT JOIN communities AS c ON c.id = ch.community_id
 	LEFT JOIN users AS au ON au.id = msg.author_id
 	WHERE msg.id = ? AND msg.deleted_at IS NULL`
 
-// pushTargets reads, for message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
+// pushTargets reads, for channel ? and its message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
 const pushTargets = `SELECT ps.*, u.language
 	FROM messages AS msg
-	JOIN channels AS ch ON ch.id = msg.channel_id
-	JOIN members AS mb ON mb.community_id = ch.community_id AND mb.user_id != msg.author_id
+	JOIN channel_members AS mb ON mb.channel_id = ? AND mb.user_id != msg.author_id
 	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
 	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
 	JOIN sessions AS se ON ` + liveSession + `
-	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = ch.id
+	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = msg.channel_id
 	WHERE msg.id = ? AND msg.deleted_at IS NULL AND (coalesce(np.level, mb.notify) = 'all' OR coalesce(np.level, mb.notify) = 'mentions'
 		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))
 	ORDER BY ps.user_id, ps.created_at, ps.id`
@@ -124,7 +124,7 @@ func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly 
 		return nil, mapErr(err)
 	}
 	var rows []pushTargetRow
-	if err := s.db.NewRaw(pushTargets, append(live(externalOnly), messageID)...).Scan(ctx, &rows); err != nil {
+	if err := s.db.NewRaw(pushTargets, slices.Concat([]any{m.ChannelID}, live(externalOnly), []any{messageID})...).Scan(ctx, &rows); err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]domain.PushTarget, len(rows))

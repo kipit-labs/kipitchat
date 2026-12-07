@@ -36,11 +36,11 @@ func testHub(t testing.TB, o Options) (*Hub, *httptest.Server) {
 		}
 		return nil, errors.New("no such community")
 	}
-	o.Typing = func(_ context.Context, me, channel string) (string, error) {
+	o.Typing = func(_ context.Context, me, channel string) (domain.Channel, error) {
 		if channel == "general" && (me == "alice" || me == "bob") {
-			return "c", nil
+			return domain.Channel{ID: channel, CommunityID: "c"}, nil
 		}
-		return "", domain.ErrNotFound
+		return domain.Channel{}, domain.ErrNotFound
 	}
 	o.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := New(o)

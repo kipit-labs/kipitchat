@@ -20,6 +20,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
@@ -42,6 +43,8 @@ type Services struct {
 	// Communities and Channels are kipitchat's communities and their channels.
 	Communities *communities.Service
 	Channels    *channels.Service
+	// Directs are the private conversations.
+	Directs *directs.Service
 	// Messages are the channels' messages; Hub sends what changes to the members online.
 	Messages *messages.Service
 	Hub      *ws.Hub
@@ -96,6 +99,14 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 			CurrentUser: func(r *http.Request) (string, bool) { return a.me(r), true }, // none of them is public here
 		})
 	}
+	mux.HandleFunc("GET /api/directs", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.Directs.List(r.Context(), a.me(r))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	mux.HandleFunc("PUT /api/directs/{user}", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.Directs.Open(r.Context(), a.me(r), r.PathValue("user"))
+		a.reply(w, http.StatusOK, out, err)
+	})
 	mux.HandleFunc("GET /api/communities/{id}/voice", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Voice.Participants(r.Context(), a.me(r), r.PathValue("id"))
 		a.reply(w, http.StatusOK, nonNil(out), err)

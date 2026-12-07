@@ -54,15 +54,15 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 	return got, err
 }
 
-// mention has the message mention users, those still members of its community, and returns who it newly mentions.
+// mention has the message mention users, those still in its channel, and returns who it newly mentions.
 func mention(ctx context.Context, tx bun.Tx, channelID, messageID string, users []string) ([]string, error) {
 	var got []string
 	if len(users) == 0 {
 		return got, nil
 	}
 	err := tx.NewRaw(`INSERT INTO mentions (user_id, channel_id, message_id)
-		SELECT mb.user_id, ch.id, ? FROM members AS mb JOIN channels AS ch ON ch.community_id = mb.community_id
-		WHERE ch.id = ? AND mb.user_id IN (?) ON CONFLICT DO NOTHING RETURNING user_id`, messageID, channelID, bun.List(users)).
+		SELECT mb.user_id, mb.channel_id, ? FROM channel_members AS mb
+		WHERE mb.channel_id = ? AND mb.user_id IN (?) ON CONFLICT DO NOTHING RETURNING user_id`, messageID, channelID, bun.List(users)).
 		Scan(ctx, &got)
 	return got, mapErr(err)
 }
@@ -116,11 +116,10 @@ func (s *Store) Messages(ctx context.Context, channelID, before, after string, l
 	return out, nil
 }
 
-// memberOf is the condition that user ? is a member of the community of the messages row (alias msg); extra narrows
-// it on their members row (alias a).
+// memberOf is the condition that user ? is in channel ?; extra narrows it on their channel_members row (alias a). Every
+// read of that view names its channel or its person as a value: joined on a column instead, SQLite reads it whole.
 func memberOf(extra string) string {
-	return "EXISTS (SELECT 1 FROM members AS a JOIN channels AS c ON c.community_id = a.community_id " +
-		"WHERE c.id = msg.channel_id AND a.user_id = ?" + extra + ")"
+	return "EXISTS (SELECT 1 FROM channel_members AS a WHERE a.user_id = ? AND a.channel_id = ?" + extra + ")"
 }
 
 // EditMessage checks who edits inside the write: by must be its author and a member still, whatever the use case read.
@@ -129,7 +128,7 @@ func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string,
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = ?, edited_at = ?", body, now()).
 			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL AND msg.author_id = ?", id, channelID, by).
-			Where(memberOf(""), by).Exec(ctx)); err != nil {
+			Where(memberOf(""), by, channelID).Exec(ctx)); err != nil {
 			return err
 		}
 		if removed, err = unmention(ctx, tx, id, mentioned); err != nil {
@@ -147,7 +146,7 @@ func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (re
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, deleted_at = ?", now()).
 			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
-			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by).Exec(ctx)); err != nil {
+			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by, channelID).Exec(ctx)); err != nil {
 			return err
 		}
 		removed, err = unmention(ctx, tx, id, nil)
@@ -164,9 +163,11 @@ func eraseMessagesOf(ctx context.Context, tx bun.Tx, userID string) error {
 	return mapErr(err)
 }
 
-// MemberIDs are the user ids of the community's members.
-func (s *Store) MemberIDs(ctx context.Context, communityID string) ([]string, error) {
+// RoomIDs are the user ids of the community's members, or of the two of a private conversation.
+func (s *Store) RoomIDs(ctx context.Context, room string) ([]string, error) {
 	var ids []string
-	err := s.db.NewSelect().Model((*memberRow)(nil)).Column("user_id").Where("community_id = ?", communityID).Scan(ctx, &ids)
+	err := s.db.NewRaw(`SELECT user_id FROM members WHERE community_id = ?
+		UNION ALL SELECT user_a FROM directs WHERE channel_id = ? AND user_a IS NOT NULL
+		UNION ALL SELECT user_b FROM directs WHERE channel_id = ? AND user_b IS NOT NULL`, room, room, room).Scan(ctx, &ids)
 	return ids, mapErr(err)
 }

@@ -10,8 +10,8 @@ import (
 )
 
 // HandOver links i to account i.UserID in place of the person kipitid's sync made for i, who never signed in here, if
-// any: their profile and friendships, kipitid's, become the account's, in this transaction, so no later sync has to
-// bring them back.
+// any: their profile and friendships, kipitid's, and their conversations become the account's, in this transaction, so
+// no later sync has to bring them back.
 // The account then owes kipitid the link.
 func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -34,8 +34,18 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 			if err := moveFriendships(ctx, tx, person.ID, i.UserID); err != nil {
 				return err
 			}
+			if err := dropDirects(ctx, tx, person.ID); err != nil {
+				return err
+			}
+			ds, err := directsOf(ctx, tx, person.ID)
+			if err != nil {
+				return err
+			}
 			if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", person.ID).Exec(ctx); err != nil {
 				return mapErr(err)
+			}
+			if err := moveDirects(ctx, tx, ds, person.ID, i.UserID); err != nil {
+				return err
 			}
 		}
 		q := tx.NewUpdate().Model((*userRow)(nil)).Set("link_owed = 1")
@@ -62,7 +72,7 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 }
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
-// person, with their identity, their friendships (kipitid's) and their community bans; the communities they own pass
+// person, with their identity, their friendships (kipitid's), their conversations and their community bans; the communities they own pass
 // on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied and their mentions, read
 // states, notify levels and push subscriptions go, as on every deletion (eraseUser): what they had on kipitchat goes.
 // An account with no identity is only deleted. One transaction reads the identities and decides, so a link at the
@@ -98,6 +108,10 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := eraseUser(ctx, tx, id); err != nil {
 			return err
 		}
+		ds, err := directsOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil || len(is) == 0 {
 			return mapErr(err)
 		}
@@ -109,6 +123,9 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if _, err := tx.NewInsert().Model(&is).Exec(ctx); err != nil {
 			return mapErr(err)
 		}
+		if err := moveDirects(ctx, tx, ds, id, id); err != nil {
+			return err
+		}
 		if len(fs) > 0 {
 			if _, err := tx.NewInsert().Model(&fs).Exec(ctx); err != nil {
 				return mapErr(err)
@@ -117,7 +134,7 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if len(bans) == 0 {
 			return nil
 		}
-		_, err := tx.NewInsert().Model(&bans).Exec(ctx)
+		_, err = tx.NewInsert().Model(&bans).Exec(ctx)
 		return mapErr(err)
 	})
 }

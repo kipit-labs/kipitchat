@@ -34,6 +34,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
@@ -209,17 +210,24 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	// The sockets of people whose sessions kipitid ended close at once (the hub is made below, before any sync runs).
 	var hub *ws.Hub
 	var calls *voice.Service
-	// An account going leaves its communities, its call and takes its messages: the members online are told.
+	// An account going leaves its communities, its call and takes its messages: the members online are told, and those it
+	// has a private conversation with.
 	g := func(ctx context.Context, id string) func() {
 		cs, err := st.Communities(ctx, id)
-		if err != nil {
-			log.Warn("communities of an account going", "err", err)
+		ds, derr := st.Directs(ctx, id)
+		if err := errors.Join(err, derr); err != nil {
+			log.Warn("communities and conversations of an account going", "err", err)
 		}
 		return func() {
 			calls.DropUser(id)
 			for _, c := range cs {
 				hub.Publish(context.WithoutCancel(ctx), c.ID, ws.MemberRemove,
 					map[string]any{"community_id": c.ID, "user_id": id, "erased": true}, id)
+			}
+			for _, d := range ds {
+				if d.UserID != "" {
+					hub.ToUser(d.UserID, ws.MemberRemove, map[string]any{"community_id": "", "user_id": id, "erased": true})
+				}
 			}
 		}
 	}
@@ -254,7 +262,8 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		log.Info("GIFs on, through KLIPY")
 	}
 	gs := gifs.NewService(gp, log)
-	ms := messages.NewService(st, st, st, cs, gs)
+	ds := directs.NewService(st)
+	ms := messages.NewService(st, st, st, cs, ds, gs)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {
 		return wired{}, err
@@ -280,17 +289,14 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			return u.Name, err
 		},
 		Audience: cs.Audience,
-		Typing: func(ctx context.Context, me, channelID string) (string, error) {
-			c, err := ms.Typing(ctx, me, channelID)
-			return c.CommunityID, err
-		},
-		Voice: calls,
-		Log:   log})
+		Typing:   ms.Typing,
+		Voice:    calls,
+		Log:      log})
 	pushes := push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
 		ExternalOnly: cfg.LocalLoginOff, Log: log, Watching: hub.Watching})
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
-		Communities: cs, Channels: channels.NewService(st, cs), Messages: ms, Hub: hub, Push: pushes,
+		Communities: cs, Channels: channels.NewService(st, cs), Directs: ds, Messages: ms, Hub: hub, Push: pushes,
 		Voice: calls, GIFs: gs}
 	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
