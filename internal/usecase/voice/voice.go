@@ -1,6 +1,7 @@
 // Package voice holds the rules of voice channels: who may join one (its community's members, 25 at a time), one
 // call per person, mute and deafen, and who is talking. The SFU forwards the audio; this keeps who is where, in
-// memory only, and drops someone from the SFU the moment they lose the right to be there.
+// memory only, and drops someone from the SFU the moment they lose the right to be there. Two friends call each other in
+// their private conversation's own channel: who joins it empty rings the other, until they answer, decline or let it ring.
 package voice
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/limit"
 )
 
@@ -21,12 +23,17 @@ const (
 	MaxParticipants = 25
 	// joinsPerMinute is how many times a person may join in a minute: each join opens a peer connection.
 	joinsPerMinute = 10
+	// ringFor is how long a call rings before it ends unanswered.
+	ringFor = 45 * time.Second
 )
 
 var (
 	ErrFull = domain.Coded(domain.ErrConflict, "voice_channel_full", "this voice channel is full")
 	// ErrMoved ends a call its person joined again elsewhere: another tab, or another channel.
 	ErrMoved = domain.Coded(domain.ErrConflict, "voice_moved", "you joined voice somewhere else")
+	// ErrDeclined and ErrNoAnswer end a call the other person didn't take.
+	ErrDeclined = domain.Coded(domain.ErrConflict, "voice_declined", "the call was declined")
+	ErrNoAnswer = domain.Coded(domain.ErrConflict, "voice_no_answer", "no one answered")
 )
 
 // Client is the socket a call signals through, one per tab.
@@ -39,12 +46,14 @@ type Client struct {
 	Ended func(err error)
 }
 
-// Events tell a community's members online what changes in its voice channels.
+// Events tell a community's members online what changes in its voice channels, and a conversation's two in its call.
 type Events struct {
 	// State is someone joining, or their mute, deafen or talking changing.
 	State func(p domain.Participant)
 	// Left is someone leaving, for whatever reason.
 	Left func(communityID, channelID, userID string)
+	// Ring is p starting to call the other person of their conversation.
+	Ring func(p domain.Participant)
 }
 
 // call is a client in a voice channel.
@@ -61,6 +70,7 @@ type Service struct {
 	sfu         domain.SFU
 	channels    domain.ChannelRepository
 	communities *communities.Service
+	directs     *directs.Service
 	events      Events
 	joins       *limit.Limiter
 
@@ -73,13 +83,14 @@ type Service struct {
 	telling sync.Mutex
 }
 
-func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communities.Service, ev Events) *Service {
-	return &Service{sfu: sfu, channels: channels, communities: c, events: ev, joins: limit.New(joinsPerMinute, time.Minute),
+func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communities.Service, d *directs.Service, ev Events) *Service {
+	return &Service{sfu: sfu, channels: channels, communities: c, directs: d, events: ev, joins: limit.New(joinsPerMinute, time.Minute),
 		calls: map[string]*call{}}
 }
 
 // Join puts c's person in the voice channel, leaving the call they were in (on this client or another), and has the
-// SFU offer. Not found for a channel that isn't a voice channel of a community they are in.
+// SFU offer. Not found for a channel that isn't a voice channel of a community they are in, nor a private conversation of
+// theirs, whose call they join while friends: alone in it, they ring the other person.
 func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	if err := s.joins.Take(c.User); err != nil {
 		return err
@@ -90,16 +101,17 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	if err != nil {
 		return err
 	}
-	if ch.Kind != domain.ChannelVoice {
-		return domain.ErrNotFound
-	}
-	if _, err := s.communities.Member(ctx, c.User, ch.CommunityID); err != nil {
+	if err := s.mayJoin(ctx, c.User, ch); err != nil {
 		return err
 	}
 	n := 0
+	var rung *call
 	for _, k := range s.calls {
 		if k.p.ChannelID == channelID && k.p.UserID != c.User {
 			n++
+			if k.p.Ringing {
+				rung = k
+			}
 		}
 	}
 	if n >= MaxParticipants {
@@ -113,7 +125,8 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 		}
 	}
 	k := &call{c: c, peer: ids.New(), joined: time.Now(),
-		p: domain.Participant{CommunityID: ch.CommunityID, ChannelID: channelID, UserID: c.User, Name: c.Name}}
+		p: domain.Participant{CommunityID: ch.CommunityID, ChannelID: channelID, UserID: c.User, Name: c.Name,
+			Ringing: ch.CommunityID == "" && n == 0}}
 	if err := s.sfu.Join(channelID, k.peer, c.User, domain.PeerEvents{
 		Offer:   c.Offer,
 		Talking: func(on bool) { s.talking(c.ID, k.peer, on) },
@@ -123,6 +136,51 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	}
 	s.calls[c.ID] = k
 	s.state(k.p)
+	if rung != nil {
+		rung.p.Ringing = false
+		s.state(rung.p)
+	}
+	if k.p.Ringing {
+		p := k.p
+		s.told = append(s.told, func() { s.events.Ring(p) })
+		time.AfterFunc(ringFor, func() { s.unanswered(c.ID, k.peer) })
+	}
+	return nil
+}
+
+// mayJoin is nil when the user may join ch's call.
+func (s *Service) mayJoin(ctx context.Context, user string, ch domain.Channel) error {
+	if ch.CommunityID == "" {
+		return s.directs.Write(ctx, user, ch.ID)
+	}
+	if ch.Kind != domain.ChannelVoice {
+		return domain.ErrNotFound
+	}
+	_, err := s.communities.Member(ctx, user, ch.CommunityID)
+	return err
+}
+
+// unanswered ends the client's call if it rings still.
+func (s *Service) unanswered(clientID, peer string) {
+	s.mu.Lock()
+	defer s.unlock()
+	if k := s.current(clientID, peer); k != nil && k.p.Ringing {
+		s.drop(k, ErrNoAnswer)
+	}
+}
+
+// Decline ends the call ringing me in the conversation, if there is one still.
+func (s *Service) Decline(ctx context.Context, me, channelID string) error {
+	if _, err := s.directs.Get(ctx, me, channelID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.unlock()
+	for _, k := range s.calls {
+		if k.p.ChannelID == channelID && k.p.Ringing && k.p.UserID != me {
+			s.drop(k, ErrDeclined)
+		}
+	}
 	return nil
 }
 
@@ -261,6 +319,13 @@ func (s *Service) DropUser(userID string) {
 	s.dropWhere(func(p domain.Participant) bool { return p.UserID == userID })
 }
 
+// DropUnfriended ends the calls of the users' private conversations with someone who is no friend anymore.
+func (s *Service) DropUnfriended(ctx context.Context, userIDs ...string) {
+	s.dropWhere(func(p domain.Participant) bool {
+		return p.CommunityID == "" && slices.Contains(userIDs, p.UserID) && s.directs.Write(ctx, p.UserID, p.ChannelID) != nil
+	})
+}
+
 // DropChannel ends the calls in a channel deleted.
 func (s *Service) DropChannel(channelID string) {
 	s.dropWhere(func(p domain.Participant) bool { return p.ChannelID == channelID })
@@ -276,10 +341,28 @@ func (s *Service) Participants(ctx context.Context, me, communityID string) ([]d
 	if _, err := s.communities.Member(ctx, me, communityID); err != nil {
 		return nil, err
 	}
+	return s.where(func(p domain.Participant) bool { return p.CommunityID == communityID }), nil
+}
+
+// Directs are who is in the calls of my private conversations, me included, in the same order.
+func (s *Service) Directs(ctx context.Context, me string) ([]domain.Participant, error) {
+	ds, err := s.directs.List(ctx, me)
+	if err != nil {
+		return nil, err
+	}
+	mine := map[string]bool{}
+	for _, d := range ds {
+		mine[d.ChannelID] = true
+	}
+	return s.where(func(p domain.Participant) bool { return p.CommunityID == "" && mine[p.ChannelID] }), nil
+}
+
+// where are the participants matching, by channel then the order they joined.
+func (s *Service) where(match func(domain.Participant) bool) []domain.Participant {
 	s.mu.Lock()
 	var ks []call
 	for _, k := range s.calls {
-		if k.p.CommunityID == communityID {
+		if match(k.p) {
 			ks = append(ks, *k)
 		}
 	}
@@ -291,7 +374,7 @@ func (s *Service) Participants(ctx context.Context, me, communityID string) ([]d
 	for i, k := range ks {
 		out[i] = k.p
 	}
-	return out, nil
+	return out
 }
 
 // Calls is how many calls are open.

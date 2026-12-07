@@ -2,6 +2,7 @@ package voice
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -101,10 +102,13 @@ func (f *fakeSFU) count() int {
 	return len(f.peers)
 }
 
-// store holds the channels and who is a member of which community.
+// store holds the channels, who is a member of which community, and the two of each private conversation.
 type store struct {
 	domain.CommunityRepository
 	domain.ChannelRepository
+	domain.DirectRepository
+	directs  map[string][2]string // channel → its two
+	apart    bool                 // friends no more
 	mu       sync.Mutex
 	channels map[string]domain.Channel
 	members  map[string]bool // community/user
@@ -129,6 +133,30 @@ func (s *store) Member(_ context.Context, community, user string) (domain.Member
 	return domain.Member{CommunityID: community, UserID: user, Role: domain.RoleMember}, nil
 }
 
+func (s *store) Direct(_ context.Context, me, channel string) (domain.Direct, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if two, ok := s.directs[channel]; ok && slices.Contains(two[:], me) {
+		return domain.Direct{ChannelID: channel, Friends: !s.apart}, nil
+	}
+	return domain.Direct{}, domain.ErrNotFound
+}
+
+func (s *store) Directs(ctx context.Context, me string) (out []domain.Direct, err error) {
+	for channel := range s.directs {
+		if d, err := s.Direct(ctx, me, channel); err == nil {
+			out = append(out, d)
+		}
+	}
+	return append(out, domain.Direct{UserID: "pal"}), nil // a friend with no conversation yet
+}
+
+func (s *store) unfriend() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.apart = true
+}
+
 func (s *store) kick(community, user string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -140,6 +168,7 @@ type events struct {
 	mu    sync.Mutex
 	state []domain.Participant
 	left  []string
+	rings []string
 }
 
 func (e *events) Events() Events {
@@ -153,6 +182,11 @@ func (e *events) Events() Events {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.left = append(e.left, channel+"/"+user)
+		},
+		Ring: func(p domain.Participant) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.rings = append(e.rings, p.ChannelID+"/"+p.UserID)
 		},
 	}
 }

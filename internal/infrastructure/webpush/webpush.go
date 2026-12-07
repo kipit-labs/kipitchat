@@ -5,6 +5,7 @@ package webpush
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -90,8 +91,8 @@ func (s Sender) Send(ctx context.Context, v domain.VAPID, subject string, sub do
 	req.Header.Set("Authorization", token)
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", strconv.Itoa(60*60)) // a message an hour late is news no more
-	req.Header.Set("Urgency", "high")          // a mention is worth it on time
+	req.Header.Set("TTL", strconv.Itoa(int(cmp.Or(m.TTL, time.Hour).Seconds()))) // a message an hour late is news no more
+	req.Header.Set("Urgency", "high")                                            // a mention is worth it on time
 	hc := http.DefaultClient
 	if s.Client != nil {
 		hc = s.Client

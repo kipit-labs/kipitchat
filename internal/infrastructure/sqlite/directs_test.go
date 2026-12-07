@@ -221,7 +221,7 @@ func TestDirectsStoreFails(t *testing.T) {
 // Who is in a channel is asked at each write and push: never by reading every membership.
 func TestChannelMembersUseIndexes(t *testing.T) {
 	s := newStore(t)
-	for name, q := range map[string]string{"member": "SELECT " + memberOfChannel, "read": markRead, "unreads": unreads, "push": pushTargets} {
+	for name, q := range map[string]string{"member": "SELECT " + memberOfChannel, "read": markRead, "unreads": unreads, "push": pushTargets, "call": callTargets} {
 		var steps []struct {
 			ID, Parent, Notused int
 			Detail              string

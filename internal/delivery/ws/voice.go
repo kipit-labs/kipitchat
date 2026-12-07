@@ -68,6 +68,13 @@ func (c *conn) voice(ctx context.Context, t string, raw json.RawMessage) {
 		}
 	case VoiceLeave:
 		v.Leave(c.id)
+	case VoiceDecline:
+		var d struct {
+			ChannelID string `json:"channel_id"`
+		}
+		if err = decode(raw, &d); err == nil {
+			err = v.Decline(ctx, c.user, d.ChannelID)
+		}
 	default:
 		err = errInvalidFrame
 	}

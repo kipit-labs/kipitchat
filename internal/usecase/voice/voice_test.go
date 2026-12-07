@@ -9,6 +9,7 @@ import (
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/limit"
 )
 
@@ -20,16 +21,18 @@ type fixture struct {
 }
 
 // newFixture has community c1 with voice channels v1 and v2 and text channel t1, community c2 with voice channel w1;
-// ana and bo are members of c1, cy of c2.
+// ana and bo are members of c1, cy of c2; ana and bo
+// have private conversation d1.
 func newFixture() *fixture {
 	st := &store{channels: map[string]domain.Channel{
 		"v1": {ID: "v1", CommunityID: "c1", Kind: domain.ChannelVoice},
 		"v2": {ID: "v2", CommunityID: "c1", Kind: domain.ChannelVoice},
 		"t1": {ID: "t1", CommunityID: "c1", Kind: domain.ChannelText},
 		"w1": {ID: "w1", CommunityID: "c2", Kind: domain.ChannelVoice},
-	}, members: map[string]bool{"c1/ana": true, "c1/bo": true, "c2/cy": true}}
+		"d1": {ID: "d1", Kind: domain.ChannelText},
+	}, directs: map[string][2]string{"d1": {"ana", "bo"}}, members: map[string]bool{"c1/ana": true, "c1/bo": true, "c2/cy": true}}
 	f := &fixture{sfu: newFakeSFU(), st: st, ev: &events{}}
-	f.s = NewService(f.sfu, st, communities.NewService(st), f.ev.Events())
+	f.s = NewService(f.sfu, st, communities.NewService(st), directs.NewService(st), f.ev.Events())
 	return f
 }
 

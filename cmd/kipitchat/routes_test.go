@@ -117,6 +117,7 @@ var ownRoutes = map[string]access{
 	// Private conversations: yours; another's channel is not found (journey_directs_test.go).
 	"GET /api/directs":        member,
 	"PUT /api/directs/{user}": member,
+	"GET /api/directs/voice":  member,
 	// GIFs: the provider's, through the server, for the signed-in (journey_gifs_test.go).
 	"GET /api/gifs":               member,
 	"GET /api/gifs/{slug}/{file}": member,

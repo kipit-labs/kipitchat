@@ -250,7 +250,9 @@
     "kipitid_unavailable": "kipitid can't take this right now. Try again later.",
     "gifs_unavailable": "GIFs can't be reached right now. Try again later.",
     "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet.",
-    "not_friends": "You can only write to each other while you are friends."
+    "not_friends": "You can only write to each other while you are friends.",
+    "voice_declined": "They declined the call.",
+    "voice_no_answer": "No one answered."
   },
   "messages": {
     "list": "Messages in #{{channel}}",

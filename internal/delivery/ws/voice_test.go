@@ -94,7 +94,7 @@ func voiceHub(t *testing.T) (*voice.Service, *sfu, *httptest.Server) {
 	t.Helper()
 	f := &sfu{peers: map[string]domain.PeerEvents{}}
 	var h *Hub
-	v := voice.NewService(f, rooms{}, communities.NewService(rooms{}), voice.Events{
+	v := voice.NewService(f, rooms{}, communities.NewService(rooms{}), nil, voice.Events{
 		State: func(p domain.Participant) { h.Publish(context.Background(), p.CommunityID, VoiceState, p, "") },
 		Left: func(c, ch, u string) {
 			h.Publish(context.Background(), c, VoiceLeft, map[string]string{"channel_id": ch, "user_id": u}, "")
