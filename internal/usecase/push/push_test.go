@@ -53,6 +53,11 @@ func (f *fakeSubs) SavePushSubscription(_ context.Context, s domain.PushSubscrip
 	return f.err
 }
 
+// CallTargets answers as PushTargets does for message "call <channel> <caller>".
+func (f *fakeSubs) CallTargets(ctx context.Context, channel, caller string, ext bool) ([]domain.PushTarget, error) {
+	return f.PushTargets(ctx, "call "+channel+" "+caller, ext)
+}
+
 func (f *fakeSubs) DeletePushSubscription(_ context.Context, user, endpoint string) error {
 	f.subs = slices.DeleteFunc(f.subs, func(o domain.PushSubscription) bool { return o.UserID == user && o.Endpoint == endpoint })
 	return f.err
@@ -230,6 +235,21 @@ func TestSend(t *testing.T) {
 	nothing.Message("m1") // the API's tests run without pushes
 }
 
+// A call pushes who calls, in the other's language, unless they are looking at the conversation.
+func TestCall(t *testing.T) {
+	s, subs, sender, _ := newService(func(user, _ string) bool { return user == "cy" })
+	run(t, s)
+	for _, d := range []struct{ user, endpoint, lang string }{{"bo", "bo/1", "fr"}, {"bo", "bo/2", "en"}, {"cy", "cy/1", "en"}} {
+		subs.targets["call dm ana"] = append(subs.targets["call dm ana"], domain.PushTarget{Subscription: domain.PushSubscription{UserID: d.user,
+			Endpoint: d.endpoint}, Language: d.lang, ChannelID: "dm", AuthorName: "Ana", Call: true})
+	}
+	s.Call("dm", "ana")
+	s.Wait()
+	if got := sender.got(); !slices.Equal(got, []string{"bo/1 Ana | Vous appelle | /d/dm | channel-dm", "bo/2 Ana | Is calling you | /d/dm | channel-dm"}) {
+		t.Errorf("sent %q", got)
+	}
+}
+
 // Past Queue messages waiting, the oldest's pushes are dropped and the send goes on; stopped, the workers push nothing
 // more of what is queued, and nothing more is queued.
 func TestQueueFull(t *testing.T) {
@@ -239,8 +259,8 @@ func TestQueueFull(t *testing.T) {
 	for i := range Queue + 5 {
 		s.Message(fmt.Sprint("m", i))
 	}
-	if n, first := s.dropped.Load(), <-s.queue; n != 5 || first != "m5" {
-		t.Errorf("dropped %d, first left %s", n, first)
+	if n, first := s.dropped.Load(), <-s.queue; n != 5 || first.message != "m5" {
+		t.Errorf("dropped %d, first left %+v", n, first)
 	}
 	s.pending.Done()
 	ctx, cancel := context.WithCancel(ctx)

@@ -232,6 +232,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		}
 	}
 	fr := friendships{st, func(ids ...string) {
+		calls.DropUnfriended(context.WithoutCancel(ctx), ids...)
 		for _, id := range ids {
 			hub.ToUser(id, ws.Friends, struct{}{})
 		}
@@ -274,14 +275,16 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	}()
 	udp, tcp := room.Ports()
 	log.Info("voice listening", "udp", udp, "tcp", tcp, "public_ip", cfg.PublicIP)
-	calls = voice.NewService(room, st, cs, voice.Events{
+	var pushes *push.Service
+	calls = voice.NewService(room, st, cs, ds, voice.Events{
 		State: func(p domain.Participant) {
-			hub.Publish(context.WithoutCancel(ctx), p.CommunityID, ws.VoiceState, p, "")
+			hub.Publish(context.WithoutCancel(ctx), domain.Room(p.CommunityID, p.ChannelID), ws.VoiceState, p, "")
 		},
 		Left: func(community, channel, user string) {
-			hub.Publish(context.WithoutCancel(ctx), community, ws.VoiceLeft,
+			hub.Publish(context.WithoutCancel(ctx), domain.Room(community, channel), ws.VoiceLeft,
 				map[string]string{"community_id": community, "channel_id": channel, "user_id": user}, "")
 		},
+		Ring: func(p domain.Participant) { pushes.Call(p.ChannelID, p.UserID) },
 	})
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
@@ -292,7 +295,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		Typing:   ms.Typing,
 		Voice:    calls,
 		Log:      log})
-	pushes := push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
+	pushes = push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
 		ExternalOnly: cfg.LocalLoginOff, Log: log, Watching: hub.Watching})
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,

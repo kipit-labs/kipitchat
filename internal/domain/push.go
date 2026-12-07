@@ -37,6 +37,8 @@ type PushMessage struct {
 	Body  string `json:"body,omitempty"`
 	URL   string `json:"url,omitempty"`
 	Tag   string `json:"tag,omitempty"`
+	// TTL is how long a push service keeps it for a browser it can't reach; 0 for an hour.
+	TTL time.Duration `json:"-"`
 }
 
 // VAPID is the server's key pair push services know it by, base64url; the public key is the browser's
@@ -94,6 +96,8 @@ type PushTarget struct {
 	ChannelName   string
 	AuthorName    string
 	Body          string
+	// Call is a call from AuthorName rather than a message.
+	Call bool
 }
 
 // PushRepository keeps the browsers people get pushes on.
@@ -112,6 +116,9 @@ type PushRepository interface {
 	// of its community but its author, not banned, whose level for its channel (else for the community) is all, or
 	// mentions and it mentions them. None for a deleted message.
 	PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]PushTarget, error)
+	// CallTargets are the browsers callerID's call in the private conversation pushes to, as PushTargets: the other
+	// person's, unless they silenced it.
+	CallTargets(ctx context.Context, channelID, callerID string, externalOnly bool) ([]PushTarget, error)
 }
 
 // PushSender delivers Web Push messages; subject is who push services may contact (a mailto: or https: URL).

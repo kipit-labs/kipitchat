@@ -55,11 +55,11 @@ func TestSend(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.Client = srv.Client()
 	sub := domain.PushSubscription{Endpoint: srv.URL + "/push/abc", P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString([]byte("0123456789abcdef"))}
-	m := domain.PushMessage{Title: "Ana in #general", Tag: "channel-1"}
+	m := domain.PushMessage{Title: "Ana in #general", Tag: "channel-1", TTL: 45 * time.Second}
 	if err := s.Send(context.Background(), v, "https://chat.example", sub, m); err != nil {
 		t.Fatal(err)
 	}
-	if req.Header.Get("Content-Encoding") != "aes128gcm" || req.Header.Get("Urgency") != "high" || req.Header.Get("TTL") == "" {
+	if req.Header.Get("Content-Encoding") != "aes128gcm" || req.Header.Get("Urgency") != "high" || req.Header.Get("TTL") != "45" {
 		t.Errorf("headers: %v", req.Header)
 	}
 	// salt, record size, key id length, the sender's public key, then the record

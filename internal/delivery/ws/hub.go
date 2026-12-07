@@ -37,10 +37,12 @@ const (
 	VoiceCandidate = "voice.candidate"
 	VoiceMute      = "voice.mute"
 	VoiceLeave     = "voice.leave"
+	// VoiceDecline turns down the call ringing in a private conversation.
+	VoiceDecline = "voice.decline"
 	// VoiceOffer and VoiceEnd go to the socket of a call: the SFU's offer, and the call ending without it asking.
 	VoiceOffer = "voice.offer"
 	VoiceEnd   = "voice.end"
-	// VoiceState and VoiceLeft go to a community's members: someone joining or changing, someone leaving.
+	// VoiceState and VoiceLeft go to a community's members, or a conversation's two: someone joining or changing, someone leaving.
 	VoiceState = "voice.state"
 	VoiceLeft  = "voice.left"
 )

@@ -107,6 +107,10 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 		out, err := s.Directs.Open(r.Context(), a.me(r), r.PathValue("user"))
 		a.reply(w, http.StatusOK, out, err)
 	})
+	mux.HandleFunc("GET /api/directs/voice", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.Voice.Directs(r.Context(), a.me(r))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
 	mux.HandleFunc("GET /api/communities/{id}/voice", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Voice.Participants(r.Context(), a.me(r), r.PathValue("id"))
 		a.reply(w, http.StatusOK, nonNil(out), err)

@@ -134,3 +134,29 @@ func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly 
 	}
 	return out, nil
 }
+
+// callTargets reads the browsers of the other person than its caller in a conversation, as pushTargets does.
+const callTargets = `SELECT ps.*, u.language, coalesce(au.name, '') AS author_name
+	FROM channel_members AS mb
+	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
+	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
+	JOIN sessions AS se ON ` + liveSession + `
+	LEFT JOIN users AS au ON au.id = ?
+	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = mb.channel_id
+	WHERE mb.channel_id = ? AND mb.user_id != ? AND coalesce(np.level, mb.notify) = 'all'
+	ORDER BY ps.created_at, ps.id`
+
+func (s *Store) CallTargets(ctx context.Context, channelID, callerID string, externalOnly bool) ([]domain.PushTarget, error) {
+	var rows []struct {
+		pushTargetRow
+		AuthorName string
+	}
+	if err := s.db.NewRaw(callTargets, slices.Concat(live(externalOnly), []any{callerID, channelID, callerID})...).Scan(ctx, &rows); err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.PushTarget, len(rows))
+	for i, r := range rows {
+		out[i] = domain.PushTarget{Subscription: r.domain(), Language: r.Language, ChannelID: channelID, AuthorName: r.AuthorName, Call: true}
+	}
+	return out, nil
+}

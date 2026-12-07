@@ -23,6 +23,8 @@ const (
 	maxDeviceName = 100
 	// Queue is how many messages wait for their pushes at most: past it, a message's pushes are dropped.
 	Queue = 1024
+	// callTTL is how long a call is worth a push: about as long as it rings.
+	callTTL = 45 * time.Second
 	// workers send the queue's pushes, each to at most perMessage browsers at once.
 	workers     = 4
 	perMessage  = 8
@@ -39,7 +41,7 @@ const (
 // sender waits for a push service.
 type Service struct {
 	Options
-	queue   chan string
+	queue   chan job
 	pending sync.WaitGroup // queued and being sent
 	dropped atomic.Int64
 	// qmu orders Message and Run's end: once stopped, nothing is queued that Wait would wait for.
@@ -70,7 +72,7 @@ type Options struct {
 }
 
 func NewService(o Options) *Service {
-	return &Service{Options: o, queue: make(chan string, Queue), timeout: sendTimeout, deadline: messageTimeout}
+	return &Service{Options: o, queue: make(chan job, Queue), timeout: sendTimeout, deadline: messageTimeout}
 }
 
 // Devices is the key browsers subscribe with, and my browsers that get pushes.
@@ -121,10 +123,25 @@ func (s *Service) Unsubscribe(ctx context.Context, me, endpoint string) error {
 	return s.Subs.DeletePushSubscription(ctx, me, endpoint)
 }
 
+// job is what to push: a message, or caller's call in a private conversation.
+type job struct{ message, channel, caller string }
+
+func (s *Service) targets(ctx context.Context, j job) ([]domain.PushTarget, error) {
+	if j.caller != "" {
+		return s.Subs.CallTargets(ctx, j.channel, j.caller, s.ExternalOnly)
+	}
+	return s.Subs.PushTargets(ctx, j.message, s.ExternalOnly)
+}
+
+// Call queues the pushes of caller calling the other person of the conversation, as Message does a message's.
+func (s *Service) Call(channelID, caller string) { s.add(job{channel: channelID, caller: caller}) }
+
 // Message queues the pushes of a message just sent, and returns at once. With Queue messages waiting already, the
 // oldest's pushes are dropped: that message and its unreads are stored, only the notification is lost, and the newest
 // is the one people wait for. Once Run has stopped, Message queues nothing.
-func (s *Service) Message(id string) {
+func (s *Service) Message(id string) { s.add(job{message: id}) }
+
+func (s *Service) add(j job) {
 	if s == nil { // the API's tests run without pushes
 		return
 	}
@@ -135,17 +152,17 @@ func (s *Service) Message(id string) {
 	}
 	s.pending.Add(1)
 	select {
-	case s.queue <- id:
+	case s.queue <- j:
 		return
 	default:
 	}
 	select {
 	case old := <-s.queue:
 		s.pending.Done()
-		s.Log.Warn("push queue full: a message's pushes dropped", "message", old, "dropped", s.dropped.Add(1))
+		s.Log.Warn("push queue full: a message's pushes dropped", "message", old.message, "dropped", s.dropped.Add(1))
 	default: // a worker took it meanwhile
 	}
-	s.queue <- id // only Message adds, under qmu: there is room now
+	s.queue <- j // only add adds, under qmu: there is room now
 }
 
 // Run sends the queue's pushes until ctx ends; then the messages still queued push nothing.
@@ -155,9 +172,9 @@ func (s *Service) Run(ctx context.Context) {
 		wg.Go(func() {
 			for {
 				select {
-				case id := <-s.queue:
+				case j := <-s.queue:
 					if ctx.Err() == nil {
-						s.send(ctx, id)
+						s.send(ctx, j)
 					}
 					s.pending.Done()
 				case <-ctx.Done():
@@ -183,13 +200,13 @@ func (s *Service) Run(ctx context.Context) {
 // Wait returns once the messages queued so far are pushed.
 func (s *Service) Wait() { s.pending.Wait() }
 
-// send pushes message id to its targets, read now (membership, levels, sessions) and again every recheck browsers,
+// send pushes j to its targets, read now (membership, levels, sessions) and again every recheck browsers,
 // but those watching its channel, within messageTimeout. Failures are logged; browsers gone from their push service are
 // forgotten, push services failing again and again skipped for a while.
-func (s *Service) send(ctx context.Context, id string) {
+func (s *Service) send(ctx context.Context, j job) {
 	ctx, cancel := context.WithTimeout(ctx, s.deadline)
 	defer cancel()
-	targets, err := s.Subs.PushTargets(ctx, id, s.ExternalOnly)
+	targets, err := s.targets(ctx, j)
 	if err != nil || len(targets) == 0 {
 		if err != nil {
 			s.Log.Error("push targets", "err", err)
@@ -213,7 +230,7 @@ func (s *Service) send(ctx context.Context, id string) {
 			select {
 			case slots <- struct{}{}:
 			case <-ctx.Done():
-				s.Log.Warn("push: a message's fan-out took too long, the rest skipped", "message", id)
+				s.Log.Warn("push: a message's fan-out took too long, the rest skipped", "message", j.message)
 				return
 			}
 			if !s.hosts.allow(t.Subscription.Endpoint) {
@@ -226,7 +243,7 @@ func (s *Service) send(ctx context.Context, id string) {
 			})
 		}
 		if targets = targets[n:]; len(targets) > 0 {
-			if targets, err = s.still(ctx, id, targets); err != nil {
+			if targets, err = s.still(ctx, j, targets); err != nil {
 				s.Log.Error("push targets", "err", err)
 				return
 			}
@@ -234,10 +251,10 @@ func (s *Service) send(ctx context.Context, id string) {
 	}
 }
 
-// still is which of rest message id still pushes to: who was kicked or banned, signed out or muted it since, or the
+// still is which of rest j still pushes to: who was kicked or banned, signed out or muted it since, or the
 // message deleted, gets nothing more.
-func (s *Service) still(ctx context.Context, id string, rest []domain.PushTarget) ([]domain.PushTarget, error) {
-	now, err := s.Subs.PushTargets(ctx, id, s.ExternalOnly)
+func (s *Service) still(ctx context.Context, j job, rest []domain.PushTarget) ([]domain.PushTarget, error) {
+	now, err := s.targets(ctx, j)
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +295,13 @@ func subject(appURL string) string {
 // notice is what a push of t's message says, in the recipient's language: who wrote where, only who in a private
 // conversation, and the start of the message. One notification per channel: the next replaces it.
 func notice(t domain.PushTarget) domain.PushMessage {
+	if t.Call {
+		body := "Is calling you"
+		if t.Language == "fr" {
+			body = "Vous appelle"
+		}
+		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID, TTL: callTTL}
+	}
 	if t.CommunityID == "" {
 		return domain.PushMessage{Title: t.AuthorName, Body: excerpt(t.Body), URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
 	}

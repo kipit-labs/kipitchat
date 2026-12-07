@@ -1,6 +1,7 @@
 package domain
 
-// Participant is someone in a voice channel, as its community's members see them. Voice lives in memory only: it
+// Participant is someone in a voice channel, as its community's members see them, or in a private conversation's call
+// (CommunityID ""), as its two people do. Voice lives in memory only: it
 // means nothing after a restart.
 type Participant struct {
 	CommunityID string `json:"community_id"`
@@ -11,6 +12,8 @@ type Participant struct {
 	Deafened    bool   `json:"deafened"`
 	// Talking is whether their audio is loud now, read from the audio level each packet carries.
 	Talking bool `json:"talking"`
+	// Ringing is whether they call the other person of the conversation, who hasn't answered yet.
+	Ringing bool `json:"ringing"`
 }
 
 // Why the SFU ends a peer on its own.
