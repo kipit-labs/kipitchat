@@ -15,6 +15,8 @@ export default defineConfig({
   testMatch: "*.e2e.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // Playwright takes half the cores: on 16, 8 workers took over 8 GB of RAM and were slower than 4.
+  workers: process.env.CI ? undefined : 4,
   retries: 0, // a flaky test is a bug to fix, not to retry
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
