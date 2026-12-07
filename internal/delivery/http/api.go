@@ -12,6 +12,8 @@ import (
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/socialhttp"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
@@ -25,9 +27,12 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/voice"
 )
 
-// Codes the API itself answers with, next to domain.Codes, accounts.Codes and accountshttp.Codes; each needs a
-// translation under errors.<code> in web/src/locales.
+// Codes the API itself answers with, next to domain.Codes, accounts.Codes, accountshttp.Codes and social.Codes; each
+// needs a translation under errors.<code> in web/src/locales.
 var apiCodes []string
+
+// errKipitid is a friend action kipitid didn't take.
+var errKipitid = domain.Coded(domain.ErrUnavailable, "kipitid_unavailable", "kipitid didn't take this: try again later")
 
 // Services are the use cases the API serves.
 type Services struct {
@@ -50,8 +55,9 @@ type Services struct {
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
 	Poke http.HandlerFunc
-	// Kipitid is whether the provider is kipitid: its account page then links back here.
-	Kipitid bool
+	// Friends are kipitid's, and so nil when the provider isn't kipitid: there are none then. Its account page links back
+	// here.
+	Friends socialhttp.Service
 }
 
 type API struct {
@@ -60,7 +66,7 @@ type API struct {
 	log     *slog.Logger
 	limiter accountshttp.Limiter // forged sign-in callbacks, per network
 	oidc    *client.Client       // nil: no provider
-	kipitid bool
+	friends bool                 // connected to kipitid
 	hub     *ws.Hub
 	voice   *voice.Service
 	gifs    *gifs.Service
@@ -68,7 +74,7 @@ type API struct {
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), kipitid: s.Kipitid, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.Friends != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {
@@ -84,6 +90,12 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)
 	a.mountGIFs(mux, s.GIFs)
+	if s.Friends != nil {
+		socialhttp.Mount(mux, s.Friends, socialhttp.Options{
+			WriteError:  func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
+			CurrentUser: func(r *http.Request) (string, bool) { return a.me(r), true }, // none of them is public here
+		})
+	}
 	mux.HandleFunc("GET /api/communities/{id}/voice", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Voice.Participants(r.Context(), a.me(r), r.PathValue("id"))
 		a.reply(w, http.StatusOK, nonNil(out), err)
@@ -99,9 +111,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.Serv
 
 func (a *API) fail(w http.ResponseWriter, err error) {
 	var ce *domain.Error
+	var se *social.Error
 	switch {
 	case errors.As(err, &ce):
 		writeError(w, status(ce.Kind), ce.Code, ce.Msg, ce.Params)
+	case errors.As(err, &se):
+		writeError(w, status(se.Kind), se.Code, se.Msg, se.Params)
 	case domain.IsKind(err, domain.ErrUnauthorized):
 		writeError(w, http.StatusUnauthorized, accounts.ErrSignedOut.Code, accounts.ErrSignedOut.Msg, nil)
 	case domain.IsKind(err, domain.ErrInvalid):
@@ -110,6 +125,9 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, accountshttp.CodeNotFound, "not found", nil)
 	case domain.IsKind(err, domain.ErrConflict):
 		writeError(w, http.StatusConflict, accountshttp.CodeConflict, "already exists", nil)
+	case errors.As(err, new(*client.Error)), errors.As(err, new(*client.APIError)):
+		a.log.Warn("kipitid didn't take a friend action", "err", err)
+		writeError(w, status(errKipitid.Kind), errKipitid.Code, errKipitid.Msg, nil)
 	case errors.Is(err, context.Canceled):
 		// The client went away (a reload, a closed tab): nobody reads the answer.
 		a.log.Debug("request canceled", "err", err)
@@ -120,7 +138,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 	}
 }
 
-// status is the HTTP status of a coded error's kind, kipitchat's or the accounts module's.
+// status is the HTTP status of a coded error's kind, kipitchat's or a shared module's.
 func status(kind error) int {
 	switch {
 	case domain.IsKind(kind, domain.ErrUnauthorized):

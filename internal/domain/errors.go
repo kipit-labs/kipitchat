@@ -5,10 +5,11 @@ import (
 	"slices"
 
 	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/social"
 )
 
-// kind is a kind of failure the accounts module knows too, each by its own error: the store's errors of it match
-// theirs (errors.Is), so its rules need no mapping.
+// kind is a kind of failure the shared modules know too, each by its own error: the store's errors of it match
+// theirs (errors.Is), so their rules need no mapping.
 type kind struct {
 	msg  string
 	same []error
@@ -20,17 +21,17 @@ func newKind(msg string, same ...error) error { return &kind{msg, same} }
 
 // Kinds of failure; the API answers each with its own HTTP status.
 var (
-	ErrNotFound     = newKind("not found", accounts.ErrNotFound)
-	ErrConflict     = newKind("conflict", accounts.ErrConflict)
-	ErrUnauthorized = newKind("unauthorized", accounts.ErrUnauthorized)
+	ErrNotFound     = newKind("not found", accounts.ErrNotFound, social.ErrNotFound)
+	ErrConflict     = newKind("conflict", accounts.ErrConflict, social.ErrConflict)
+	ErrUnauthorized = newKind("unauthorized", accounts.ErrUnauthorized, social.ErrUnauthorized)
 	ErrForbidden    = newKind("forbidden", accounts.ErrForbidden)
-	ErrInvalid      = newKind("invalid input", accounts.ErrInvalid)
+	ErrInvalid      = newKind("invalid input", accounts.ErrInvalid, social.ErrInvalid)
 	ErrLimited      = newKind("too many attempts", accounts.ErrLimited)
 	// ErrUnavailable is the server too busy for it now: try again shortly.
 	ErrUnavailable = newKind("unavailable")
 )
 
-// IsKind is errors.Is(err, k) that also takes the accounts module's own errors of kind k, which don't know kipitchat's.
+// IsKind is errors.Is(err, k) that also takes the shared modules' own errors of kind k, which don't know kipitchat's.
 func IsKind(err, k error) bool {
 	if errors.Is(err, k) {
 		return true

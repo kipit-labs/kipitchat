@@ -233,7 +233,9 @@
     "gifs_off": "GIFs are off on this server.",
     "invalid_gif": "That GIF can't be found.",
     "gifs_busy": "Too many GIFs on their way: try again shortly.",
-    "gifs_unavailable": "GIFs can't be reached right now. Try again later."
+    "kipitid_unavailable": "kipitid can't take this right now. Try again later.",
+    "gifs_unavailable": "GIFs can't be reached right now. Try again later.",
+    "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
@@ -303,5 +305,25 @@
     "needsInstall": "On iPhone and iPad, add kipitchat to your home screen first, then turn notifications on from there.",
     "blocked": "Notifications are blocked for this site: allow them in your browser's settings.",
     "failed": "Couldn't change notifications on this device"
+  },
+  "friends": {
+    "title": "Friends",
+    "requests_one": "{{count}} request",
+    "requests_other": "{{count}} requests",
+    "linkTitle": "Your link",
+    "linkDescription": "Send it to someone so they can add you.",
+    "copy": "Copy your link",
+    "copied": "Link copied",
+    "addTitle": "Add a friend",
+    "addDescription": "Paste the link they sent you.",
+    "linkLabel": "Their link",
+    "notALink": "This isn't a friend link.",
+    "notFound": "Nobody has this link.",
+    "you": "This is your own link: send it to a friend."
+  },
+  "social": {
+    "friends": {
+      "unfriendDescription": "You can ask them again later."
+    }
   }
 }

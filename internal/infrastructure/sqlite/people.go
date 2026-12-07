@@ -9,10 +9,8 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/client"
-	"github.com/kipit-labs/kipitid/social"
 	"github.com/uptrace/bun"
 
-	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 )
 
@@ -108,22 +106,14 @@ func (p People) UserID(ctx context.Context, subject string) (string, error) {
 	var id string
 	err := p.s.db.NewSelect().Model((*identityRow)(nil)).Column("user_id").Where("issuer = ? AND subject = ?", p.issuer, subject).
 		Scan(ctx, &id)
-	return id, notFound(err)
+	return id, mapErr(err)
 }
 
 func (p People) Subject(ctx context.Context, userID string) (string, error) {
 	var subject string
 	err := p.s.db.NewSelect().Model((*identityRow)(nil)).Column("subject").Where("user_id = ? AND issuer = ?", userID, p.issuer).
 		Scan(ctx, &subject)
-	return subject, notFound(err)
-}
-
-// notFound is mapErr with the client's not found: social.ErrNotFound, which kipitchat's domain doesn't know.
-func notFound(err error) error {
-	if err = mapErr(err); domain.IsKind(err, domain.ErrNotFound) {
-		return social.ErrNotFound
-	}
-	return err
+	return subject, mapErr(err)
 }
 
 func (p People) Subjects(ctx context.Context) ([]string, error) {

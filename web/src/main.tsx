@@ -17,6 +17,7 @@ import { AdminInvites, AdminLayout, AdminMembers } from "./features/admin/Admin"
 import { Community } from "./features/communities/Community";
 import { Invite } from "./features/communities/Invite";
 import { CommunitySettings } from "./features/communities/settings/Settings";
+import { Friends } from "./features/friends/Friends";
 import { Home } from "./features/layout/Home";
 import { Me } from "./features/me/Me";
 
@@ -53,6 +54,7 @@ const router = createBrowserRouter([
     element: <App />,
     children: [
       { index: true, element: <Home /> },
+      { path: "friends/:person?", element: <Friends /> },
       { path: "settings", element: <Me /> },
       { path: "c/:community", element: <Community /> },
       { path: "c/:community/settings", element: <CommunitySettings /> },

@@ -72,6 +72,12 @@ Two layouts from one app, chosen by width.
   button on a phone.
 - Up to 25 people per voice channel in v1.
 
+### Friends
+- Friends are kipitid's, the same in every app: kipitchat copies them and sends it what you do. Without kipitid there
+  are none, and an account never linked to it has none (`friend_not_linked`).
+- `/friends` has your requests and friends, your link (`/friends/<your id>`) and a field for someone else's. A member
+  of a community opens it too.
+
 ### Push
 - Mentions (`@name`, `@everyone` from an admin or the owner, a reply to you) push to your devices by default; the
   bell of a community or a channel sets what pushes from it: every message, mentions, or nothing (a channel follows
@@ -186,7 +192,7 @@ web/                 React app, go:embed web/dist
   `github.com/pion/webrtc/v4` for voice.
 - SQLite via `modernc.org/sqlite` (no CGO), bun queries, goose migrations.
 - Accounts, sessions, invites, passkeys, mail: `kipitid/accounts` (see Shared accounts); kipitid sign-in:
-  `kipitid/client`; friends if ever needed: `kipitid/social`.
+  `kipitid/client`; friends: `kipitid/social`, its UI `@kipit-labs/social`.
 - Web Push from kipitfit (RFC 8291 + VAPID, stdlib).
 - React 19 + Vite + TypeScript, Tailwind v4, `@kipit-labs/kipitidy` imported per file, TanStack Query for HTTP data,
   react-router, a virtualized message list (`@tanstack/react-virtual`).
@@ -235,6 +241,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with is live (not expired, used in the last 7 days, and signed in at the provider when local sign-in is off: what the accounts module takes); the app subscribes it again on each load, so a new sign-in takes it over; 10 per person, subscribing one more drops the oldest; a 404, 410 or 403 (subscribed with other keys) from its push service deletes it |
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at, notify (all\|mentions\|none) | primary key (community_id, user_id); notify is the member's level for the community, default mentions; a nick comes when something shows one |
+| `friendships` | user_a, user_b, requested_by, accepted_at | kipitid's, one row per pair, the lower id first; only its sync writes them; kept when someone leaves kipitchat, gone with the person |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
@@ -259,6 +266,7 @@ JSON, session cookie, as kipitfit.
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
+| GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid only: `kipitid/social`'s routes; asking, accepting and unfriending go to kipitid, then pull |
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
@@ -286,6 +294,7 @@ the same tests as every other write. Every event goes to the community's members
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too) | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
+| `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, here or in another app: fetch them again | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `voice.join` | to the server | a member, for a voice channel of theirs: the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |

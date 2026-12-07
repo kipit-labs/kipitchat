@@ -6,6 +6,7 @@ import (
 	"time"
 
 	kipitidclient "github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/social"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -144,6 +145,36 @@ func (r telling) LeaveUser(ctx context.Context, id string) error {
 	if err == nil {
 		tell()
 		r.ended(ctx, id)
+	}
+	return err
+}
+
+// friendships is the store as kipitid's sync writes it, telling both people of each friendship that changes.
+type friendships struct {
+	social.Repo
+	tell func(userIDs ...string)
+}
+
+func (f friendships) CreateFriendship(ctx context.Context, fr social.Friendship) error {
+	err := f.Repo.CreateFriendship(ctx, fr)
+	if err == nil {
+		f.tell(fr.RequesterID, fr.AddresseeID)
+	}
+	return err
+}
+
+func (f friendships) AcceptFriendship(ctx context.Context, requesterID, addresseeID string, at time.Time) error {
+	err := f.Repo.AcceptFriendship(ctx, requesterID, addresseeID, at)
+	if err == nil {
+		f.tell(requesterID, addresseeID)
+	}
+	return err
+}
+
+func (f friendships) DeleteFriendship(ctx context.Context, a, b string) error {
+	err := f.Repo.DeleteFriendship(ctx, a, b)
+	if err == nil {
+		f.tell(a, b)
 	}
 	return err
 }

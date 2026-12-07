@@ -27,6 +27,8 @@ const (
 	Read = "read"
 	// Mention tells a person, on their sockets, that a message mentions them (on) or no longer does.
 	Mention = "mention"
+	// Friends tells both people of a friendship that it changed: asked, accepted or gone.
+	Friends = "friends"
 	Error   = "error"
 
 	// Voice frames from a client, for the call of its socket.

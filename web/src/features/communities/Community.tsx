@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -16,9 +16,11 @@ import {
 } from "@kipit-labs/kipitidy/responsive-sheet";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
+import { useFriendsOn, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { useHeadingFocus } from "@/lib/focus";
 import { setTitle } from "@/lib/title";
+import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
@@ -244,6 +246,17 @@ function Channels({ title, community, kind }: { title: string; community: Commun
   );
 }
 
+/** Leads to befriending the member, when friends are on; not for you. */
+function MemberLink({ id, children }: { id: string; children: ReactNode }) {
+  const me = useMe().id;
+  if (!useFriendsOn() || id === me) return children;
+  return (
+    <Link to={friendPath(id)} className="block rounded-md outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50">
+      {children}
+    </Link>
+  );
+}
+
 /** Who is in the community, the owner and admins first, with their role. */
 export function MemberList({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -254,10 +267,12 @@ export function MemberList({ id }: { id: string }) {
     <ul aria-label={t("home.members")} className="space-y-3">
       {q.data.map((m) => (
         <li key={m.user_id}>
-          <PersonRow
-            person={{ id: m.user_id, name: m.name }}
-            action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
-          />
+          <MemberLink id={m.user_id}>
+            <PersonRow
+              person={{ id: m.user_id, name: m.name }}
+              action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
+            />
+          </MemberLink>
         </li>
       ))}
     </ul>

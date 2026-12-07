@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
+import { socialKeys } from "@kipit-labs/social";
 
 import { useMe } from "@/lib/auth";
 import { Socket } from "@/lib/socket";
@@ -10,8 +11,8 @@ import { unreadsKey } from "./unreads";
 /**
  * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, unreads, who
  * is in voice, and a community one is put out of leaving at once. Back after a drop, the open channels start over from
- * their newest messages and the unreads and voice channels are fetched again, which catches up on what was missed
- * (the socket doesn't replay). A close checks the session.
+ * their newest messages and the unreads, friends and voice channels are fetched again, which catches up on what was
+ * missed (the socket doesn't replay). A close checks the session.
  */
 export function SocketProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -23,6 +24,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
           if (!again) return;
           void qc.resetQueries({ queryKey: ["messages"] });
           void qc.invalidateQueries({ queryKey: unreadsKey });
+          void qc.invalidateQueries({ queryKey: socialKeys.all });
           void qc.invalidateQueries({ predicate: (q) => q.queryKey[2] === "voice" });
         },
         onClose: () => void qc.invalidateQueries({ queryKey: ["auth"] }),

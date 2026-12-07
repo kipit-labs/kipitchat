@@ -17,6 +17,7 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts"
 	kipitidclient "github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/social"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitchat/internal/delivery/http"
@@ -121,7 +122,7 @@ type wired struct {
 // Nothing when the provider isn't kipitid, or there is none; an error when it can't be told (waiting for the issuer
 // first), or when kipitid's sync wrote the database, so the app doesn't run on a copy of kipitid's people that no
 // longer follows it.
-func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, ended func([]string), g gone) (*kipitidclient.Puller, error) {
+func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog.Logger, friendships social.Repo, ended func([]string), g gone) (*kipitidclient.Puller, error) {
 	people := watch(st.People(cfg.OIDCIssuer), ended, g)
 	// A database kipitid's sync wrote holds its people: their bans and deletions would no longer reach it.
 	disconnected := func() (*kipitidclient.Puller, error) {
@@ -149,9 +150,9 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	if !ok {
 		return disconnected()
 	}
-	puller := c.Puller(people, kipitid.NoFriendships{})
+	puller := c.Puller(people, friendships)
 	puller.Log = log
-	log.Info("connected to kipitid: its bans, sign-outs and deletions reach kipitchat")
+	log.Info("connected to kipitid: its friendships, bans, sign-outs and deletions reach kipitchat")
 	return puller, nil
 }
 
@@ -222,7 +223,12 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			}
 		}
 	}
-	puller, err := connect(ctx, cfg, st, log, func(ids []string) { hub.Recheck(ctx, ids) }, g)
+	fr := friendships{st, func(ids ...string) {
+		for _, id := range ids {
+			hub.ToUser(id, ws.Friends, struct{}{})
+		}
+	}}
+	puller, err := connect(ctx, cfg, st, log, fr, func(ids []string) { hub.Recheck(ctx, ids) }, g)
 	if err != nil {
 		return wired{}, err
 	}
@@ -296,7 +302,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			return acc.FinishLinks(ctx)
 		}
 		services.Poke = puller.Poke
-		services.Kipitid = true
+		services.Friends = kipitid.Friends{Friends: puller.Friends(social.NewService(fr, time.Now)), People: st.People(cfg.OIDCIssuer)}
 		go func() {
 			if err := app.sync(ctx); err != nil && ctx.Err() == nil {
 				log.Warn("kipitid's first sync", "err", err)

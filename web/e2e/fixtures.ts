@@ -46,6 +46,8 @@ type Fixtures = {
   admin: Page;
   /** A second fresh account, Bo, signed in on its own page in its own browser context. */
   bo: Page;
+  /** A fresh person of the fake kipitid, signed in on a page in a browser context of its own. */
+  fromKipitid: (name: string) => Promise<Page>;
   /** Whether the project runs at phone size. */
   phone: boolean;
 };
@@ -79,6 +81,18 @@ export const test = base.extend<Fixtures & { errors: string[] }>({
     await join(page, baseURL, "Bo");
     await use(page);
     await page.context().close();
+  },
+  fromKipitid: async ({ browser, baseURL, errors, isMobile }, use) => {
+    const pages: Page[] = [];
+    await use(async (name) => {
+      const page = await newPage(browser, baseURL, errors, isMobile);
+      pages.push(page);
+      await page.goto("/");
+      await signInAtProvider(page, `e2e-${crypto.randomUUID()}@e2e.test`, { name });
+      await expect(home(page)).toBeVisible();
+      return page;
+    });
+    for (const page of pages) await page.context().close();
   },
   phone: async ({ isMobile }, use) => use(isMobile),
   account: async ({ page, baseURL }, use) => {
@@ -130,4 +144,17 @@ export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Mai
 export async function openSettings(page: Page) {
   await mainNav(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+}
+
+/** The sign-in page's link to the fake kipitid (e2e/oidc.mjs). */
+export const provider = /^Continue with localhost:\d+$/;
+
+/** Signs in at the fake kipitid as email, from the sign-in page. */
+export async function signInAtProvider(page: Page, email: string, options: { name?: string; admin?: boolean } = {}) {
+  await page.getByRole("link", { name: provider }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  if (options.name) await page.getByLabel("Name").fill(options.name);
+  if (options.admin) await page.getByLabel("Admin of kipitchat").check();
+  await page.getByRole("button", { name: "Sign in" }).click();
 }

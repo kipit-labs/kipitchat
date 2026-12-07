@@ -148,7 +148,8 @@ minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries noth
   kept none.
 - **Deletion:** deleting the account at kipitid deletes the user here, with everything of theirs; a snapshot after
   kipitid is restored does too.
-- **Friendships:** kipitchat keeps none yet, so it drops them.
+- **Friendships:** kipitchat keeps a copy. Friend requests made here go to kipitid, and those made in another app come
+  here. Without kipitid there are no friends.
 
 Every person of kipitid's world is a user here, with no email until they sign in; they don't count as members.
 Deleting your account in kipitchat while linked to kipitid only leaves kipitchat: you stay a person of kipitid's world,
@@ -177,7 +178,7 @@ internal/
     security/              bcrypt password hashing, the sealing of authenticator apps' keys
     passkeys/              WebAuthn
     smtp/                  the mailer
-    kipitid/               kipitid's world for the accounts module: links, and the friendships it doesn't keep
+    kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
@@ -228,6 +229,9 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
+| GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; these four only when connected to kipitid |
+| GET | `/api/social/people/{id}` | session | A person and how you relate, `{user, relation}` |
+| PUT DELETE | `/api/social/friends/{id}` | session | Asks or accepts; unfriends, cancels or declines: at kipitid. `409 friend_not_linked` with an account not linked to it, `503 kipitid_unavailable` when it doesn't take it |
 | GET | `/api/unreads` | session | Yours in every text channel of your communities: `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
 | PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |
 | PUT | `/api/channels/{id}/notify` | member | `{level}`: `all`, `mentions`, `none`, or `""` to follow the community (`invalid_notify_level`). |

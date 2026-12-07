@@ -47,15 +47,16 @@ func (a *API) mountAccounts(mux *http.ServeMux, s Services) {
 }
 
 // state adds to the module's the provider people sign in at (its issuer URL: the sign-in page names its host),
-// connected to kipitid, kipitid's account page, which links back here, and whether GIFs are on.
+// connected to kipitid, that friends are on and kipitid's account page, which links back here, and whether GIFs are on.
 func (a *API) state(_ context.Context, st accounts.State[domain.User]) any {
 	out := struct {
 		accounts.State[domain.User]
 		OIDC    string `json:"oidc,omitempty"`
 		Account string `json:"account,omitempty"`
+		Friends bool   `json:"friends,omitempty"`
 		GIFs    bool   `json:"gifs,omitempty"`
-	}{State: st, OIDC: a.cfg.OIDCIssuer, GIFs: a.gifs.On()}
-	if a.kipitid {
+	}{State: st, OIDC: a.cfg.OIDCIssuer, Friends: a.friends, GIFs: a.gifs.On()}
+	if a.friends {
 		out.Account = strings.TrimSuffix(a.cfg.OIDCIssuer, "/") + "/account?" + url.Values{"from": {a.cfg.OIDCClientID}}.Encode()
 	}
 	return out
