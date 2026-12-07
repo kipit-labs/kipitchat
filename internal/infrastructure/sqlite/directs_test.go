@@ -179,25 +179,64 @@ func TestDirectNotJoined(t *testing.T) {
 	}
 }
 
+// An account linked to the very person it is friends with and writes to has no one else there: it is never its own
+// friend, and keeps what it wrote.
+func TestDirectHandedOverToItsOther(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, own := linked(t, s, "ana@example.com", "ana", "sub-ana").ID, newUser(t, s, "own")
+	isKind(t, "ana leaves", s.LeaveUser(ctx, ana), nil)
+	befriend(t, s, ana, own, true)
+	ch := open(t, s, own, ana)
+	write(t, s, ch, own, "hi")
+	isKind(t, "link", s.HandOver(ctx, accounts.ExternalIdentity{UserID: own, Issuer: idp, Subject: "sub-ana"}), nil)
+	if ds, err := s.Directs(ctx, own); err != nil || len(ds) != 1 || ds[0].ChannelID != ch || ds[0].UserID != "" || ds[0].Friends {
+		t.Errorf("own's = %+v, %v", ds, err)
+	}
+}
+
+// A database that fails says so: never an empty list, nor "not found", which the app would take for the truth.
+func TestDirectsStoreFails(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo := newUser(t, s, "ana"), newUser(t, s, "bo")
+	befriend(t, s, ana, bo, true)
+	ch := open(t, s, ana, bo)
+	msg := write(t, s, ch, bo, "hi")
+	_ = s.Close()
+	_, list := s.Directs(ctx, ana)
+	_, one := s.Direct(ctx, ana, ch)
+	_, opened := s.OpenDirect(ctx, ids.New(), ana, bo)
+	_, unread := s.Unreads(ctx, ana)
+	_, room := s.RoomIDs(ctx, ch)
+	_, messages := s.Messages(ctx, ch, "", "", 50)
+	for what, err := range map[string]error{"list": list, "one": one, "open": opened, "unreads": unread, "room": room, "messages": messages,
+		"read": s.MarkRead(ctx, ana, ch, msg), "mute": s.SetChannelNotify(ctx, ana, ch, domain.NotifyNone)} {
+		if err == nil || domain.IsKind(err, domain.ErrNotFound) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
 // Who is in a channel is asked at each write and push: never by reading every membership.
 func TestChannelMembersUseIndexes(t *testing.T) {
 	s := newStore(t)
 	for name, q := range map[string]string{"member": "SELECT " + memberOfChannel, "read": markRead, "unreads": unreads, "push": pushTargets} {
-		rows, err := s.db.DB.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+q, slices.Repeat([]any{"x"}, strings.Count(q, "?"))...)
-		if err != nil {
+		var steps []struct {
+			ID, Parent, Notused int
+			Detail              string
+		}
+		if err := s.db.NewRaw("EXPLAIN QUERY PLAN "+q, slices.Repeat([]any{"x"}, strings.Count(q, "?"))...).Scan(context.Background(), &steps); err != nil {
 			t.Fatal(err)
 		}
-		for rows.Next() {
-			var id, parent, unused int
-			var step string
-			if err := rows.Scan(&id, &parent, &unused, &step); err != nil {
-				t.Fatal(err)
-			}
+		if len(steps) == 0 {
+			t.Errorf("%s: no plan", name)
+		}
+		for _, step := range steps {
 			// The view's own rows (a, mb) are those of the channel or the person by then.
-			if strings.HasPrefix(step, "SCAN") && !slices.Contains([]string{"SCAN CONSTANT ROW", "SCAN a", "SCAN mb"}, step) {
-				t.Errorf("%s: %s", name, step)
+			if strings.HasPrefix(step.Detail, "SCAN") && !slices.Contains([]string{"SCAN CONSTANT ROW", "SCAN a", "SCAN mb"}, step.Detail) {
+				t.Errorf("%s: %s", name, step.Detail)
 			}
 		}
-		_ = rows.Close()
 	}
 }

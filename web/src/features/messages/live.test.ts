@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { keys } from "@/features/communities/api";
+import { directsKey } from "@/features/directs/api";
 
 import { flatten, messagesKey, messagesQuery, type Message, type Page, type Pages } from "./api";
 import { apply, live } from "./live";
@@ -46,6 +47,20 @@ describe("apply", () => {
     apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "me" } });
     expect(qc.getQueryState(keys.community("k"))?.isInvalidated).toBe(true);
     expect(qc.getQueryState(keys.communities)?.isInvalidated).toBe(true);
+  });
+
+  it("refreshes the conversations on a private message, a friend made or lost, and an account gone", () => {
+    const qc = client();
+    const stale = (f: Parameters<typeof apply>[2]) => {
+      qc.setQueryData(directsKey, []);
+      apply(qc, "me", f);
+      return qc.getQueryState(directsKey)?.isInvalidated;
+    };
+    expect(stale({ t: "message.new", d: { ...msg("2"), community_id: "" } })).toBe(true);
+    expect(stale({ t: "friends", d: null })).toBe(true);
+    expect(stale({ t: "member.remove", d: { community_id: "", user_id: "a", erased: true } })).toBe(true);
+    expect(stale({ t: "message.new", d: msg("3") })).toBe(false); // a community's
+    expect(stale({ t: "member.remove", d: { community_id: "k", user_id: "a" } })).toBe(false);
   });
 
   it("drops the messages of an account that went", () => {

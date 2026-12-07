@@ -18,8 +18,8 @@ import { Spinner } from "@kipit-labs/kipitidy/spinner";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { focusHeading } from "@/lib/focus";
 import { parse, plain } from "@/lib/markdown";
-import { manages, useMembers, type Channel, type CommunityWithChannels } from "@/features/communities/api";
 
 import { flatten, messagesApi, messagesKey, messagesQuery, removeMessage, type Message, type Pages } from "./api";
 import { Composer } from "./Composer";
@@ -32,16 +32,32 @@ const near = 600;
 /** How long someone shows as typing after their last word of it. */
 const typingFor = 6000;
 
+const nobody = () => false;
+
 /**
- * A text channel: its messages, newest at the bottom and loading more either way as it scrolls (at most CAP held), what
- * is said in it read out politely, who is typing, and the composer.
+ * A text channel, a community's or a private conversation: its messages, newest at the bottom and loading more either way as it scrolls (at most CAP held), what
+ * is said in it read out politely, who is typing, and the composer, or why there is none (closed).
  */
-export function TextChannel({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
+export function TextChannel({
+  id: channel,
+  labels,
+  mayDelete = false,
+  everyone = nobody,
+  closed,
+}: {
+  id: string;
+  /** What names the list and the composer, and what an empty channel says. */
+  labels: { list: string; empty: string; composer: string };
+  /** Whether you delete others' messages. */
+  mayDelete?: boolean;
+  /** Whether the author's @everyone mentions everyone. */
+  everyone?: (author: string) => boolean;
+  closed?: string;
+}) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useMe().id;
-  const q = useInfiniteQuery(messagesQuery(channel.id));
-  const roles = useMembers(community.id).data;
+  const q = useInfiniteQuery(messagesQuery(channel));
   const messages = useMemo(() => flatten(q.data), [q.data]);
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -54,9 +70,9 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   const stick = useRef(true);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
-  useReading(channel.id, hasNextPage ? undefined : messages.at(-1)?.id);
+  useReading(channel, hasNextPage ? undefined : messages.at(-1)?.id);
   // The line over the first message that came, from someone else, since the channel was last read.
-  const since = useNewSince(channel.id);
+  const since = useNewSince(channel);
   const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me)?.id : undefined;
   // Loads the next page at an end it is near; notes where it is, to stay there when pages come and go.
   const onScroll = useCallback(() => {
@@ -82,9 +98,9 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   }, [messages, onScroll]);
 
   const remove = useMutation({
-    mutationFn: (m: Message) => messagesApi.remove(channel.id, m.id),
+    mutationFn: (m: Message) => messagesApi.remove(channel, m.id),
     meta: { error: t("messages.deleteFailed") },
-    onSuccess: (_, m) => qc.setQueryData<Pages>(messagesKey(channel.id), (d) => removeMessage(d, m.id)),
+    onSuccess: (_, m) => qc.setQueryData<Pages>(messagesKey(channel), (d) => removeMessage(d, m.id)),
   });
   const loaded = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   // Scrolls to a message, takes the focus there (screen readers read it) and flashes it.
@@ -132,17 +148,16 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   const sent = () => {
     stick.current = true;
     // Written from far up: back to the newest, which has it.
-    if (hasNextPage) void qc.resetQueries({ queryKey: messagesKey(channel.id) });
+    if (hasNextPage) void qc.resetQueries({ queryKey: messagesKey(channel) });
   };
 
-  const role = (id: string) => roles?.find((r) => r.user_id === id)?.role;
   let list;
   if (q.isPending) list = <Loading className="flex-1 items-center" />;
   else if (q.isError) list = <p className="flex-1 p-6 text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
   else if (!messages.length)
     list = (
       <div className="flex flex-1 items-center justify-center p-6">
-        <EmptyState icon={MessagesSquare} title={t("messages.empty")} description={t("messages.emptyDescription", { channel: channel.name })} />
+        <EmptyState icon={MessagesSquare} title={t("messages.empty")} description={labels.empty} />
       </div>
     );
   else
@@ -152,7 +167,7 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
         <ol
           ref={box}
           onScroll={onScroll}
-          aria-label={t("messages.list", { channel: channel.name })}
+          aria-label={labels.list}
           className="flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2"
         >
           {messages.map((m, i) => (
@@ -163,8 +178,9 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
                 prev={messages[i - 1]}
                 fresh={m.id === firstNew}
                 mine={m.author_id === me}
-                mayDelete={manages(community.role)}
-                everyone={manages(role(m.author_id))}
+                mayWrite={!closed}
+                mayDelete={mayDelete}
+                everyone={everyone(m.author_id)}
                 actions={actions}
               />
             </Fragment>
@@ -177,26 +193,31 @@ export function TextChannel({ community, channel }: { community: CommunityWithCh
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {list}
-      <Live channel={channel.id} me={me} />
-      <Composer
-        channel={channel.id}
-        channelName={channel.name}
-        reply={reply}
-        editing={editing}
-        input={input}
-        onEditLast={editLast}
-        onSent={sent}
-        onDone={() => {
-          setReply(null);
-          setEditing(null);
-        }}
-      />
+      <Live channel={channel} me={me} />
+      {closed ? (
+        <p className="shrink-0 border-t p-4 text-center text-sm text-muted-foreground">{closed}</p>
+      ) : (
+        <Composer
+          channel={channel}
+          label={labels.composer}
+          reply={reply}
+          editing={editing}
+          input={input}
+          onEditLast={editLast}
+          onSent={sent}
+          onDone={() => {
+            setReply(null);
+            setEditing(null);
+          }}
+        />
+      )}
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent
           size="sm"
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            input.current?.focus();
+            if (input.current) input.current.focus();
+            else focusHeading(document.querySelector("main"));
           }}
         >
           <AlertDialogHeader>

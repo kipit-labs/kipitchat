@@ -11,7 +11,8 @@ import type { Message } from "./api";
 /** What pushes to you: every message, what mentions you, or nothing. A channel's "" follows its community. */
 export type NotifyLevel = "all" | "mentions" | "none";
 
-/** Where you are in a text channel: the last message read, whether one came after it, how many of those mention you. */
+/** Where you are in a text channel: the last message read, whether one came after it, how many of those mention you
+ * (each of them, in a private conversation, whose community_id is ""). */
 export type Unread = {
   community_id: string;
   channel_id: string;
@@ -36,7 +37,7 @@ export const unreadsApi = {
 
 export const unreadsKey = ["unreads"] as const;
 
-/** Your unreads in every text channel of your communities; the socket keeps them current, a reconnect refetches them. */
+/** Your unreads in every text channel of your communities and your conversations; the socket keeps them current, a reconnect refetches them. */
 export const useUnreads = () => useQuery({ queryKey: unreadsKey, queryFn: unreadsApi.list, staleTime: Infinity });
 
 /** list with channel's unread changed by f; unchanged when the channel isn't in it. */
@@ -48,10 +49,11 @@ function change(list: Unread[] | undefined, channel: string, f: (u: Unread) => U
 export const setUnread = (list: Unread[] | undefined, u: Unread) =>
   change(list, u.channel_id, (o) => (o.last_read_id > u.last_read_id ? o : u));
 
-/** list after a message: yours reads the channel up to it (as the server does), another's makes it unread. */
+/** list after a message: yours reads the channel up to it (as the server does), another's makes it unread, and counts
+ * in a private conversation. */
 export const onMessage = (list: Unread[] | undefined, m: Message, me: string) =>
   change(list, m.channel_id, (u) =>
-    m.author_id === me ? { ...u, last_read_id: m.id, unread: false, mentions: 0 } : m.id > u.last_read_id ? { ...u, unread: true } : u,
+    m.author_id === me ? { ...u, last_read_id: m.id, unread: false, mentions: 0 } : m.id > u.last_read_id ? { ...u, unread: true, mentions: u.mentions + (m.community_id ? 0 : 1) } : u,
   );
 
 /** list after a mention, or its taking back, of a message after the last read: the count follows. */
@@ -60,21 +62,22 @@ export const onMention = (list: Unread[] | undefined, e: Mention) =>
     e.message_id <= u.last_read_id ? u : e.on ? { ...u, unread: true, mentions: u.mentions + 1 } : { ...u, mentions: Math.max(0, u.mentions - 1) },
   );
 
-/** The badge of what list holds, for one community or all of them: mentions, and whether anything is unread. */
+/** The badge of what list holds, for one community (the conversations for "") or all of them: mentions, and whether anything is unread. */
 export function badge(list: Unread[] | undefined, community?: string) {
   let mentions = 0;
   let unread = false;
   for (const u of list ?? []) {
-    if (community && u.community_id !== community) continue;
+    if (community !== undefined && u.community_id !== community) continue;
     mentions += u.mentions;
     unread ||= u.unread;
   }
   return { mentions, unread };
 }
 
-/** What a badge says to screen readers: "2 mentions", "unread", or "" for nothing new. */
-export function unreadStatus(t: TFunction, b: { mentions: number; unread: boolean }) {
-  return b.mentions ? t("unreads.mentions", { count: b.mentions }) : b.unread ? t("unreads.unread") : "";
+/** What a badge says to screen readers: "2 mentions" ("2 unread messages" of a conversation), "unread", or "" for
+ * nothing new. */
+export function unreadStatus(t: TFunction, b: { mentions: number; unread: boolean }, direct = false) {
+  return b.mentions ? t(direct ? "unreads.messages" : "unreads.mentions", { count: b.mentions }) : b.unread ? t("unreads.unread") : "";
 }
 
 /** Shows your mentions, or that something is unread, in the tab's title. */

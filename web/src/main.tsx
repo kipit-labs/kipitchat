@@ -17,8 +17,8 @@ import { AdminInvites, AdminLayout, AdminMembers } from "./features/admin/Admin"
 import { Community } from "./features/communities/Community";
 import { Invite } from "./features/communities/Invite";
 import { CommunitySettings } from "./features/communities/settings/Settings";
+import { Directs } from "./features/directs/Directs";
 import { Friends } from "./features/friends/Friends";
-import { Home } from "./features/layout/Home";
 import { Me } from "./features/me/Me";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
@@ -53,7 +53,9 @@ const router = createBrowserRouter([
     path: "/",
     element: <App />,
     children: [
-      { index: true, element: <Home /> },
+      { index: true, element: <Directs /> },
+      { path: "d/:channel", element: <Directs /> },
+      { path: "d/with/:person", element: <Directs /> },
       { path: "friends/:person?", element: <Friends /> },
       { path: "settings", element: <Me /> },
       { path: "c/:community", element: <Community /> },

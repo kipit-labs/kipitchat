@@ -1,9 +1,10 @@
 import { Users } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, NavLink, useParams } from "react-router";
+import { Link, Navigate, NavLink, useParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@kipit-labs/kipitidy/badge";
+import { Button } from "@kipit-labs/kipitidy/button";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
@@ -15,6 +16,7 @@ import { ConnectionsList, FriendButton, useConnections, useProfile } from "@kipi
 import { ApiError } from "@/lib/api";
 import { useFriendsOn, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { directWith } from "@/features/directs/api";
 import { Page } from "@/features/layout/Layout";
 
 import { friendPath, idIn } from "./link";
@@ -75,7 +77,22 @@ function Found({ id }: { id?: string }) {
       </p>
     );
   if (!q.data) return <Loading />;
-  return <PersonRow person={q.data.user} action={<FriendButton person={q.data.user} relation={q.data.relation} />} />;
+  const { user, relation } = q.data;
+  return (
+    <PersonRow
+      person={user}
+      action={
+        <div className="flex gap-2">
+          {relation === "friends" && (
+            <Button asChild size="sm">
+              <Link to={directWith(user.id)}>{t("directs.write")}</Link>
+            </Button>
+          )}
+          <FriendButton person={user} relation={relation} />
+        </div>
+      }
+    />
+  );
 }
 
 /** The way to the friends page, with how many requests wait for you; nothing when friends are off. */

@@ -29,6 +29,10 @@ Two layouts from one app, chosen by width.
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
   screen, members behind a button. The voice bar sits at the foot of the channel list while connected; the voice
   channel's own page has the controls, push-to-talk a wide button to hold.
+- **Home (`/`)** — your private messages, the communities staying on the rail: the way to the friends page, then the
+  conversations, the latest first, with how many messages wait (on the rail too), then the friends without one. From
+  1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
+  leads to adding one; without kipitid, it says why there is none and leads to making a community.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
   the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
   a blobatar of the user id until there are pictures) in a left column, then the name and time; the next ones line up
@@ -77,6 +81,14 @@ Two layouts from one app, chosen by width.
   are none, and an account never linked to it has none (`friend_not_linked`).
 - `/friends` has your requests and friends, your link (`/friends/<your id>`) and a field for someone else's. A member
   of a community opens it too.
+
+### Private messages
+- Two friends write to each other in a conversation, a text channel of no community: replies, edits, GIFs, typing and
+  unreads as anywhere. It is made when one of them opens it, one per pair, and shows to the other once something is
+  written. Every message counts and pushes as a mention would; the conversation's bell can silence it. Without kipitid
+  there are no friends, so none of it.
+- Friends no more, both still read it and delete their own messages, and neither writes, edits or shows as typing
+  (`not_friends`).
 
 ### Push
 - Mentions (`@name`, `@everyone` from an admin or the owner, a reply to you) push to your devices by default; the
@@ -132,7 +144,7 @@ Two layouts from one app, chosen by width.
   (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
 
 ### Later, not in v1
-- Direct messages and group DMs (a channel with no community; the data model leaves room).
+- Group conversations, and private messages to people who aren't friends.
 - Pictures and files (local disk first, an S3 bucket later through the same media port as kipitfit).
 - Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
@@ -149,7 +161,7 @@ internal/
   config/            env → Config (KIPITCHAT_*)
   ids/               ULIDs
   domain/            entities, ports, coded errors, permission rules
-  usecase/           auth, communities, channels, messages (with reads), voice, push, exports
+  usecase/           auth, communities, channels, messages (with reads), directs, voice, push, exports
   infrastructure/
     sqlite/          bun models and repositories; WAL, 1 conn, goose, pre-migrate snapshot
       migrations/
@@ -160,13 +172,13 @@ internal/
     http/            net/http ServeMux, JSON, auth middleware
     ws/              the WebSocket: auth, the hub, events in and out
 web/                 React app, go:embed web/dist
-  src/features/      layout, communities, channels, messages, voice, me, auth, invites
+  src/features/      layout, communities, channels, messages, directs, friends, voice, me, auth, invites
   src/lib/           API client, socket client, markdown parser, unread store
 ```
 
 - **The hub** (`delivery/ws`) lives in memory: it knows which connections belong to which user. A handler that changed
-  something (`messages.Send`) publishes the event to the community; the hub reads the community's members from the
-  store at each event (`communities.Audience`), so someone kicked, banned or gone stops getting events at once, with no
+  something (`messages.Send`) publishes the event to a room (`domain.Room`): a community, or a private conversation
+  by its channel; the hub reads its people from the store at each event (`communities.Audience`), so someone kicked, banned or gone stops getting events at once, with no
   membership cache to fall behind. One replica, so no broker; the published voice port and the SQLite file force one
   replica anyway.
 - **Reconnects don't replay.** The socket sends `hello` after every connect; the client then refetches the open
@@ -244,7 +256,9 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `friendships` | user_a, user_b, requested_by, accepted_at | kipitid's, one row per pair, the lower id first; only its sync writes them; kept when someone leaves kipitchat, gone with the person |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
-| `channels` | community_id (NULL later for DMs), kind (text\|voice), name, position | |
+| `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
+| `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
+| `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
 | `messages` | channel_id, author_id, nonce, body, gif, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; a delete keeps the row with an empty body and no gif, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
 | `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
@@ -267,6 +281,8 @@ JSON, session cookie, as kipitfit.
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
 | GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid only: `kipitid/social`'s routes; asking, accepting and unfriending go to kipitid, then pull |
+| GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
+| PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
@@ -274,7 +290,7 @@ JSON, session cookie, as kipitfit.
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}` |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
-| GET | `/api/unreads` | signed in: yours in every text channel of your communities, `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
+| GET | `/api/unreads` | signed in: yours in every text channel of your communities and conversations (`community_id` `""`, each unread message of theirs a mention), `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
 | PUT | `/api/channels/{id}/read` | member: `{last_read_id}`, a message of that text channel; never moves back; answers your unread there, and sends it as `read` to your sockets |
 | PUT | `/api/channels/{id}/notify` | member: `{level}`, `all`, `mentions`, `none`, or `""` to follow the community; `204` |
 | PUT | `/api/communities/{id}/notify` | member: `{level}`, `all`, `mentions` or `none`; `204`; `GET /api/communities/{id}` gives yours as `notify` |
@@ -283,7 +299,8 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/ws` | signed in: the WebSocket, same origin only, signed in by the session cookie |
 
 Socket frames are JSON `{"t": "<type>", "d": {…}}`. Sending messages stays on HTTP, so it has status codes, retries and
-the same tests as every other write. Every event goes to the community's members online, read at the event.
+the same tests as every other write. Every event goes to the community's members online, read at the event; a private
+conversation's, with `community_id` `""`, to its two people.
 
 | Frame | Way | Who gets it, or may send it | Data |
 |---|---|---|---|
@@ -292,7 +309,7 @@ the same tests as every other write. Every event goes to the community's members
 | `message.edit` | to members | the same | the message |
 | `message.delete` | to members | the same | `{id, channel_id, community_id}` |
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
-| `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too) | `{community_id, user_id, erased?}` |
+| `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
 | `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, here or in another app: fetch them again | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
@@ -360,6 +377,9 @@ except after `4001`, and catches up over HTTP on `hello`.
   `\ < > " { } | ^` and backtick; or mailto. Both read whole characters (code points). The app sends bodies composed
   (NFC); the server compares names and mentions as written (`shortcut`: no Unicode normalization in Go without
   golang.org/x/text, so a name stored decomposed isn't matched).
+- **Private conversations** are their two people's: to anyone else, a community's owner or an instance admin, the
+  channel is `not_found`, and neither of the two deletes the other's messages. Friendship is read at each write, so an
+  unfriending, here or in another app, closes the conversation at once. `@name` and `@everyone` mention no one there.
 - **Unreads** never move back, are your own (another's channel or message is `not_found`), and show whatever the
   notify levels: those only choose what pushes.
 - **Push** goes out after the message is stored, from a queue of 1024 messages (past it the oldest message's pushes
@@ -476,7 +496,7 @@ One PR stack per phase.
    Tested on a real iPhone and Android phone before it's called done.
    `Permissions-Policy` in `internal/delivery/http/headers.go` says `microphone=()` until then: open it to `(self)`.
 6. **PWA polish** — install card, offline shell, server memory benchmarks.
-7. **After v1** — DMs, then pictures and files.
+7. **After v1** — private messages (done), calls from them, then pictures and files.
 
 ## Open questions
 

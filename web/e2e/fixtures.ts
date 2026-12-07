@@ -134,8 +134,14 @@ async function join(page: Page, baseURL: string | undefined, name: string): Prom
   return { email, name };
 }
 
-/** The signed-in app's first screen: the communities' column. */
-export const home = (page: Page) => page.getByRole("heading", { name: "Communities", level: 1 });
+/** The signed-in app's first screen: your private conversations. */
+export const home = (page: Page) => page.getByRole("heading", { name: "Messages", level: 1 });
+
+/** Makes the people of two of fromKipitid's pages friends, without going through the pages. */
+export async function befriend(a: Page, b: Page) {
+  const id = async (p: Page): Promise<string> => (await (await p.request.get("/api/auth/state")).json()).user.id;
+  for (const [from, to] of [[a, b], [b, a]]) expect((await from.request.put(`/api/social/friends/${await id(to)}`)).ok(), "befriend").toBeTruthy();
+}
 
 /** The app's nav landmark: the community rail. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true });

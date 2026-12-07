@@ -26,7 +26,7 @@ import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
-import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
@@ -147,7 +147,7 @@ export function Community() {
           </Tip>
         </header>
         {channel?.kind === "text" ? (
-          <TextChannel key={channel.id} community={c} channel={channel} />
+          <CommunityText key={channel.id} community={c} channel={channel} />
         ) : channel ? (
           <VoiceChannel key={channel.id} community={c} channel={channel} />
         ) : (
@@ -188,6 +188,24 @@ export function Community() {
         </ResponsiveSheetContent>
       </ResponsiveSheet>
     </div>
+  );
+}
+
+/** A text channel of the community's, where admins delete anyone's messages and mention everyone. */
+function CommunityText({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
+  const { t } = useTranslation();
+  const members = useMembers(community.id).data;
+  return (
+    <TextChannel
+      id={channel.id}
+      labels={{
+        list: t("messages.list", { channel: channel.name }),
+        empty: t("messages.emptyDescription", { channel: channel.name }),
+        composer: t("messages.composer", { channel: channel.name }),
+      }}
+      mayDelete={manages(community.role)}
+      everyone={(author) => manages(members?.find((m) => m.user_id === author)?.role)}
+    />
   );
 }
 

@@ -7,19 +7,33 @@
   },
   "nav": {
     "main": "Principal",
-    "home": "Accueil",
+    "home": "Messages",
     "settings": "Réglages",
     "admin": "Admin",
     "back": "Retour"
   },
   "home": {
-    "communities": "Communautés",
-    "noCommunity": "Aucune communauté pour l'instant",
-    "noCommunityDescription": "Les communautés que vous rejoignez et leurs salons s'affichent ici.",
     "noChannel": "Aucun salon ouvert",
     "noChannelDescription": "Choisissez un salon pour le lire et y écrire.",
-    "members": "Membres",
-    "noMembers": "Les membres de la communauté s'affichent ici."
+    "members": "Membres"
+  },
+  "directs": {
+    "title": "Messages",
+    "none": "Personne à qui écrire pour l'instant",
+    "noneDescription": "Les messages privés sont entre amis : ajoutez-en un pour lui écrire.",
+    "off": "Pas de messages privés ici",
+    "offDescription": "Ils sont entre amis, que kipitid garde, et ce serveur n'y est pas connecté. Discutez plutôt dans une communauté.",
+    "noneOpen": "Aucune conversation ouverte",
+    "noneOpenDescription": "Choisissez un ami pour lui écrire.",
+    "notFound": "Conversation introuvable",
+    "notFoundDescription": "Elle n'existe plus, ou n'est pas la vôtre.",
+    "back": "Retour à vos messages",
+    "write": "Écrire",
+    "list": "Messages avec {{name}}",
+    "composer": "Écrire à {{name}}",
+    "emptyDescription": "Écrivez le premier message à {{name}}.",
+    "notFriends": "Vous et {{name}} n'êtes plus amis : vous ne pouvez plus vous écrire.",
+    "deleted": "Ce compte a été supprimé : vous pouvez toujours lire ce que vous avez écrit."
   },
   "install": {
     "title": "Installer kipitchat",
@@ -294,7 +308,10 @@
     "unread": "non lu",
     "mentions_one": "{{count}} mention",
     "mentions_many": "{{count}} de mentions",
-    "mentions_other": "{{count}} mentions"
+    "mentions_other": "{{count}} mentions",
+    "messages_one": "{{count}} message non lu",
+    "messages_many": "{{count}} de messages non lus",
+    "messages_other": "{{count}} messages non lus"
   },
   "notify": {
     "title": "Notifications",
@@ -333,7 +350,7 @@
   },
   "social": {
     "friends": {
-      "unfriendDescription": "Vous pourrez lui refaire une demande plus tard."
+      "unfriendDescription": "Vous ne pourrez plus vous écrire. Votre conversation reste lisible."
     }
   }
 }
