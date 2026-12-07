@@ -22,7 +22,7 @@ import { setTitle } from "@/lib/title";
 import { TextChannel } from "@/features/messages/Channel";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
-import { VoiceBar, VoiceChannel, VoicePeople } from "@/features/voice/Voice";
+import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
 import { keys, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
@@ -211,6 +211,16 @@ function Channels({ title, community, kind }: { title: string; community: Commun
         {channels.map((ch) => {
           const u = unreads?.find((x) => x.channel_id === ch.id);
           const status = u ? unreadStatus(t, u) : "";
+          if (kind === "voice")
+            return (
+              <li key={ch.id}>
+                <VoiceChannelButton community={community.id} channel={ch} className={channelLink}>
+                  <ChannelIcon channel={ch} />
+                  <span className="flex-1 truncate">{ch.name}</span>
+                </VoiceChannelButton>
+                <VoicePeople community={community.id} channel={ch} />
+              </li>
+            );
           return (
             <li key={ch.id}>
               <NavLink
@@ -226,7 +236,6 @@ function Channels({ title, community, kind }: { title: string; community: Commun
                   </Badge>
                 )}
               </NavLink>
-              {kind === "voice" && <VoicePeople community={community.id} channel={ch} />}
             </li>
           );
         })}

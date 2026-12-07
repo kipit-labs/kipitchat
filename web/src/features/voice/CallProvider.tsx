@@ -3,14 +3,8 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { useSocket } from "@/features/messages/live";
 
 import { Call, pttKey } from "./call";
+import { microphone } from "./microphone";
 import { CallContext } from "./useCall";
-
-/** The microphone, with the browser's echo cancelling: a call with speakers needs it. */
-function microphone() {
-  if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined")
-    return Promise.reject(new TypeError("no WebRTC"));
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-}
 
 /**
  * Holds the tab's voice call, under the socket that signals it, and plays the others' audio: the call goes on from

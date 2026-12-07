@@ -186,6 +186,26 @@ func TestVoiceFrames(t *testing.T) {
 	}
 }
 
+// A move refused ends the call it was moving from too: the client let go of it on voice.end, so its person isn't left
+// in a channel they no longer hear.
+func TestVoiceMoveRefused(t *testing.T) {
+	v, _, srv := voiceHub(t)
+	alice := dial(t, srv, "alice")
+	send(t, alice, `{"t":"voice.join","d":{"channel_id":"v"}}`)
+	_ = nextv(t, alice) // the offer
+	_ = nextv(t, alice) // her state
+	send(t, alice, `{"t":"voice.join","d":{"channel_id":"nope"}}`)
+	if f := nextv(t, alice); f.T != VoiceLeft {
+		t.Errorf("left: %+v", f)
+	}
+	if f := nextv(t, alice); f.T != VoiceEnd || f.D["code"] != "not_found" {
+		t.Errorf("end: %+v", f)
+	}
+	if n := v.Calls(); n != 0 {
+		t.Errorf("%d calls", n)
+	}
+}
+
 func TestVoiceLimits(t *testing.T) {
 	v, f, srv := voiceHub(t)
 	alice := dial(t, srv, "alice")

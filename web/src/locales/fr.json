@@ -57,6 +57,8 @@
   },
   "voice": {
     "join": "Rejoindre le vocal",
+    "joinChannel": "Rejoindre {{name}}",
+    "openChannel": "Ouvrir {{name}}",
     "joining": "Connexion…",
     "reconnecting": "Reconnexion…",
     "connected": "Connecté",
@@ -89,6 +91,20 @@
       "device_lost": "Le micro a été débranché : vous avez quitté l'appel.",
       "unsupported": "Ce navigateur ne peut pas passer d'appels vocaux."
     }
+  },
+  "microphone": {
+    "title": "Micro",
+    "description": "Celui des appels sur cet appareil.",
+    "device": "Micro",
+    "default": "Celui par défaut du navigateur",
+    "test": "Tester",
+    "stop": "Arrêter le test",
+    "idle": "Testez-le pour voir votre volume.",
+    "speak": "Dites quelque chose…",
+    "heard": "On vous entend.",
+    "hear": "S'entendre pendant le test",
+    "hearHint": "Avec un casque : des haut-parleurs siffleraient.",
+    "level": "Volume"
   },
   "roles": {
     "owner": "Propriétaire",

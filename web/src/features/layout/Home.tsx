@@ -10,6 +10,7 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 import { communitiesApi, initials, keys } from "@/features/communities/api";
 import { CreateCommunity } from "@/features/communities/Rail";
 import { InstallCard } from "@/features/pwa/InstallCard";
+import { VoiceBar } from "@/features/voice/Voice";
 
 /**
  * Home: your communities, and from lg the empty channel and members columns beside them (members toggled). On phones
@@ -53,6 +54,7 @@ export function Home() {
             )
           )}
         </div>
+        <VoiceBar />
       </section>
       <section aria-labelledby="channel-title" className="hidden min-w-0 flex-1 flex-col lg:flex">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">

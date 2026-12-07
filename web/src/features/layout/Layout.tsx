@@ -17,6 +17,7 @@ import { CommunityRail, RailLink } from "@/features/communities/Rail";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
 import { CallProvider } from "@/features/voice/CallProvider";
+import { VoiceBar } from "@/features/voice/Voice";
 
 /**
  * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
@@ -91,20 +92,24 @@ export function Layout() {
   );
 }
 
-/** A page beside the rail, scrolling on its own; on phones, where it is full screen, with the way back first. */
+/** A page beside the rail, scrolling on its own, the call docked under it; on phones, where it is full screen, with
+ * the way back first. */
 export function Page({ children, back = "/" }: { children: ReactNode; back?: string }) {
   const { t } = useTranslation();
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-5xl px-4 pt-6 pb-8 lg:px-8">
-        <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden">
-          <Link to={back}>
-            <ArrowLeft data-icon="inline-start" />
-            {t("nav.back")}
-          </Link>
-        </Button>
-        {children}
+    <>
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-5xl px-4 pt-6 pb-8 lg:px-8">
+          <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden">
+            <Link to={back}>
+              <ArrowLeft data-icon="inline-start" />
+              {t("nav.back")}
+            </Link>
+          </Button>
+          {children}
+        </div>
       </div>
-    </div>
+      <VoiceBar />
+    </>
   );
 }
