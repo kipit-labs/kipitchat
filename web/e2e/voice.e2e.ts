@@ -140,7 +140,10 @@ test.describe("voice", () => {
     await page.getByRole("button", { name: "Stop the test" }).click();
     await expect(page.getByText("Test it to see how loud you are.")).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "Microphone" })).toContainText("Fake");
+    // Still the one picked once the browser listed them all, under the new ids it gives at each load in a private window.
+    await page.getByRole("combobox", { name: "Microphone" }).click();
+    await expect(page.getByRole("option", { name: /Fake/ })).toHaveCount(2);
+    await expect(page.getByRole("option", { name: /Fake/ }).last()).toHaveAttribute("aria-selected", "true");
   });
 
   // The microphone refused or missing: the call says so, in words.

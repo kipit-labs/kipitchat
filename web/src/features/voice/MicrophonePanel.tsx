@@ -14,7 +14,7 @@ import {
 
 import { mediaError, type CallError } from "./call";
 import { callError } from "./errors";
-import { loudness, microphone, microphones, pickedMicrophone, pickMicrophone, stop, TALKING, type Microphone } from "./microphone";
+import { amongst, loudness, microphone, microphones, pickedMicrophone, pickMicrophone, stop, TALKING, type Microphone } from "./microphone";
 import { useCall } from "./useCall";
 
 /** The select's value for the browser's default: it takes no empty one. */
@@ -78,7 +78,7 @@ export function MicrophonePanel() {
     <div className="space-y-4">
       <FloatingSelect
         label={t("microphone.device")}
-        value={list.find((d) => d.id === picked?.id)?.id ?? DEFAULT}
+        value={amongst(list, picked)?.id ?? DEFAULT}
         onValueChange={pick}
         options={[{ value: DEFAULT, label: t("microphone.default") }, ...list.map((d) => ({ value: d.id, label: d.name }))]}
       />

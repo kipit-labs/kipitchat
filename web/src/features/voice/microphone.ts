@@ -21,14 +21,19 @@ export function pickMicrophone(m: Microphone | undefined) {
   }
 }
 
+/** The one picked among those listed: by its name where its id changed, as at each visit in a private window. */
+export const amongst = (list: Microphone[], picked: Microphone | undefined) =>
+  list.find((m) => m.id === picked?.id) ?? list.find((m) => m.name === picked?.name);
+
 /**
  * The microphone picked, with the browser's echo cancelling: a call with speakers needs it. One unplugged since gives
  * the default (the id is a wish, not exact).
  */
-export function microphone(): Promise<MediaStream> {
+export async function microphone(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined")
-    return Promise.reject(new TypeError("no WebRTC"));
-  const id = pickedMicrophone()?.id;
+    throw new TypeError("no WebRTC");
+  const picked = pickedMicrophone();
+  const id = picked && (amongst(await microphones().catch(() => []), picked) ?? picked).id;
   return navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id && { deviceId: id }) },
   });

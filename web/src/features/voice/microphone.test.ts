@@ -50,6 +50,16 @@ describe("the microphone picked", () => {
     expect(pickedMicrophone()).toBeUndefined();
   });
 
+  it("is known by its name once the browser changed its id, as at each visit in a private window", async () => {
+    const asked = stub();
+    pickMicrophone({ id: "before", name: "USB" });
+    await microphone();
+    expect(asked.mock.lastCall![0].audio).toMatchObject({ deviceId: "usb" });
+    pickMicrophone({ id: "before", name: "Unplugged" });
+    await microphone();
+    expect(asked.mock.lastCall![0].audio).toMatchObject({ deviceId: "before" });
+  });
+
   it("is the default where storage is blocked, and refused without WebRTC", async () => {
     const blocked = () => {
       throw new Error("blocked");
