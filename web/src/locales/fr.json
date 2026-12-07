@@ -237,7 +237,9 @@
     "gifs_off": "Les GIF sont désactivés sur ce serveur.",
     "invalid_gif": "Ce GIF est introuvable.",
     "gifs_busy": "Trop de GIF en cours de chargement : réessayez dans un instant.",
-    "gifs_unavailable": "Les GIF sont injoignables pour le moment. Réessayez plus tard."
+    "kipitid_unavailable": "kipitid ne peut pas prendre ce changement pour l'instant. Réessayez plus tard.",
+    "gifs_unavailable": "Les GIF sont injoignables pour le moment. Réessayez plus tard.",
+    "friend_not_linked": "Les amis sont gérés par kipitid, et l'un de vous ne s'est pas encore connecté avec."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
@@ -311,5 +313,26 @@
     "needsInstall": "Sur iPhone et iPad, ajoutez d'abord kipitchat à l'écran d'accueil, puis activez les notifications depuis là.",
     "blocked": "Les notifications sont bloquées pour ce site : autorisez-les dans les réglages du navigateur.",
     "failed": "Impossible de changer les notifications sur cet appareil"
+  },
+  "friends": {
+    "title": "Amis",
+    "requests_one": "{{count}} demande",
+    "requests_many": "{{count}} demandes",
+    "requests_other": "{{count}} demandes",
+    "linkTitle": "Votre lien",
+    "linkDescription": "Envoyez-le à quelqu'un pour qu'il puisse vous ajouter.",
+    "copy": "Copier votre lien",
+    "copied": "Lien copié",
+    "addTitle": "Ajouter un ami",
+    "addDescription": "Collez le lien qu'on vous a envoyé.",
+    "linkLabel": "Son lien",
+    "notALink": "Ce n'est pas un lien d'ami.",
+    "notFound": "Personne n'a ce lien.",
+    "you": "C'est votre propre lien : envoyez-le à un ami."
+  },
+  "social": {
+    "friends": {
+      "unfriendDescription": "Vous pourrez lui refaire une demande plus tard."
+    }
   }
 }

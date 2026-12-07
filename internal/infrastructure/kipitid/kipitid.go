@@ -26,7 +26,7 @@ type Kipitid struct {
 
 var _ accounts.Kipitid[domain.User] = Kipitid{}
 
-// Linked tells kipitid the account is linked (with no friendships to push), then pulls: the client pulls only when
+// Linked tells kipitid the account is linked (kipitid made the friendships it has: nothing new to push), then pulls: the client pulls only when
 // the push merged something, and kipitid's profile must reach the account while its link is still owed.
 func (k Kipitid) Linked(ctx context.Context, userID string) error {
 	if _, err := k.Puller.Linked(ctx, userID); err != nil {

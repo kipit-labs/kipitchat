@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createContext, use } from "react";
+import { socialKeys } from "@kipit-labs/social";
 
 import type { Frame, Socket } from "@/lib/socket";
 import { keys } from "@/features/communities/api";
@@ -62,6 +63,9 @@ export function apply(qc: QueryClient, me: string, f: Frame) {
       qc.setQueryData<Pages>(messagesKey(m.channel_id), (d) => removeMessage(d, m.id));
       break;
     }
+    case "friends":
+      void qc.invalidateQueries({ queryKey: socialKeys.all });
+      break;
     case "member.remove": {
       const r = f.d as Removed;
       if (r.erased) qc.setQueriesData<Pages>({ queryKey: ["messages"] }, (d) => removeAuthor(d, r.user_id));

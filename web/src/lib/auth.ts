@@ -12,3 +12,6 @@ export const signedOutPaths = ["/register", "/forgot-password", "/link-account"]
 export function useMe(): User {
   return useQuery(authQuery).data!.user!;
 }
+
+/** Whether friends are on: they are kipitid's, so only connected to it. */
+export const useFriendsOn = () => !!useQuery(authQuery).data?.friends;

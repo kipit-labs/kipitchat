@@ -22,9 +22,9 @@ linters:
         domain:
           list-mode: strict
           files: ["**/internal/domain/**"]
-          # The shared accounts rules: standard library only, like domain. Not accountshttp (HTTP) nor accountstest ($
-          # matches the package alone).
-          allow: [$gostd, github.com/kipit-labs/kipitid/accounts$]
+          # The shared accounts and friends rules: standard library only, like domain. Not accountshttp, socialhttp (HTTP)
+          # nor their tests' packages ($ matches the package alone).
+          allow: [$gostd, github.com/kipit-labs/kipitid/accounts$, github.com/kipit-labs/kipitid/social$]
         usecase:
           list-mode: strict
           files: ["**/internal/usecase/**"]

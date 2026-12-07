@@ -10,7 +10,8 @@ import (
 )
 
 // HandOver links i to account i.UserID in place of the person kipitid's sync made for i, who never signed in here, if
-// any: their profile, kipitid's, becomes the account's, in this transaction, so no later sync has to bring it back.
+// any: their profile and friendships, kipitid's, become the account's, in this transaction, so no later sync has to
+// bring them back.
 // The account then owes kipitid the link.
 func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -29,6 +30,9 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 			if _, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("author_id = ?", i.UserID).Where("author_id = ?", person.ID).
 				Exec(ctx); err != nil {
 				return mapErr(err)
+			}
+			if err := moveFriendships(ctx, tx, person.ID, i.UserID); err != nil {
+				return err
 			}
 			if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", person.ID).Exec(ctx); err != nil {
 				return mapErr(err)
@@ -58,8 +62,8 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 }
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
-// person, with their identity and their community bans; the communities they own pass on (handOnOwned) (leaving
-// kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied and their mentions, read
+// person, with their identity, their friendships (kipitid's) and their community bans; the communities they own pass
+// on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied and their mentions, read
 // states, notify levels and push subscriptions go, as on every deletion (eraseUser): what they had on kipitchat goes.
 // An account with no identity is only deleted. One transaction reads the identities and decides, so a link at the
 // same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
@@ -87,6 +91,10 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := tx.NewSelect().Model(&bans).Where("user_id = ?", id).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
+		var fs []friendshipRow
+		if err := tx.NewSelect().Model(&fs).Where("? IN (user_a, user_b)", id).Scan(ctx); err != nil {
+			return mapErr(err)
+		}
 		if err := eraseUser(ctx, tx, id); err != nil {
 			return err
 		}
@@ -98,8 +106,16 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if _, err := tx.NewInsert().Model(&person).Exec(ctx); err != nil {
 			return mapErr(err)
 		}
-		if _, err := tx.NewInsert().Model(&is).Exec(ctx); err != nil || len(bans) == 0 {
+		if _, err := tx.NewInsert().Model(&is).Exec(ctx); err != nil {
 			return mapErr(err)
+		}
+		if len(fs) > 0 {
+			if _, err := tx.NewInsert().Model(&fs).Exec(ctx); err != nil {
+				return mapErr(err)
+			}
+		}
+		if len(bans) == 0 {
+			return nil
 		}
 		_, err := tx.NewInsert().Model(&bans).Exec(ctx)
 		return mapErr(err)

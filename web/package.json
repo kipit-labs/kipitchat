@@ -12,6 +12,7 @@
   "dependencies": {
     "@kipit-labs/accounts": "^0.2.1",
     "@kipit-labs/kipitidy": "0.7.0",
+    "@kipit-labs/social": "^0.1.2",
     "@tanstack/react-query": "^5.104.0",
     "i18next": "^26.4.2",
     "lucide-react": "^1.49.0",

@@ -1,19 +1,5 @@
-import type { Page } from "@playwright/test";
-
-import { expect, home, mainNav, openSettings, PASSWORD, test } from "./fixtures";
-
 // Signing in at the provider (e2e/oidc.mjs, a fake kipitid), next to passwords.
-const provider = /^Continue with localhost:\d+$/;
-
-/** Signs in at the fake kipitid as email, from the sign-in page. */
-async function signInAtProvider(page: Page, email: string, options: { name?: string; admin?: boolean } = {}) {
-  await page.getByRole("link", { name: provider }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
-  await page.getByLabel("Email").fill(email);
-  if (options.name) await page.getByLabel("Name").fill(options.name);
-  if (options.admin) await page.getByLabel("Admin of kipitchat").check();
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
+import { expect, home, mainNav, openSettings, PASSWORD, provider, signInAtProvider, test } from "./fixtures";
 
 test("a member signs in with kipitid, is admin by its groups, and signing out signs out of kipitid", async ({ page }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;

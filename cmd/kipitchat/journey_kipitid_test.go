@@ -87,14 +87,9 @@ func me(t *testing.T, c *client) user {
 }
 
 // The profile kipitid holds is edited on its account page and comes only from the sync: kipitchat refuses it.
-// Friendships at kipitid don't stall the sync: kipitchat keeps none.
 func TestJourneyKipitidProfile(t *testing.T) {
 	w := connected(t)
 	ana := w.signIn("sub-ana", "Ana")
-	w.signIn("sub-bo", "Bo")
-	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {
-		t.Fatal(err)
-	}
 	var st struct{ Account string }
 	want(t, "state", ana.do("GET", "/api/auth/state", nil, &st), http.StatusOK)
 	if st.Account != w.k.URL+"/account?from=kipitchat" {

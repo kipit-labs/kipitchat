@@ -14,6 +14,7 @@ import { useOnline } from "@/lib/online";
 import { rebindPush } from "@/lib/push";
 import { setTitle } from "@/lib/title";
 import { CommunityRail, RailLink } from "@/features/communities/Rail";
+import { SocialProvider } from "@/features/friends/SocialProvider";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
 import { CallProvider } from "@/features/voice/CallProvider";
@@ -45,7 +46,15 @@ export function Layout() {
   // top, so screen readers say where they are and the keyboard starts there.
   // A community's pages and invites name it themselves.
   const title =
-    pathname === "/" ? "" : pathname.startsWith("/admin") ? t("nav.admin") : pathname === "/settings" ? t("nav.settings") : null;
+    pathname === "/"
+      ? ""
+      : pathname.startsWith("/admin")
+        ? t("nav.admin")
+        : pathname.startsWith("/friends")
+          ? t("friends.title")
+          : pathname === "/settings"
+            ? t("nav.settings")
+            : null;
   useEffect(() => {
     if (title !== null) setTitle(title);
   }, [title]);
@@ -84,7 +93,9 @@ export function Layout() {
         </p>
         <SocketProvider>
           <CallProvider>
-            <Outlet />
+            <SocialProvider>
+              <Outlet />
+            </SocialProvider>
           </CallProvider>
         </SocketProvider>
       </main>

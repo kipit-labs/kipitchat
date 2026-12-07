@@ -1,0 +1,106 @@
+import { Users } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Navigate, NavLink, useParams } from "react-router";
+import { toast } from "sonner";
+import { Badge } from "@kipit-labs/kipitidy/badge";
+import { CopyField } from "@kipit-labs/kipitidy/copy-button";
+import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { Loading } from "@kipit-labs/kipitidy/loading";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
+import { PersonRow } from "@kipit-labs/kipitidy/person-row";
+import { Section } from "@kipit-labs/kipitidy/section";
+import { ConnectionsList, FriendButton, useConnections, useProfile } from "@kipit-labs/social";
+
+import { ApiError } from "@/lib/api";
+import { useFriendsOn, useMe } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
+import { Page } from "@/features/layout/Layout";
+
+import { friendPath, idIn } from "./link";
+
+/** Your friends and requests, your link to share and a friend's to paste; opened by a link, its person first. */
+export function Friends() {
+  const { t } = useTranslation();
+  const on = useFriendsOn();
+  const { person = "" } = useParams();
+  if (!on) return <Navigate to="/" replace />;
+  return (
+    <Page>
+      <PageHeader title={t("friends.title")} className="mb-6" />
+      <div className="space-y-4">
+        <AddFriend key={person} link={person} />
+        <ConnectionsList />
+        <MyLink />
+      </div>
+    </Page>
+  );
+}
+
+function MyLink() {
+  const { t } = useTranslation();
+  const me = useMe();
+  return (
+    <Section title={t("friends.linkTitle")} description={t("friends.linkDescription")}>
+      <CopyField value={location.origin + friendPath(me.id)} label={t("friends.copy")} onCopy={() => toast.success(t("friends.copied"))} />
+    </Section>
+  );
+}
+
+/** Finds a person by the link they sent. */
+function AddFriend({ link }: { link: string }) {
+  const { t } = useTranslation();
+  const [input, setInput] = useState(link && location.origin + friendPath(link));
+  return (
+    <Section title={t("friends.addTitle")} description={t("friends.addDescription")}>
+      <FloatingInput label={t("friends.linkLabel")} value={input} onChange={(e) => setInput(e.target.value)} spellCheck={false} autoComplete="off" />
+      {input.trim() && <Found id={idIn(input)} />}
+    </Section>
+  );
+}
+
+function Found({ id }: { id?: string }) {
+  const { t } = useTranslation();
+  const own = useMe().id === id;
+  const q = useProfile(own ? undefined : id);
+  const note = !id
+    ? t("friends.notALink")
+    : own
+      ? t("friends.you")
+      : q.isError && (q.error instanceof ApiError && q.error.status === 404 ? t("friends.notFound") : errorMessage(q.error));
+  if (note)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {note}
+      </p>
+    );
+  if (!q.data) return <Loading />;
+  return <PersonRow person={q.data.user} action={<FriendButton person={q.data.user} relation={q.data.relation} />} />;
+}
+
+/** The way to the friends page, with how many requests wait for you; nothing when friends are off. */
+export function FriendsLink() {
+  return useFriendsOn() && <FriendsNavLink />;
+}
+
+function FriendsNavLink() {
+  const { t } = useTranslation();
+  const requests = useConnections().data?.incoming.length ?? 0;
+  return (
+    <NavLink
+      to="/friends"
+      aria-label={requests ? `${t("friends.title")}, ${t("friends.requests", { count: requests })}` : undefined}
+      className="flex h-10 items-center gap-3 rounded-md px-2 text-sm font-medium hover:bg-accent aria-[current=page]:bg-accent"
+    >
+      <span aria-hidden className="flex size-8 items-center justify-center">
+        <Users className="size-5" />
+      </span>
+      <span className="flex-1 truncate">{t("friends.title")}</span>
+      {requests > 0 && (
+        <Badge aria-hidden className="h-5 min-w-5 px-1 tabular-nums">
+          {requests}
+        </Badge>
+      )}
+    </NavLink>
+  );
+}

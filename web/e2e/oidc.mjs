@@ -1,7 +1,7 @@
 // A fake OpenID Connect provider for the UI tests, standing in for kipitid: the code flow with PKCE, RS256 ID tokens,
 // a sign-in form (email, name, admin of kipitchat, signed in an hour ago), a session cookie of its own, prompt=login,
-// and sign-out. kipitid's own suite runs the client module against the real kipitid; this one tests kipitchat's side
-// in a browser.
+// sign-out, and the API apps keep kipitid's people and friends from (/api/v1). kipitid's own suite runs the client
+// module against the real kipitid; this one tests kipitchat's side in a browser.
 // Usage: node e2e/oidc.mjs <port> <app URL>
 import { createHash, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -19,6 +19,39 @@ const random = () => randomBytes(24).toString("base64url");
 
 const sessions = new Map(); // session cookie → person signed in here
 const codes = new Map(); // code → { person, challenge, nonce }
+
+// kipitid's world: its people, their friendships by pair, and the log of what changed.
+const people = new Map(); // subject → user
+const friendships = new Map(); // pair → { requester, addressee, accepted, createdAt, acceptedAt }
+const events = [];
+const pair = (a, b) => [a, b].sort().join(" ");
+const event = (kind, subject, other) => events.push({ seq: events.length + 1, at: new Date().toISOString(), kind, subject, other });
+const withRow = (e) => (e.other ? { ...e, friendship: friendships.get(pair(e.subject, e.other)) } : { ...e, user: people.get(e.subject) });
+
+/** kipitid's API for apps, with the app's credentials: answers [status, body]. */
+async function world(req, path, q) {
+  if (req.headers.authorization !== `Basic ${Buffer.from(`${client.id}:${client.secret}`).toString("base64")}`) return [401, { code: "invalid_client" }];
+  const log = { epoch: "e2e", cursor: events.length };
+  if (path === "/changes") return [200, { ...log, more: false, events: events.slice(Number(q.get("after"))).map(withRow) }];
+  if (path === "/snapshot") return [200, { ...log, users: [...people.values()], friendships: [...friendships.values()], deleted: [] }];
+  if (path === "/import/friendships") return [200, { merged: 0 }]; // kipitchat makes no friendships of its own
+  if (path !== "/friendships") return [404, { code: "not_found" }];
+  const { from, to } = JSON.parse(await raw(req));
+  const f = friendships.get(pair(from, to));
+  if (!people.has(from) || !people.has(to)) return [404, { code: "unknown_user" }];
+  if (req.method === "DELETE") {
+    if (!f) return [404, { code: "not_found" }];
+    friendships.delete(pair(from, to));
+    event("friendship.deleted", from, to);
+    return [204];
+  }
+  const now = new Date().toISOString();
+  if (!f) friendships.set(pair(from, to), { requester: from, addressee: to, accepted: false, createdAt: now });
+  else if (f.addressee === from && !f.accepted) Object.assign(f, { accepted: true, acceptedAt: now });
+  else return [200, { relation: f.accepted ? "friends" : "outgoing" }];
+  event("friendship.upserted", f?.requester ?? from, f?.addressee ?? to);
+  return [200, { relation: f ? "friends" : "outgoing" }];
+}
 
 function sign(claims) {
   const data = `${b64({ alg: "RS256", typ: "JWT", kid: "e2e" })}.${b64(claims)}`;
@@ -62,12 +95,17 @@ async function handle(req, res) {
       token_endpoint: `${issuer}/token`,
       jwks_uri: `${issuer}/keys`,
       end_session_endpoint: `${issuer}/end_session`,
+      kipitid_changes_endpoint: `${issuer}/api/v1/changes`,
       response_types_supported: ["code"],
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"],
       code_challenge_methods_supported: ["S256"],
       authorization_response_iss_parameter_supported: true,
     }));
+  }
+  if (url.pathname.startsWith("/api/v1/")) {
+    const [status, json] = await world(req, url.pathname.slice("/api/v1".length), url.searchParams);
+    return send(res, status, "application/json", json && JSON.stringify(json));
   }
   if (url.pathname === "/keys") return send(res, 200, "application/json", JSON.stringify({ keys: [jwk] }));
   if (url.pathname === "/authorize") {
@@ -84,6 +122,9 @@ async function handle(req, res) {
       const person = { sub: `sub-${email}`, email, name: q.get("name"), groups: admin ? ["kipitchat:admin"] : [], amr: admin ? ["pwd", "mfa"] : ["pwd"], auth_time: authTime };
       const sid = random();
       sessions.set(sid, person);
+      const name = person.name || people.get(person.sub)?.name || "";
+      people.set(person.sub, { subject: person.sub, name, language: "", unit: "kg", visibility: "friends", banned: false });
+      event("user.upserted", person.sub);
       return grant(res, q, person, { "Set-Cookie": `e2e_idp=${sid}; Path=/; HttpOnly; SameSite=Lax` });
     }
     const person = sessions.get(cookie(req));
