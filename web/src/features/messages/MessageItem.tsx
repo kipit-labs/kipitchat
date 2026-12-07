@@ -39,13 +39,14 @@ const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5r
  * A message in the list, as Discord shows them: the first of a group with its author's avatar in the left column,
  * their name and time; the next ones of the group under it, aligned with its text, their time in the left gutter on
  * hover or focus. A reply has a quote of what it replies to above it, joined to the avatar by a curved line. The
- * actions menu (reply, and edit or delete when allowed) sits at the right of the message's first line.
+ * actions menu (reply, edit and delete, those allowed; no menu without any) sits at the right of the message's first line.
  */
 export function MessageItem({
   m,
   prev,
   fresh,
   mine,
+  mayWrite,
   mayDelete,
   everyone,
   actions,
@@ -55,6 +56,8 @@ export function MessageItem({
   /** The first new message, under the "New messages" line. */
   fresh?: boolean;
   mine: boolean;
+  /** Whether you may reply and edit. */
+  mayWrite: boolean;
   mayDelete: boolean;
   everyone: boolean;
   actions: Actions;
@@ -101,16 +104,34 @@ export function MessageItem({
             {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
           </div>
           {/* As tall as the first line, the name's or the text's, so the button centres on it. */}
-          <div className="absolute top-0 right-0 flex h-5 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100">
-            <Menu m={m} name={name} time={time} mine={mine} mayDelete={mayDelete} actions={actions} />
-          </div>
+          {(mayWrite || mine || mayDelete) && (
+            <div className="absolute top-0 right-0 flex h-5 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100">
+              <Menu m={m} name={name} time={time} mine={mine} mayWrite={mayWrite} mayDelete={mayDelete} actions={actions} />
+            </div>
+          )}
         </div>
       </div>
     </li>
   );
 }
 
-function Menu({ m, name, time, mine, mayDelete, actions }: { m: Message; name: string; time: string; mine: boolean; mayDelete: boolean; actions: Actions }) {
+function Menu({
+  m,
+  name,
+  time,
+  mine,
+  mayWrite,
+  mayDelete,
+  actions,
+}: {
+  m: Message;
+  name: string;
+  time: string;
+  mine: boolean;
+  mayWrite: boolean;
+  mayDelete: boolean;
+  actions: Actions;
+}) {
   const { t } = useTranslation();
   return (
     <DropdownMenu>
@@ -125,11 +146,13 @@ function Menu({ m, name, time, mine, mayDelete, actions }: { m: Message; name: s
           if (actions.afterMenu()) e.preventDefault();
         }}
       >
-        <DropdownMenuItem onSelect={() => actions.onReply(m)}>
-          <CornerUpLeft />
-          {t("messages.reply")}
-        </DropdownMenuItem>
-        {mine && !m.gif && (
+        {mayWrite && (
+          <DropdownMenuItem onSelect={() => actions.onReply(m)}>
+            <CornerUpLeft />
+            {t("messages.reply")}
+          </DropdownMenuItem>
+        )}
+        {mayWrite && mine && !m.gif && (
           <DropdownMenuItem onSelect={() => actions.onEdit(m)}>
             <Pencil />
             {t("messages.edit")}

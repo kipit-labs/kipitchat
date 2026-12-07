@@ -52,6 +52,15 @@ describe("unreads", () => {
     expect(onMessage(list, msg("3", "bo"), "me")![0].unread).toBe(false); // older than the last read
   });
 
+  it("counts each message of a private conversation, but yours and those read", () => {
+    const direct = { ...msg("6", "bo"), community_id: "" };
+    let list = onMessage([u("c", "5", { community_id: "" })], direct, "me")!;
+    list = onMessage(list, { ...direct, id: "7" }, "me")!;
+    list = onMessage(list, { ...direct, id: "4" }, "me")!;
+    expect(list[0]).toMatchObject({ unread: true, mentions: 2 });
+    expect(onMessage(list, { ...direct, id: "8", author_id: "me" }, "me")![0]).toMatchObject({ unread: false, mentions: 0 });
+  });
+
   it("takes a read from another tab, but never back", () => {
     const list = [u("c", "5")];
     expect(setUnread(list, u("c", "7"))![0].last_read_id).toBe("7");
@@ -63,6 +72,7 @@ describe("unreads", () => {
     expect(badge(list, "k")).toEqual({ mentions: 3, unread: true });
     expect(badge(list, "none")).toEqual({ mentions: 0, unread: false });
     expect(badge(list)).toEqual({ mentions: 3, unread: true });
+    expect(badge([...list, u("f", "", { mentions: 5, community_id: "" })], "")).toEqual({ mentions: 5, unread: false }); // the conversations'
     expect(badge(undefined)).toEqual({ mentions: 0, unread: false });
   });
 
@@ -107,5 +117,6 @@ describe("unreadStatus", () => {
     expect(unreadStatus(t, { mentions: 0, unread: true })).toBe("non lu");
     expect(unreadStatus(t, { mentions: 1, unread: true })).toBe("1 mention");
     expect(unreadStatus(t, { mentions: 1_000_000, unread: true })).toBe("1000000 de mentions");
+    expect(unreadStatus(t, { mentions: 2, unread: true }, true)).toBe("2 messages non lus");
   });
 });

@@ -26,7 +26,7 @@ test("the first admin sets the instance up with the setup token", async ({ page,
   expect((await page.request.put("/api/me/totp", { data: { code: totp(secret) } })).ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
-  await mainNav(page).getByRole("link", { name: "Home" }).click();
+  await mainNav(page).getByRole("link", { name: "Messages" }).click();
   await expect(home(page)).toBeVisible();
   await mkdir("e2e-auth", { recursive: true });
   await context.storageState({ path: ADMIN_STATE });

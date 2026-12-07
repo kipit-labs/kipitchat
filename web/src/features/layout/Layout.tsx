@@ -13,7 +13,7 @@ import { focusHeading } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rebindPush } from "@/lib/push";
 import { setTitle } from "@/lib/title";
-import { CommunityRail, RailLink } from "@/features/communities/Rail";
+import { CommunityRail, HomeLink, RailLink } from "@/features/communities/Rail";
 import { SocialProvider } from "@/features/friends/SocialProvider";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
@@ -22,7 +22,7 @@ import { VoiceBar } from "@/features/voice/Voice";
 
 /**
  * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
- * beside it (Home). On phones one column at a time: the rail and the channels first, any other page full screen with
+ * beside it, or your conversations (Directs). On phones one column at a time: the rail and the channels first, any other page full screen with
  * its way back.
  */
 export function Layout() {
@@ -44,17 +44,15 @@ export function Layout() {
   const first = useRef(true);
   // The page names the tab; a page swapped in takes the focus to its heading, as a page load would leave it at the
   // top, so screen readers say where they are and the keyboard starts there.
-  // A community's pages and invites name it themselves.
+  // A community's pages, invites and conversations name it themselves.
   const title =
-    pathname === "/"
-      ? ""
-      : pathname.startsWith("/admin")
-        ? t("nav.admin")
-        : pathname.startsWith("/friends")
-          ? t("friends.title")
-          : pathname === "/settings"
-            ? t("nav.settings")
-            : null;
+    pathname.startsWith("/admin")
+      ? t("nav.admin")
+      : pathname.startsWith("/friends")
+        ? t("friends.title")
+        : pathname === "/settings"
+          ? t("nav.settings")
+          : null;
   useEffect(() => {
     if (title !== null) setTitle(title);
   }, [title]);
@@ -72,9 +70,7 @@ export function Layout() {
         aria-label={t("nav.main")}
         className={`${home ? "flex" : "hidden lg:flex"} w-18 shrink-0 flex-col items-center gap-2 border-r bg-sidebar py-3`}
       >
-        <RailLink to="/" label={t("nav.home")}>
-          <img src="/icon.svg" alt="" className="size-10" />
-        </RailLink>
+        <HomeLink />
         <Separator className="w-8!" />
         <CommunityRail />
         {isAdmin(me) && (

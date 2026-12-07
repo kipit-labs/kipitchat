@@ -1,0 +1,219 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, MessagesSquare, SearchX, UserPlus } from "lucide-react";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, Navigate, NavLink, useParams } from "react-router";
+import { Badge } from "@kipit-labs/kipitidy/badge";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
+import { Loading } from "@kipit-labs/kipitidy/loading";
+import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
+import { useNotJoined } from "@kipit-labs/social";
+
+import { useFriendsOn } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
+import { useHeadingFocus } from "@/lib/focus";
+import { setTitle } from "@/lib/title";
+import { CreateCommunity } from "@/features/communities/Rail";
+import { FriendsLink } from "@/features/friends/Friends";
+import { friendPath } from "@/features/friends/link";
+import { TextChannel } from "@/features/messages/Channel";
+import { DirectNotify } from "@/features/messages/Notify";
+import { unreadStatus, unreadsKey, useUnreads } from "@/features/messages/unreads";
+import { InstallCard } from "@/features/pwa/InstallCard";
+import { VoiceBar } from "@/features/voice/Voice";
+
+import { directsApi, directsKey, directWith, useDirects, type Direct } from "./api";
+
+/**
+ * Home: your private conversations and friends, the open conversation beside them from lg. On phones the list alone, a
+ * conversation opening full screen with its way back.
+ */
+export function Directs() {
+  const { t } = useTranslation();
+  const { channel, person } = useParams();
+  const q = useDirects();
+  const open = q.data?.find((d) => d.channel_id === channel && channel);
+  const name = open && (open.name || t("messages.deletedUser"));
+  useHeadingFocus(!q.isPending);
+  useEffect(() => setTitle(name ?? ""), [name]);
+
+  const aside = !!(channel || person);
+  return (
+    <div className="flex min-h-0 flex-1">
+      <section aria-labelledby="directs-title" className={`${aside ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}>
+        <header className="flex h-12 shrink-0 items-center border-b px-4">
+          <h1 id="directs-title" className="truncate font-heading font-semibold">
+            {t("directs.title")}
+          </h1>
+        </header>
+        <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
+          <InstallCard />
+          <FriendsLink />
+          {q.isPending ? (
+            <Loading />
+          ) : q.isError ? (
+            <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>
+          ) : q.data.length ? (
+            <List directs={q.data} />
+          ) : (
+            <NoFriend />
+          )}
+        </div>
+        <VoiceBar />
+      </section>
+      <section aria-labelledby="channel-title" className={`${aside ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+        {person ? (
+          <Open key={person} person={person} />
+        ) : open ? (
+          <Conversation key={open.channel_id} direct={open} name={name!} />
+        ) : (
+          <Nothing gone={!!channel} loading={!!channel && q.isPending} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The conversations and friends, the unread ones bold with how many messages wait. */
+function List({ directs }: { directs: Direct[] }) {
+  const { t } = useTranslation();
+  const unreads = useUnreads().data;
+  const notJoined = useNotJoined();
+  return (
+    <ul aria-labelledby="directs-title" className="space-y-1">
+      {directs.map((d) => {
+        const u = unreads?.find((x) => d.channel_id && x.channel_id === d.channel_id);
+        const status = u ? unreadStatus(t, u, true) : "";
+        const name = d.name || t("messages.deletedUser");
+        const away = d.user_id && notJoined({ id: d.user_id, name, joined: d.joined });
+        return (
+          <li key={d.channel_id || d.user_id}>
+            <NavLink
+              to={d.channel_id ? `/d/${d.channel_id}` : directWith(d.user_id)}
+              aria-label={[name, away, status].filter(Boolean).join(", ")}
+              className={`flex min-h-10 items-center gap-3 rounded-md px-2 py-1 text-sm hover:bg-accent aria-[current=page]:bg-accent ${u?.unread ? "font-semibold" : "font-medium"}`}
+            >
+              <PersonAvatar person={{ id: d.user_id || "deleted", name }} aria-hidden className="size-8" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{name}</span>
+                {away && <span className="block truncate text-xs font-normal text-muted-foreground">{away}</span>}
+              </span>
+              {!!u?.mentions && (
+                <Badge aria-hidden className="h-5 min-w-5 px-1 tabular-nums">
+                  {u.mentions > 99 ? "99+" : u.mentions}
+                </Badge>
+              )}
+            </NavLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** No one to write to: the way to a friend, or, without kipitid, to a community. */
+function NoFriend() {
+  const { t } = useTranslation();
+  return useFriendsOn() ? (
+    <EmptyState
+      icon={UserPlus}
+      title={t("directs.none")}
+      description={t("directs.noneDescription")}
+      action={
+        <Button asChild>
+          <Link to="/friends">{t("friends.addTitle")}</Link>
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={MessagesSquare}
+      title={t("directs.off")}
+      description={t("directs.offDescription")}
+      action={<CreateCommunity trigger={<Button>{t("communities.create")}</Button>} />}
+    />
+  );
+}
+
+/** Opens the conversation with person, then shows it; someone who isn't a friend shows on the friends page instead. */
+function Open({ person }: { person: string }) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["direct", person],
+    queryFn: async () => {
+      const d = await directsApi.open(person);
+      // A list on its way may be from before the conversation.
+      await qc.cancelQueries({ queryKey: directsKey });
+      await Promise.all([qc.invalidateQueries({ queryKey: directsKey }), qc.invalidateQueries({ queryKey: unreadsKey })]);
+      return d;
+    },
+    gcTime: 0,
+  });
+  if (q.isError) return <Navigate to={friendPath(person)} replace />;
+  if (q.data) return <Navigate to={`/d/${q.data.channel_id}`} replace />;
+  return <Loading className="flex-1 items-center" />;
+}
+
+function Back() {
+  const { t } = useTranslation();
+  return (
+    <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
+      <Link to="/" aria-label={t("directs.back")}>
+        <ArrowLeft />
+      </Link>
+    </Button>
+  );
+}
+
+function Conversation({ direct, name }: { direct: Direct; name: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+        <Back />
+        <PersonAvatar person={{ id: direct.user_id || "deleted", name }} aria-hidden className="size-6" />
+        <h2 id="channel-title" className="flex-1 truncate font-semibold">
+          {name}
+        </h2>
+        {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
+      </header>
+      <TextChannel
+        id={direct.channel_id}
+        labels={{
+          list: t("directs.list", { name }),
+          empty: t("directs.emptyDescription", { name }),
+          composer: t("directs.composer", { name }),
+        }}
+        closed={direct.friends ? undefined : t(direct.user_id ? "directs.notFriends" : "directs.deleted", { name })}
+      />
+    </>
+  );
+}
+
+/** No conversation open, or one that isn't yours or is gone. */
+function Nothing({ gone, loading }: { gone: boolean; loading: boolean }) {
+  const { t } = useTranslation();
+  const title = t(gone ? "directs.notFound" : "directs.noneOpen");
+  return (
+    <>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+        <Back />
+        <h2 id="channel-title" className="flex-1 truncate font-semibold">
+          {!loading && title}
+        </h2>
+      </header>
+      {loading ? (
+        <Loading className="flex-1 items-center" />
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <EmptyState
+            icon={gone ? SearchX : MessagesSquare}
+            title={title}
+            description={t(gone ? "directs.notFoundDescription" : "directs.noneOpenDescription")}
+          />
+        </div>
+      )}
+    </>
+  );
+}

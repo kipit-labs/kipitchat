@@ -83,7 +83,7 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await confirm.getByLabel('Type "Book club" to confirm').fill("Book club");
   await confirm.getByRole("button", { name: "Delete community" }).click();
   await expect(home(page)).toBeVisible();
-  await expect(page.getByText("No community yet")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Book club" })).toHaveCount(0);
 });
 
 // Bo joins through an invite link; the owner makes Bo admin, bans Bo (who can't come back until the ban is lifted),

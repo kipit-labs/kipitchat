@@ -4,6 +4,7 @@ import { socialKeys } from "@kipit-labs/social";
 
 import type { Frame, Socket } from "@/lib/socket";
 import { keys } from "@/features/communities/api";
+import { directsKey } from "@/features/directs/api";
 import { applyVoice } from "@/features/voice/api";
 
 import { addMessage, messagesKey, removeAuthor, removeMessage, updateMessage, type Message, type Pages } from "./api";
@@ -16,7 +17,7 @@ export function useSocket(): Socket | null {
   return use(SocketContext);
 }
 
-/** erased: the account went, and its messages with it. */
+/** erased: the account went, and its messages with it. community_id is "" for someone you have a conversation with. */
 type Removed = { community_id: string; user_id: string; erased?: boolean };
 
 /**
@@ -51,6 +52,7 @@ export function apply(qc: QueryClient, me: string, f: Frame) {
     case "message.new": {
       const m = f.d as Message;
       qc.setQueryData<Pages>(messagesKey(m.channel_id), (d) => addMessage(d, m));
+      if (!m.community_id) void qc.invalidateQueries({ queryKey: directsKey });
       break;
     }
     case "message.edit": {
@@ -65,11 +67,13 @@ export function apply(qc: QueryClient, me: string, f: Frame) {
     }
     case "friends":
       void qc.invalidateQueries({ queryKey: socialKeys.all });
+      void qc.invalidateQueries({ queryKey: directsKey });
       break;
     case "member.remove": {
       const r = f.d as Removed;
       if (r.erased) qc.setQueriesData<Pages>({ queryKey: ["messages"] }, (d) => removeAuthor(d, r.user_id));
-      if (r.user_id === me) {
+      if (!r.community_id) void qc.invalidateQueries({ queryKey: directsKey });
+      else if (r.user_id === me) {
         // Out of it: its page finds it gone and the rail drops it.
         void qc.invalidateQueries({ queryKey: keys.community(r.community_id) });
         void qc.invalidateQueries({ queryKey: keys.communities });

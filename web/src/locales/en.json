@@ -7,19 +7,33 @@
   },
   "nav": {
     "main": "Main",
-    "home": "Home",
+    "home": "Messages",
     "settings": "Settings",
     "admin": "Admin",
     "back": "Back"
   },
   "home": {
-    "communities": "Communities",
-    "noCommunity": "No community yet",
-    "noCommunityDescription": "The communities you join and their channels show here.",
     "noChannel": "No channel open",
     "noChannelDescription": "Pick a channel to read and write in it.",
-    "members": "Members",
-    "noMembers": "Who is in the community shows here."
+    "members": "Members"
+  },
+  "directs": {
+    "title": "Messages",
+    "none": "No one to write to yet",
+    "noneDescription": "Private messages are between friends: add one to write to them.",
+    "off": "No private messages here",
+    "offDescription": "They are between friends, who are kept by kipitid, and this server isn't connected to it. Talk in a community instead.",
+    "noneOpen": "No conversation open",
+    "noneOpenDescription": "Pick a friend to write to them.",
+    "notFound": "Conversation not found",
+    "notFoundDescription": "It may be gone, or isn't yours.",
+    "back": "Back to your messages",
+    "write": "Message",
+    "list": "Messages with {{name}}",
+    "composer": "Message {{name}}",
+    "emptyDescription": "Say the first thing to {{name}}.",
+    "notFriends": "You and {{name}} aren't friends anymore, so you can't write to each other.",
+    "deleted": "This account was deleted: you can still read what you wrote."
   },
   "install": {
     "title": "Install kipitchat",
@@ -286,7 +300,9 @@
     "new": "New messages",
     "unread": "unread",
     "mentions_one": "{{count}} mention",
-    "mentions_other": "{{count}} mentions"
+    "mentions_other": "{{count}} mentions",
+    "messages_one": "{{count}} unread message",
+    "messages_other": "{{count}} unread messages"
   },
   "notify": {
     "title": "Notifications",
@@ -324,7 +340,7 @@
   },
   "social": {
     "friends": {
-      "unfriendDescription": "You can ask them again later."
+      "unfriendDescription": "You won't be able to write to each other anymore. Your conversation stays readable."
     }
   }
 }

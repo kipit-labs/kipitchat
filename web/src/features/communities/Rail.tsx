@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
@@ -30,11 +30,7 @@ export function CommunityRail() {
               <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-muted text-sm font-semibold">
                 {initials(c.name)}
               </span>
-              {b.mentions > 0 && (
-                <Badge aria-hidden className="absolute -right-1 -bottom-1 h-5 min-w-5 px-1 tabular-nums">
-                  {b.mentions > 99 ? "99+" : b.mentions}
-                </Badge>
-              )}
+              <Count n={b.mentions} />
             </RailLink>
           </li>
         );
@@ -46,14 +42,46 @@ export function CommunityRail() {
   );
 }
 
-/** An icon link of the rail, named by label, which its tooltip shows; status follows the name for screen readers. */
-export function RailLink({ to, label, status, children }: { to: string; label: string; status?: string; children: ReactNode }) {
+/** How many messages wait, on the corner of a rail link; nothing for none. */
+function Count({ n }: { n: number }) {
+  return (
+    n > 0 && (
+      <Badge aria-hidden className="absolute -right-1 -bottom-1 h-5 min-w-5 px-1 tabular-nums">
+        {n > 99 ? "99+" : n}
+      </Badge>
+    )
+  );
+}
+
+/** The way home, to your private conversations and friends, with how many messages wait in them. */
+export function HomeLink() {
+  const { t } = useTranslation();
+  const b = badge(useUnreads().data, "");
+  const here = /^\/($|d\/|friends)/.test(useLocation().pathname);
+  return (
+    <RailLink to="/" label={t("nav.home")} status={unreadStatus(t, b, true)} here={here}>
+      <img src="/icon.svg" alt="" className="size-10" />
+      <Count n={b.mentions} />
+    </RailLink>
+  );
+}
+
+/** An icon link of the rail, named by label, which its tooltip shows; status follows the name for screen readers. here
+ * says it leads to the page shown, when its address alone doesn't tell. */
+export function RailLink({ to, label, status, here, children }: { to: string; label: string; status?: string; here?: boolean; children: ReactNode }) {
+  const name = status ? `${label}, ${status}` : label;
   return (
     <Tip content={label} side="right">
       <Button asChild size="icon-lg" variant="ghost" className={`relative ${railLink}`}>
-        <NavLink to={to} end={to === "/"} aria-label={status ? `${label}, ${status}` : label}>
-          {children}
-        </NavLink>
+        {here === undefined ? (
+          <NavLink to={to} aria-label={name}>
+            {children}
+          </NavLink>
+        ) : (
+          <Link to={to} aria-label={name} aria-current={here ? "page" : undefined}>
+            {children}
+          </Link>
+        )}
       </Button>
     </Tip>
   );

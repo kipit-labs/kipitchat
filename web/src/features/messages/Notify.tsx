@@ -80,18 +80,40 @@ export function CommunityNotify({ community }: { community: CommunityWithChannel
   );
 }
 
+/** Your own level for a channel, "" for none, and how to set it. */
+function useChannelLevel(channel: string) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const own = useUnreads().data?.find((u) => u.channel_id === channel)?.notify ?? "";
+  const set = useMutation({
+    meta: { error: t("notify.failed") },
+    mutationFn: (l: NotifyLevel | "") => unreadsApi.notify(channel, l),
+    onSuccess: (_, l) => qc.setQueryData<Unread[]>(unreadsKey, (list) => list?.map((u) => (u.channel_id === channel ? { ...u, notify: l } : u))),
+  });
+  return [own, set.mutate] as const;
+}
+
+/** What pushes to you from a private conversation with name: every message, unless you chose nothing. */
+export function DirectNotify({ channel, name }: { channel: string; name: string }) {
+  const { t } = useTranslation();
+  const [own, set] = useChannelLevel(channel);
+  const level = own === "none" ? "none" : "all";
+  return (
+    <NotifyMenu
+      label={t("notify.community", { name })}
+      value={level}
+      effective={level}
+      options={(["all", "none"] as const).map((l) => ({ value: l, label: t(`notify.${l}`) }))}
+      onChange={(v) => set(v as NotifyLevel)}
+    />
+  );
+}
+
 /** What pushes to you from a text channel: its own level, or the community's. */
 export function ChannelNotify({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const own = useUnreads().data?.find((u) => u.channel_id === channel.id)?.notify ?? "";
+  const [own, set] = useChannelLevel(channel.id);
   const inherited = community.notify ?? "mentions";
-  const set = useMutation({
-    meta: { error: t("notify.failed") },
-    mutationFn: (l: NotifyLevel | "") => unreadsApi.notify(channel.id, l),
-    onSuccess: (_, l) =>
-      qc.setQueryData<Unread[]>(unreadsKey, (list) => list?.map((u) => (u.channel_id === channel.id ? { ...u, notify: l } : u))),
-  });
   return (
     <NotifyMenu
       label={t("notify.channel", { name: channel.name })}
@@ -101,7 +123,7 @@ export function ChannelNotify({ community, channel }: { community: CommunityWith
         { value: "", label: t("notify.default", { level: t(`notify.${inherited}`) }) },
         ...levels.map((l) => ({ value: l, label: t(`notify.${l}`) })),
       ]}
-      onChange={(v) => set.mutate(v as NotifyLevel | "")}
+      onChange={(v) => set(v as NotifyLevel | "")}
     />
   );
 }

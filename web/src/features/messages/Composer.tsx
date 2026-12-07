@@ -25,7 +25,7 @@ const thresholds = [200, 100, 50, 20, 10, 0];
  */
 export function Composer({
   channel,
-  channelName,
+  label,
   reply,
   editing,
   input,
@@ -34,7 +34,8 @@ export function Composer({
   onDone,
 }: {
   channel: string;
-  channelName: string;
+  /** Names the composer. */
+  label: string;
   reply: Message | null;
   editing: Message | null;
   input: RefObject<HTMLTextAreaElement | null>;
@@ -145,8 +146,8 @@ export function Composer({
           rows={1}
           value={text}
           aria-invalid={left < 0 || undefined}
-          aria-label={t("messages.composer", { channel: channelName })}
-          placeholder={t("messages.composer", { channel: channelName })}
+          aria-label={label}
+          placeholder={label}
           className="max-h-40 min-h-10 resize-none"
           onKeyDown={onKeyDown}
           onChange={(e) => {
