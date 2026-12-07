@@ -105,6 +105,17 @@
       "unsupported": "This browser can't make voice calls."
     }
   },
+  "calls": {
+    "call": "Call {{name}}",
+    "title": "Call with {{name}}",
+    "people": "In the call",
+    "calling": "Calling {{name}}…",
+    "join": "Join the call",
+    "incoming": "Incoming call",
+    "from": "{{name}} is calling you",
+    "answer": "Answer",
+    "decline": "Decline"
+  },
   "microphone": {
     "title": "Microphone",
     "description": "The one calls use on this device.",

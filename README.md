@@ -19,7 +19,7 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
 messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
 history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
-tabs), private messages between kipitid friends, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
+tabs), private messages and calls between kipitid friends, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
 no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
 the plan and the numbers.
@@ -172,7 +172,7 @@ internal/
   usecase/directs/         private conversations: between friends, who may write
   usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing, mentions, unreads
   usecase/push/            Web Push of messages: subscriptions, the queue and its workers
-  usecase/voice/           who is in which voice channel: joins, the limits, mute and deafen, drops on a kick or ban
+  usecase/voice/           who is in which voice channel or friends' call: joins, ringing, the limits, mute and deafen, drops on a kick or ban
   usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
@@ -225,7 +225,8 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
 | GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, friends, joined, last_message_id}]`. |
 | PUT | `/api/directs/{user}` | session | Your conversation with a friend, made when there is none (`not_friends` for anyone else). Its `channel_id` takes the `/api/channels/{id}/…` message routes below; writing there needs you to be friends still. |
-| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
+| GET | `/api/directs/voice` | session | Who is in the calls of your private conversations, as below; `ringing` is who calls and has no answer yet. |
+| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`; a GIF can't be edited. |

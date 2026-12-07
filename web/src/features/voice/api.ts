@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { request } from "@/lib/api";
 import type { Frame } from "@/lib/socket";
 
-/** Someone in a voice channel, as GET /communities/{id}/voice and the voice.state frame give them. */
+/** Someone in a voice channel, or in a private conversation's call (community_id ""), as GET /communities/{id}/voice,
+ * GET /directs/voice and the voice.state frame give them. */
 export type Participant = {
   community_id: string;
   channel_id: string;
@@ -13,14 +14,19 @@ export type Participant = {
   muted: boolean;
   deafened: boolean;
   talking: boolean;
+  /** Calling the other person of the conversation, who hasn't answered yet. */
+  ringing: boolean;
 };
 
 /** Under the community's key, so leaving it or a drop refetches it with the rest. */
 export const voiceKey = (community: string) => ["community", community, "voice"] as const;
 
-/** Who is in the community's voice channels, live from the socket. */
+/** Who is in the community's voice channels, or for "" in the calls of your conversations, live from the socket. */
 export const useVoice = (community: string) =>
-  useQuery({ queryKey: voiceKey(community), queryFn: () => request<Participant[]>(`/communities/${encodeURIComponent(community)}/voice`) });
+  useQuery({
+    queryKey: voiceKey(community),
+    queryFn: () => request<Participant[]>(community ? `/communities/${encodeURIComponent(community)}/voice` : "/directs/voice"),
+  });
 
 /** Applies a voice frame to the cache: one call a person, so a state replaces theirs, wherever it was. */
 export function applyVoice(qc: QueryClient, f: Frame) {

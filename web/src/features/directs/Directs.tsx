@@ -21,6 +21,7 @@ import { TextChannel } from "@/features/messages/Channel";
 import { DirectNotify } from "@/features/messages/Notify";
 import { unreadStatus, unreadsKey, useUnreads } from "@/features/messages/unreads";
 import { InstallCard } from "@/features/pwa/InstallCard";
+import { CallButton, DirectCall } from "@/features/voice/DirectCall";
 import { VoiceBar } from "@/features/voice/Voice";
 
 import { directsApi, directsKey, directWith, useDirects, type Direct } from "./api";
@@ -166,6 +167,7 @@ function Back() {
   );
 }
 
+/** A conversation: its call when there is one, its messages, and where to write while you are friends. */
 function Conversation({ direct, name }: { direct: Direct; name: string }) {
   const { t } = useTranslation();
   return (
@@ -176,8 +178,10 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
         <h2 id="channel-title" className="flex-1 truncate font-semibold">
           {name}
         </h2>
+        {direct.friends && direct.joined && <CallButton channel={direct.channel_id} name={name} />}
         {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
       </header>
+      <DirectCall channel={direct.channel_id} name={name} />
       <TextChannel
         id={direct.channel_id}
         labels={{

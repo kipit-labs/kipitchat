@@ -6,7 +6,8 @@ import { stop } from "./microphone";
 export type CallError = "permission" | "no_device" | "device_lost" | "unsupported" | string;
 
 export type CallState = {
-  /** The voice channel joined, its name and its community; undefined out of any call. */
+  /** The voice channel joined, its name and its community; undefined out of any call. For a private conversation, its
+   * channel, the other person's name and "". */
   channel?: string;
   name?: string;
   community?: string;
@@ -102,7 +103,7 @@ export class Call {
     for (const l of this.listeners) l();
   }
 
-  /** Joins the voice channel. Called from a tap or a click: it asks for the microphone, which needs one. */
+  /** Joins the voice channel, or the call of a private conversation (community ""). Called from a tap or a click: it asks for the microphone, which needs one. */
   async join(community: string, channel: string, name: string) {
     this.set({ ...idle, ptt: this.state.ptt, community, channel, name, status: "joining" });
     if (!this.mic) {

@@ -106,6 +106,17 @@
       "unsupported": "Ce navigateur ne peut pas passer d'appels vocaux."
     }
   },
+  "calls": {
+    "call": "Appeler {{name}}",
+    "title": "Appel avec {{name}}",
+    "people": "Dans l'appel",
+    "calling": "Ça sonne chez {{name}}…",
+    "join": "Rejoindre l'appel",
+    "incoming": "Appel entrant",
+    "from": "{{name}} vous appelle",
+    "answer": "Répondre",
+    "decline": "Refuser"
+  },
   "microphone": {
     "title": "Micro",
     "description": "Celui des appels sur cet appareil.",

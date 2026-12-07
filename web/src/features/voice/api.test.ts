@@ -10,6 +10,7 @@ const p = (user: string, channel = "v", talking = false): Participant => ({
   name: user,
   muted: false,
   deafened: false,
+  ringing: false,
   talking,
 });
 

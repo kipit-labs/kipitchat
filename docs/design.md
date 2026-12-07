@@ -32,7 +32,9 @@ Two layouts from one app, chosen by width.
 - **Home (`/`)** — your private messages, the communities staying on the rail: the way to the friends page, then the
   conversations, the latest first, with how many messages wait (on the rail too), then the friends without one. From
   1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
-  leads to adding one; without kipitid, it says why there is none and leads to making a community.
+  leads to adding one; without kipitid, it says why there is none and leads to making a community. A conversation's
+  header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
+  calling you shows at the top of whatever page is open, ringing, with Decline and Answer.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
   the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
   a blobatar of the user id until there are pictures) in a left column, then the name and time; the next ones line up
@@ -89,6 +91,8 @@ Two layouts from one app, chosen by width.
   there are no friends, so none of it.
 - Friends no more, both still read it and delete their own messages, and neither writes, edits or shows as typing
   (`not_friends`).
+- They call each other from it, too: the call rings the other's open tabs and pushes to their devices, until they
+  answer, decline, or 45 s pass. Either leaves when they like; the one left can be joined again, without ringing.
 
 ### Push
 - Mentions (`@name`, `@everyone` from an admin or the owner, a reply to you) push to your devices by default; the
@@ -283,7 +287,8 @@ JSON, session cookie, as kipitfit.
 | GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid only: `kipitid/social`'s routes; asking, accepting and unfriending go to kipitid, then pull |
 | GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
 | PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
-| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking}]`, by channel then by who came first |
+| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}]`, by channel then by who came first |
+| GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
@@ -314,14 +319,15 @@ conversation's, with `community_id` `""`, to its two people.
 | `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, here or in another app: fetch them again | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
-| `voice.join` | to the server | a member, for a voice channel of theirs: the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
+| `voice.join` | to the server | a member, for a voice channel of theirs, or one of two friends, for their conversation (calling the other when no one is in it): the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
 | `voice.offer` | to you | the socket in the call: the server's SDP offer, at the join and when someone starts or stops sending | `{sdp}` |
 | `voice.answer` | to the server | the socket in the call, answering the last offer | `{sdp}`, up to 32 KiB (the only frame over 4 KiB) |
 | `voice.candidate` | to the server | the socket in the call, trickling its ICE candidates; past 32, ignored | `RTCIceCandidate.toJSON()`: `{candidate, sdpMid, sdpMLineIndex, usernameFragment}` |
 | `voice.mute` | to the server | the socket in the call, for itself only | `{muted, deafened}` |
 | `voice.leave` | to the server | the socket in the call | `{}` |
-| `voice.end` | to you | the socket whose call ended without its asking, or whose `voice.join` was refused | `{code, params?}`: `not_found` (not a member any more, the channel gone), `voice_moved`, `voice_channel_full`, `voice_ice_failed`, `voice_no_media`, `rate_limited` |
-| `voice.state` | to members | the community's members: someone joined, muted, deafened, started or stopped talking | `{community_id, channel_id, user_id, name, muted, deafened, talking}` |
+| `voice.decline` | to the server | one of a conversation's two, called by the other: ends that call if it rings still | `{channel_id}` |
+| `voice.end` | to you | the socket whose call ended without its asking, or whose `voice.join` was refused | `{code, params?}`: `not_found` (not a member any more, the channel gone, friends no more), `not_friends`, `voice_declined`, `voice_no_answer`, `voice_moved`, `voice_channel_full`, `voice_ice_failed`, `voice_no_media`, `rate_limited` |
+| `voice.state` | to members | the community's members: someone joined, muted, deafened, started or stopped talking, or their call was answered | `{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}` |
 | `voice.left` | to members | the community's members: someone left a voice channel | `{community_id, channel_id, user_id}` |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
@@ -404,6 +410,11 @@ except after `4001`, and catches up over HTTP on `hello`.
   the call it was leaving), 10 joins a minute a
   person (`rate_limited`). Each join is a new SFU peer, so what an old one reports is ignored. Joins and drops take
   one lock, so a kick racing a join leaves no call behind.
+- **Calls** use the conversation's own channel as the voice channel: its two people only, while friends (`not_friends`;
+  parting ends the call, `not_found`). Who joins it empty is `ringing` until the other joins, declines
+  (`voice_declined`) or 45 s pass (`voice_no_answer`), kept by the server, so every tab agrees. The push is sent once,
+  for 45 s at most, to the devices of the one called, unless they silenced the conversation or a tab of theirs shows
+  it.
 - **Mute is the server's:** a muted person's packets aren't forwarded, whatever their client does, and a deafened one
   hears nothing and is muted too. Only the person mutes themselves; there is no muting others in v1. The client also
   turns its microphone track off, so a muted browser sends silence.
@@ -477,6 +488,8 @@ plus:
   channel list joins; the microphone is tested and picked; it is asked for on a join or a test only; refused or
   missing, the call says why. WebKit has no fake microphone: it runs the text
   journeys, and voice on an iPhone is tested by hand (the PR's checklist).
+- **Calls:** `usecase/voice` tests the ringing on a fake clock, `journey_calls_test.go` the calls through `wire()`. In
+  the browser, a call ringing and declined runs on both engines (the caller a bare socket), an answered one on Chromium.
 - Two-browser journeys for live messages: one page sends, the other sees it without reloading.
 
 ## Build order
@@ -496,7 +509,7 @@ One PR stack per phase.
    Tested on a real iPhone and Android phone before it's called done.
    `Permissions-Policy` in `internal/delivery/http/headers.go` says `microphone=()` until then: open it to `(self)`.
 6. **PWA polish** — install card, offline shell, server memory benchmarks.
-7. **After v1** — private messages (done), calls from them, then pictures and files.
+7. **After v1** — private messages and calls between friends (done), then pictures and files.
 
 ## Open questions
 
