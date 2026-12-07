@@ -18,6 +18,7 @@ import { SocialProvider } from "@/features/friends/SocialProvider";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
 import { CallProvider } from "@/features/voice/CallProvider";
+import { IncomingCall } from "@/features/voice/DirectCall";
 import { VoiceBar } from "@/features/voice/Voice";
 
 /**
@@ -90,6 +91,7 @@ export function Layout() {
         <SocketProvider>
           <CallProvider>
             <SocialProvider>
+              <IncomingCall />
               <Outlet />
             </SocialProvider>
           </CallProvider>

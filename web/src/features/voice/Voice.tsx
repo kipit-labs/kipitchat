@@ -1,5 +1,5 @@
 import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import type { TFunction } from "i18next";
@@ -13,6 +13,7 @@ import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import type { Channel, CommunityWithChannels } from "@/features/communities/api";
 
+import { useAnnouncer } from "./announcer";
 import { useVoice, type Participant } from "./api";
 import { callError } from "./errors";
 import { MicrophoneButton } from "./MicrophonePanel";
@@ -80,34 +81,38 @@ export function VoicePeople({ community, channel }: { community: string; channel
   );
 }
 
-/**
- * Says politely who joins and leaves the channel, and who starts talking, at most every 10 s a person so it doesn't
- * talk over the call. Nothing for who was there already.
- */
-function useAnnouncer(people: Participant[] | undefined, me: string) {
+/** The people of a call, large, in a green halo while they talk. */
+export function People({ people, label, className }: { people: Participant[]; label: string; className: string }) {
   const { t } = useTranslation();
-  const region = useRef<HTMLDivElement>(null);
-  const before = useRef<Map<string, Participant>>(undefined);
-  const said = useRef(new Map<string, number>());
-  useEffect(() => {
-    if (!people) return;
-    const now = new Map(people.map((p) => [p.user_id, p]));
-    const was = before.current;
-    before.current = now;
-    if (!was || !region.current) return;
-    const lines: string[] = [];
-    for (const p of people) {
-      const b = was.get(p.user_id);
-      if (!b) lines.push(t("voice.joined", { name: p.name }));
-      else if (p.talking && !b.talking && p.user_id !== me && Date.now() - (said.current.get(p.user_id) ?? 0) > 10_000) {
-        said.current.set(p.user_id, Date.now());
-        lines.push(t("voice.isTalking", { name: p.name }));
-      }
-    }
-    for (const [id, b] of was) if (!now.has(id)) lines.push(t("voice.left", { name: b.name }));
-    if (lines.length) region.current.textContent = lines.join(". ");
-  }, [people, me, t]);
-  return region;
+  return (
+    <ul aria-label={label} className={className}>
+      {people.map((p) => (
+        <li key={p.user_id} aria-label={describe(t, p)} className="flex min-w-0 flex-col items-center gap-2 rounded-lg p-3">
+          <Avatar p={p} className="size-16" glow="shadow-[0_0_14px_5px_var(--success)]" />
+          <span className="flex max-w-full items-center gap-1 text-sm">
+            <span className="truncate">{p.name}</span>
+            <StateIcon p={p} className="size-4 shrink-0 text-muted-foreground" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What you do in the call you're in, push-to-talk included, and how its connection goes until it is made. */
+export function InCall() {
+  const { t } = useTranslation();
+  const [s, call] = useCall();
+  return (
+    <>
+      {s.status !== "connected" && <p className="w-full text-center text-sm text-muted-foreground">{t(`voice.${s.status}`)}</p>}
+      <Controls />
+      <Toggle variant="outline" pressed={s.ptt} onPressedChange={(v) => call.setPtt(v)}>
+        {t("voice.ptt")}
+      </Toggle>
+      {s.ptt && <HoldToTalk />}
+    </>
+  );
 }
 
 /** A voice channel's page: who is in it, talking or not, and the call's controls, or Join for who came by its link. */
@@ -130,17 +135,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
         ) : people.length ? (
           <>
             <p className="mb-4 text-sm text-muted-foreground">{t("voice.inChannel", { count: people.length })}</p>
-            <ul aria-label={t("voice.people")} className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-4">
-              {people.map((p) => (
-                <li key={p.user_id} aria-label={describe(t, p)} className="flex flex-col items-center gap-2 rounded-lg p-3">
-                  <Avatar p={p} className="size-16" glow="shadow-[0_0_14px_5px_var(--success)]" />
-                  <span className="flex max-w-full items-center gap-1 text-sm">
-                    <span className="truncate">{p.name}</span>
-                    <StateIcon p={p} className="size-4 shrink-0 text-muted-foreground" />
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <People people={people} label={t("voice.people")} className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-4" />
           </>
         ) : (
           <div className="flex h-full items-center justify-center">
@@ -151,16 +146,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
       {s.error && s.at === channel.id && <CallFailed className="mx-4 mb-2" />}
       <div role="group" aria-label={t("voice.controls")} className="flex flex-wrap items-center justify-center gap-2 border-t p-3">
         {here ? (
-          <>
-            {s.status !== "connected" && (
-              <p className="w-full text-center text-sm text-muted-foreground">{t(`voice.${s.status}`)}</p>
-            )}
-            <Controls />
-            <Toggle variant="outline" pressed={s.ptt} onPressedChange={(v) => call.setPtt(v)}>
-              {t("voice.ptt")}
-            </Toggle>
-            {s.ptt && <HoldToTalk />}
-          </>
+          <InCall />
         ) : (
           <>
             <Button onClick={() => void call.join(community.id, channel.id, channel.name)}>{t("voice.join")}</Button>
@@ -226,7 +212,7 @@ function HoldToTalk() {
 }
 
 /** Why the call failed, until dismissed. */
-function CallFailed({ className }: { className: string }) {
+export function CallFailed({ className }: { className: string }) {
   const { t } = useTranslation();
   const [s, call] = useCall();
   return (
@@ -248,7 +234,7 @@ export function VoiceBar() {
   if (!s.channel) return null;
   return (
     <section aria-label={t("voice.bar")} className="shrink-0 space-y-2 border-t p-2">
-      <Link to={`/c/${s.community}/${s.channel}`} className="block px-1 text-sm hover:underline">
+      <Link to={s.community ? `/c/${s.community}/${s.channel}` : `/d/${s.channel}`} className="block px-1 text-sm hover:underline">
         <span className="block truncate font-medium">{s.name}</span>
         <span className={`block text-xs ${s.status === "connected" ? "text-success" : "text-muted-foreground"}`}>{t(`voice.${s.status}`)}</span>
       </Link>
