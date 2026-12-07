@@ -275,9 +275,12 @@ func subject(appURL string) string {
 	return "mailto:push@kipitchat.invalid"
 }
 
-// notice is what a push of t's message says, in the recipient's language: who wrote where, and the start of the
-// message. One notification per channel: the next replaces it.
+// notice is what a push of t's message says, in the recipient's language: who wrote where, only who in a private
+// conversation, and the start of the message. One notification per channel: the next replaces it.
 func notice(t domain.PushTarget) domain.PushMessage {
+	if t.CommunityID == "" {
+		return domain.PushMessage{Title: t.AuthorName, Body: excerpt(t.Body), URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
+	}
 	where := "#" + t.ChannelName + " · " + t.CommunityName
 	title := t.AuthorName + " in " + where
 	if t.Language == "fr" {

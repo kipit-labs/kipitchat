@@ -1,5 +1,6 @@
 // Package messages holds the rules of a text channel's messages: its community's members read and send them, their
-// author edits them, the author or an admin deletes them.
+// author edits them, the author or an admin deletes them. In a private conversation, its two people do, writing only
+// while friends, and neither deletes the other's.
 package messages
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/limit"
 )
@@ -40,30 +42,43 @@ type Service struct {
 	reads       domain.ReadRepository
 	channels    domain.ChannelRepository
 	communities *communities.Service
+	directs     *directs.Service
 	gifs        *gifs.Service
 	sends       *limit.Limiter
 	allSends    *limit.Limiter
 }
 
 func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
-	c *communities.Service, g *gifs.Service,
+	c *communities.Service, d *directs.Service, g *gifs.Service,
 ) *Service {
-	return &Service{repo: repo, reads: reads, channels: channels, communities: c, gifs: g, sends: limit.New(sends, sendWindow),
+	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, sends: limit.New(sends, sendWindow),
 		allSends: limit.New(allSends, sendWindow)}
 }
 
-// channel is the text channel id and me in its community: not found when I'm not a member, or for a voice channel,
-// which has no messages.
+// channel is the text channel id and me in its community, a plain member in a private conversation: not found when I'm
+// in neither, or for a voice channel, which has no messages.
 func (s *Service) channel(ctx context.Context, me, id string) (domain.Channel, domain.Member, error) {
 	c, err := s.channels.Channel(ctx, id)
 	if err != nil {
 		return c, domain.Member{}, err
+	}
+	if c.CommunityID == "" {
+		_, err := s.directs.Get(ctx, me, id)
+		return c, domain.Member{UserID: me, Role: domain.RoleMember}, err
 	}
 	m, err := s.communities.Member(ctx, me, c.CommunityID)
 	if err == nil && c.Kind != domain.ChannelText {
 		err = domain.ErrNotFound
 	}
 	return c, m, err
+}
+
+// mayWrite is nil when me, in the channel, may write there: in a private conversation, while the two are friends.
+func (s *Service) mayWrite(ctx context.Context, me domain.Member, channelID string) error {
+	if me.CommunityID != "" {
+		return nil
+	}
+	return s.directs.Write(ctx, me.UserID, channelID)
 }
 
 // body is b trimmed, if it is a valid message.
@@ -89,6 +104,9 @@ type Draft struct {
 // is found at the provider from its slug, which gives its size: the client's word is never taken for it.
 func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m domain.Message, created bool, err error) {
 	_, member, err := s.channel(ctx, me, channelID)
+	if err == nil {
+		err = s.mayWrite(ctx, member, channelID)
+	}
 	if err != nil {
 		return m, false, err
 	}
@@ -180,6 +198,9 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if m.AuthorID != me {
 		return domain.Message{}, communities.ErrNotAllowed
 	}
+	if err := s.mayWrite(ctx, member, channelID); err != nil {
+		return domain.Message{}, err
+	}
 	if m.GIF != nil { // a GIF has no text to edit
 		return domain.Message{}, domain.ErrInvalid
 	}
@@ -234,8 +255,11 @@ func (s *Service) History(ctx context.Context, me, channelID, before, after stri
 
 // mentioned are the members body mentions (Mentions) by their handle, MaxMentions of them at most, every one of them
 // for @everyone from an admin or the owner, and replyAuthor, the author of the message it replies to: never me, the
-// author.
+// author. None in a private conversation, where every message counts as one.
 func (s *Service) mentioned(ctx context.Context, me domain.Member, body, replyAuthor string) ([]string, error) {
+	if me.CommunityID == "" {
+		return nil, nil
+	}
 	names, all := map[string]bool{}, false
 	for _, n := range Mentions(body) {
 		switch n = strings.ToLower(n); {
@@ -282,8 +306,11 @@ func Handle(name string) string {
 	return strings.TrimRight(h, ".")
 }
 
-// Typing is the channel I'm typing in, for its members to see: not found when I may not write there.
+// Typing is the channel I'm typing in, for its members to see: an error when I may not write there.
 func (s *Service) Typing(ctx context.Context, me, channelID string) (domain.Channel, error) {
-	c, _, err := s.channel(ctx, me, channelID)
+	c, member, err := s.channel(ctx, me, channelID)
+	if err == nil {
+		err = s.mayWrite(ctx, member, channelID)
+	}
 	return c, err
 }

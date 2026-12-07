@@ -141,8 +141,8 @@ type CommunityRepository interface {
 	// Member is the user in the community, ErrNotFound when they aren't one.
 	Member(ctx context.Context, communityID, userID string) (Member, error)
 	Members(ctx context.Context, communityID string) ([]Member, error)
-	// MemberIDs are the user ids of the community's members, for the events only they may get.
-	MemberIDs(ctx context.Context, communityID string) ([]string, error)
+	// RoomIDs are the user ids of the people of a Room, for the events only they may get.
+	RoomIDs(ctx context.Context, room string) ([]string, error)
 	CountMembers(ctx context.Context, communityID string) (int, error)
 	// RemoveMember has by kick a member they outrank, or, by being them, leave, never the owner: ErrNotFound otherwise.
 	RemoveMember(ctx context.Context, communityID, userID, by string) error

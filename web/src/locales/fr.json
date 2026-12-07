@@ -239,7 +239,8 @@
     "gifs_busy": "Trop de GIF en cours de chargement : réessayez dans un instant.",
     "kipitid_unavailable": "kipitid ne peut pas prendre ce changement pour l'instant. Réessayez plus tard.",
     "gifs_unavailable": "Les GIF sont injoignables pour le moment. Réessayez plus tard.",
-    "friend_not_linked": "Les amis sont gérés par kipitid, et l'un de vous ne s'est pas encore connecté avec."
+    "friend_not_linked": "Les amis sont gérés par kipitid, et l'un de vous ne s'est pas encore connecté avec.",
+    "not_friends": "Vous ne pouvez vous écrire que tant que vous êtes amis."
   },
   "messages": {
     "list": "Messages de #{{channel}}",

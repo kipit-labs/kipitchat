@@ -10,12 +10,12 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/push"
 )
 
-// mountMessages serves a channel's messages, unreads and the socket. Each write goes to the community's members
+// mountMessages serves a channel's messages, unreads and the socket. Each write goes to the channel's people
 // online, the writer's other tabs included; a new message's pushes are queued. The use cases tell who may do what.
 func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub, pushes *push.Service) {
 	// publish sends an event even when the client that caused it went away.
-	publish := func(r *http.Request, community, t string, d any) {
-		hub.Publish(context.WithoutCancel(r.Context()), community, t, d, "")
+	publish := func(r *http.Request, m domain.Message, t string, d any) {
+		hub.Publish(context.WithoutCancel(r.Context()), domain.Room(m.CommunityID, m.ChannelID), t, d, "")
 	}
 	mux.HandleFunc("GET /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -31,7 +31,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		status := http.StatusOK // sent before, with this nonce
 		if err == nil && created {
 			status = http.StatusCreated
-			publish(r, out.CommunityID, ws.MessageNew, out)
+			publish(r, out, ws.MessageNew, out)
 			mentions(hub, out)
 			pushes.Message(out.ID)
 		}
@@ -44,7 +44,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		}
 		out, err := m.Edit(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"), in.Body)
 		if err == nil {
-			publish(r, out.CommunityID, ws.MessageEdit, out)
+			publish(r, out, ws.MessageEdit, out)
 			mentions(hub, out)
 		}
 		a.reply(w, http.StatusOK, out, err)
@@ -52,7 +52,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 	mux.HandleFunc("DELETE /api/channels/{id}/messages/{msg}", func(w http.ResponseWriter, r *http.Request) {
 		out, err := m.Delete(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
 		if err == nil {
-			publish(r, out.CommunityID, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
+			publish(r, out, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
 				"community_id": out.CommunityID})
 			mentions(hub, out)
 		}

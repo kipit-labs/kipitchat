@@ -62,10 +62,10 @@ type Options struct {
 	// Authenticate is the name of the person a session token still signs in, now; an error of kind
 	// domain.ErrUnauthorized when it no longer does. It must not count as the person using the session.
 	Authenticate func(ctx context.Context, token string) (name string, err error)
-	// Audience are the members of a community: only they get its events.
-	Audience func(ctx context.Context, communityID string) ([]string, error)
-	// Typing is the community of the channel me types in, an error when me may not.
-	Typing func(ctx context.Context, me, channelID string) (communityID string, err error)
+	// Audience are the people of a domain.Room: only they get its events.
+	Audience func(ctx context.Context, room string) ([]string, error)
+	// Typing is the channel me types in, an error when me may not.
+	Typing func(ctx context.Context, me, channelID string) (domain.Channel, error)
 	Log    *slog.Logger
 	// Voice takes the voice frames; nil, they're refused.
 	Voice *voice.Service
@@ -172,14 +172,14 @@ func (h *Hub) Count() int {
 	return n
 }
 
-// Publish sends the event to the community's members online but except: who they are is read now, so someone who
+// Publish sends the event to the people of the domain.Room online but except: who they are is read now, so someone who
 // left, was kicked or banned gets nothing more of it.
-func (h *Hub) Publish(ctx context.Context, communityID, t string, d any, except string) {
+func (h *Hub) Publish(ctx context.Context, room, t string, d any, except string) {
 	h.order.Lock()
 	defer h.order.Unlock()
-	ids, err := h.o.Audience(ctx, communityID)
+	ids, err := h.o.Audience(ctx, room)
 	if err != nil {
-		h.o.Log.Error("hub: audience", "community", communityID, "err", err)
+		h.o.Log.Error("hub: audience", "room", room, "err", err)
 		return
 	}
 	b := encode(t, d)

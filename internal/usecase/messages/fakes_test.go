@@ -36,7 +36,7 @@ func (f fakeMembers) Members(_ context.Context, community string) ([]domain.Memb
 }
 
 // fakeChannels are club's text channels "gen", "chat" and "news" and voice channel "voice", and "away", another
-// community's.
+// community's. "dm" and "ex" are mem's private conversations (fakeDirects).
 type fakeChannels struct{ domain.ChannelRepository }
 
 func (fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error) {
@@ -47,8 +47,29 @@ func (fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error
 		return domain.Channel{ID: id, CommunityID: "club", Kind: domain.ChannelVoice}, nil
 	case "away":
 		return domain.Channel{ID: id, CommunityID: "other", Kind: domain.ChannelText}, nil
+	case "dm", "ex":
+		return domain.Channel{ID: id, Kind: domain.ChannelText}, nil
 	}
 	return domain.Channel{}, domain.ErrNotFound
+}
+
+// fakeDirects are mem's and pal's conversation "dm", and "ex", mem's with own, friends no more.
+type fakeDirects struct{ domain.DirectRepository }
+
+func (fakeDirects) Direct(_ context.Context, me, channel string) (domain.Direct, error) {
+	for _, d := range []struct {
+		channel, a, b string
+		friends       bool
+	}{{"dm", "mem", "pal", true}, {"ex", "mem", "own", false}} {
+		switch {
+		case channel != d.channel:
+		case me == d.a:
+			return domain.Direct{ChannelID: channel, UserID: d.b, Friends: d.friends}, nil
+		case me == d.b:
+			return domain.Direct{ChannelID: channel, UserID: d.a, Friends: d.friends}, nil
+		}
+	}
+	return domain.Direct{}, domain.ErrNotFound
 }
 
 // fakeMessages keeps messages in memory, in the order sent, with the store's guards: the nonce once per author, edits

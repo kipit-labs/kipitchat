@@ -235,7 +235,8 @@
     "gifs_busy": "Too many GIFs on their way: try again shortly.",
     "kipitid_unavailable": "kipitid can't take this right now. Try again later.",
     "gifs_unavailable": "GIFs can't be reached right now. Try again later.",
-    "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet."
+    "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet.",
+    "not_friends": "You can only write to each other while you are friends."
   },
   "messages": {
     "list": "Messages in #{{channel}}",

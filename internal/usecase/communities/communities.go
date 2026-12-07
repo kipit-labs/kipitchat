@@ -131,9 +131,9 @@ func (s *Service) Members(ctx context.Context, me, id string) ([]domain.Member, 
 	return s.repo.Members(ctx, id)
 }
 
-// Audience are the members of the community, who alone get its events: no one asks, so no one is me.
-func (s *Service) Audience(ctx context.Context, id string) ([]string, error) {
-	return s.repo.MemberIDs(ctx, id)
+// Audience are the people of a domain.Room, who alone get its events: no one asks, so no one is me.
+func (s *Service) Audience(ctx context.Context, room string) ([]string, error) {
+	return s.repo.RoomIDs(ctx, room)
 }
 
 // target is me, allowed to manage members and outranking the member user; not found for a user who isn't a member.

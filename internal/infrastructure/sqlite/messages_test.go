@@ -136,7 +136,7 @@ func TestMessages(t *testing.T) {
 		t.Errorf("reply to deleted = %+v", m.ReplyTo)
 	}
 
-	if ids, err := s.MemberIDs(ctx, club); err != nil || len(ids) != 2 {
+	if ids, err := s.RoomIDs(ctx, club); err != nil || len(ids) != 2 {
 		t.Errorf("member ids = %v, %v", ids, err)
 	}
 	// Deleting the channel takes its messages, replies included.

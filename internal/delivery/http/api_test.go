@@ -28,6 +28,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
+	"github.com/kipit-labs/kipitchat/internal/usecase/directs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/gifs"
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
@@ -74,18 +75,16 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	t.Cleanup(acc.Wait)
 	cs := communities.NewService(st)
 	gs := gifs.NewService(nil, log)
-	ms := messages.NewService(st, st, st, cs, gs)
+	ds := directs.NewService(st)
+	ms := messages.NewService(st, st, st, cs, ds, gs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {
 			u, _, err := acc.Authenticate(ctx, token)
 			return u.Name, err
 		},
-		Typing: func(ctx context.Context, me, channelID string) (string, error) {
-			c, err := ms.Typing(ctx, me, channelID)
-			return c.CommunityID, err
-		}})
+		Typing: ms.Typing})
 	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs),
-		Messages: ms, Hub: hub, GIFs: gs}, cfg, log)
+		Directs: ds, Messages: ms, Hub: hub, GIFs: gs}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }
