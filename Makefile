@@ -39,8 +39,10 @@ cover: ui-stub
 	@go tool cover -func=cover.out | awk -v floor=$(COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
 # UI tests in real browsers (WebKit at phone size, Chromium desktop), in Playwright's image: no browser to install.
+# localhost needs its ::1 in the hosts file: without it, the IPv6 address is asked of the network's DNS, which may name
+# another machine, tried for 3 s.
 e2e: build
-	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
+	docker run --rm --network host --add-host localhost:::1 --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
 		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
 		node_modules/.bin/playwright test $(ARGS)
 
