@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, openSettings, test } from "./fixtures";
 
 /** A community of page's with a voice channel, lounge, and other in it; both on lounge. */
 async function lounge(page: Page, other: Page) {
@@ -14,6 +14,8 @@ async function lounge(page: Page, other: Page) {
   }
 }
 
+const controls = (page: Page) => page.getByRole("group", { name: "Call controls" });
+const bar = (page: Page) => page.getByRole("region", { name: "Voice call" });
 const people = (page: Page) => page.getByRole("list", { name: "In the channel" });
 /** Someone in the voice channel; their accessible name says whether they talk, are muted or deafened. */
 const person = (page: Page, name: string) => people(page).getByRole("listitem").filter({ hasText: name });
@@ -58,13 +60,13 @@ test.describe("voice", () => {
     await expect.poll(said(page, "Bo"), { timeout: 15_000 }).toContain("talking");
     await expect(bo.getByRole("status").filter({ hasText: "Ana is talking" })).toBeAttached();
 
-    await page.getByRole("button", { name: "Mute" }).click();
-    await expect(page.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+    await controls(page).getByRole("button", { name: "Mute" }).click();
+    await expect(controls(page).getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(said(bo, "Ana")).toBe("Ana, muted");
-    await page.getByRole("button", { name: "Deafen" }).click();
+    await controls(page).getByRole("button", { name: "Deafen" }).click();
     await expect.poll(said(bo, "Ana")).toBe("Ana, deafened");
-    await page.getByRole("button", { name: "Deafen" }).click();
-    await page.getByRole("button", { name: "Mute" }).click();
+    await controls(page).getByRole("button", { name: "Deafen" }).click();
+    await controls(page).getByRole("button", { name: "Mute" }).click();
     await expect.poll(said(bo, "Ana"), { timeout: 15_000 }).toContain("talking");
 
     // Push-to-talk: silent until held, by the button or V.
@@ -83,7 +85,7 @@ test.describe("voice", () => {
     await bo.keyboard.up("v");
     await expect(hold).toHaveAttribute("aria-pressed", "false");
 
-    await bo.getByRole("button", { name: "Leave voice" }).click();
+    await controls(bo).getByRole("button", { name: "Leave voice" }).click();
     await expect(bo.getByRole("button", { name: "Join voice" })).toBeVisible();
     await expect(person(page, "Bo")).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: "Bo left" })).toBeAttached();
@@ -91,12 +93,54 @@ test.describe("voice", () => {
     // Elsewhere, the call goes on in the bar under the channels.
     await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general" }).click();
     await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
-    const bar = page.getByRole("region", { name: "Voice call" });
-    await expect(bar).toContainText("lounge");
-    await expect(bar).toContainText("Connected");
-    await bar.getByRole("button", { name: "Leave voice" }).click();
-    await expect(bar).toBeHidden();
+    await expect(bar(page)).toContainText("lounge");
+    await expect(bar(page)).toContainText("Connected");
+    await bar(page).getByRole("button", { name: "Leave voice" }).click();
+    await expect(bar(page)).toBeHidden();
     await expect(bo.getByText("No one is here")).toBeVisible();
+  });
+
+  // One click in the channel list joins, the open channel staying open; the next one opens the voice channel's page.
+  // The call is docked on every page, its microphone panel too.
+  test("joins from the channel list in one click", async ({ page, account: _, bo }) => {
+    await lounge(page, bo);
+    const channels = page.getByRole("navigation", { name: "Channels" });
+    await channels.getByRole("link", { name: "general" }).click();
+    await channels.getByRole("button", { name: "Join lounge" }).click();
+    await expect(bar(page)).toContainText("Connected");
+    await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+    const inLounge = page.getByRole("list", { name: "In lounge" }).getByRole("listitem", { name: /^Ana/ });
+    await expect.poll(() => inLounge.getAttribute("aria-label"), { timeout: 15_000 }).toContain("talking");
+    await channels.getByRole("button", { name: "Open lounge" }).click();
+    await expect(page.getByRole("heading", { name: "lounge", level: 2 })).toBeVisible();
+    await expect(person(page, "Ana")).toBeVisible();
+
+    await openSettings(page);
+    await bar(page).getByRole("button", { name: "Microphone" }).click();
+    await expect(page.getByRole("dialog", { name: "Microphone" }).getByRole("button", { name: "Test" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await bar(page).getByRole("button", { name: "Leave voice" }).click();
+    await expect(bar(page)).toBeHidden();
+  });
+
+  // The microphone is tested from the account page: the meter hears it, a microphone can be picked, Stop lets it go.
+  test("tests the microphone", async ({ page, account: _ }) => {
+    await openSettings(page);
+    await expect(page.getByText("Test it to see how loud you are.")).toBeVisible();
+    await page.getByRole("button", { name: "Test", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "We hear you." })).toBeVisible();
+    // The fake microphone beeps once a second: the bar is drawn as loud as the meter says.
+    const bar = () => page.getByRole("meter", { name: "Level" }).evaluate((m) => (m.firstElementChild?.getBoundingClientRect().width ?? 0) / m.clientWidth);
+    await expect.poll(bar, { intervals: [20] }).toBeGreaterThan(0.2);
+    await page.getByRole("checkbox", { name: "Hear yourself during the test" }).click();
+    await page.getByRole("combobox", { name: "Microphone" }).click();
+    await page.getByRole("option", { name: /Fake/ }).last().click();
+    await expect(page.getByRole("combobox", { name: "Microphone" })).toContainText("Fake");
+    await expect(page.getByRole("status").filter({ hasText: "We hear you." })).toBeVisible();
+    await page.getByRole("button", { name: "Stop the test" }).click();
+    await expect(page.getByText("Test it to see how loud you are.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Microphone" })).toContainText("Fake");
   });
 
   // The microphone refused or missing: the call says so, in words.

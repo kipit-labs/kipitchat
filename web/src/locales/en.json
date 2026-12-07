@@ -57,6 +57,8 @@
   },
   "voice": {
     "join": "Join voice",
+    "joinChannel": "Join {{name}}",
+    "openChannel": "Open {{name}}",
     "joining": "Connecting…",
     "reconnecting": "Reconnecting…",
     "connected": "Connected",
@@ -88,6 +90,20 @@
       "device_lost": "The microphone was disconnected, so you left the call.",
       "unsupported": "This browser can't make voice calls."
     }
+  },
+  "microphone": {
+    "title": "Microphone",
+    "description": "The one calls use on this device.",
+    "device": "Microphone",
+    "default": "Browser's default",
+    "test": "Test",
+    "stop": "Stop the test",
+    "idle": "Test it to see how loud you are.",
+    "speak": "Say something…",
+    "heard": "We hear you.",
+    "hear": "Hear yourself during the test",
+    "hearHint": "With headphones: speakers would whistle.",
+    "level": "Level"
   },
   "roles": {
     "owner": "Owner",

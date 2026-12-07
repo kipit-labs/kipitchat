@@ -36,6 +36,9 @@ class FakePeer {
   addTrack(t: unknown) {
     this.tracks.push(t);
   }
+  getSenders() {
+    return this.tracks.map((track, i) => ({ track, replaceTrack: async (t: unknown) => void (this.tracks[i] = t) }));
+  }
   async setRemoteDescription(d: { sdp: string }) {
     if (d.sdp === "bad") throw new Error("bad offer");
     this.remote = d.sdp;
@@ -203,6 +206,37 @@ describe("Call", () => {
     expect(sent).toEqual([["voice.leave", {}]]);
     expect(track.stopped).toBe(true);
     expect(call.get().status).toBe("idle");
+  });
+
+  it("changes the microphone without leaving, the last one picked winning", async () => {
+    const tracks = [new FakeTrack(), new FakeTrack(), new FakeTrack()];
+    const grants: (() => void)[] = [];
+    const { call, last, sent } = setup(
+      () =>
+        new Promise((r) => {
+          const track = tracks[grants.length];
+          grants.push(() => r({ getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream));
+        }),
+    );
+    await call.changeMicrophone(); // in no call: nothing to change
+    expect(grants).toHaveLength(0);
+    const joining = call.join("k", "v", "lounge");
+    grants[0]();
+    await joining;
+    call.mute(true);
+    const before = sent.length;
+    const first = call.changeMicrophone();
+    const second = call.changeMicrophone();
+    grants[2]();
+    await second;
+    grants[1]();
+    await first;
+    expect(last().tracks).toEqual([tracks[2]]);
+    expect(tracks.map((t) => t.stopped)).toEqual([true, true, false]);
+    expect(tracks[2].enabled, "still muted").toBe(false);
+    expect(sent, "no new join").toHaveLength(before);
+    tracks[2].onended?.();
+    expect(call.get().error).toBe("device_lost");
   });
 
   it("tells its listeners", async () => {

@@ -24,8 +24,8 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 Two layouts from one app, chosen by width.
 
 - **Desktop (≥ 1024 px)** — four columns: community rail (icons), channel list (text channels, then voice channels
-  with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list
-  while connected (mute, deafen, leave, who is talking).
+  with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list,
+  and of every other page, while connected (mute, deafen, the microphone's panel, leave).
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
   screen, members behind a button. The voice bar sits at the foot of the channel list while connected; the voice
   channel's own page has the controls, push-to-talk a wide button to hold.
@@ -37,10 +37,15 @@ Two layouts from one app, chosen by width.
   loaded, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
   a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones).
-- **Voice channel** — the people in it, a ring while each talks, mute, deafen, push-to-talk and leave; joining needs
-  one tap (Join), so the browser's microphone prompt follows a user gesture. Screen readers hear who joins, leaves and
+- **Voice channel** — one tap on it in the channel list joins, the page open staying open, as Discord's: the browser's
+  microphone prompt follows a user gesture. Once in it, a tap opens its page: the people in it, a green halo while each
+  talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by
+  its link. Screen readers hear who joins, leaves and
   starts talking, politely and at most every 10 s a person.
 - **Community settings** — name, icon, channels (add, rename, reorder, delete), members and roles, invite links.
+- **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
+  localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
+  what the server takes as talking, and hearing yourself.
 - **Me** — profile, notifications on this device (what pushes is set from each community's and channel's bell), sessions,
   passkeys, language, theme, delete account. Shared with kipitfit where kipitidy has the pieces.
 
@@ -366,7 +371,8 @@ except after `4001`, and catches up over HTTP on `hello`.
   instance admin override comes.
 - **Voice:** only a member joins, and only a voice channel of the community: anyone else, a text channel or another
   community's id is `not_found`. 25 people a channel (`voice_channel_full`), one call a person (a join elsewhere,
-  from any tab, ends the other with `voice_moved`; the same socket joining again moves quietly), 10 joins a minute a
+  from any tab, ends the other with `voice_moved`; the same socket joining again moves quietly, and a move refused ends
+  the call it was leaving), 10 joins a minute a
   person (`rate_limited`). Each join is a new SFU peer, so what an old one reports is ignored. Joins and drops take
   one lock, so a kick racing a join leaves no call behind.
 - **Mute is the server's:** a muted person's packets aren't forwarded, whatever their client does, and a deafened one
@@ -438,8 +444,9 @@ plus:
   the timeouts, the limits) and counts goroutines and peers after 20 joins and leaves; `usecase/voice` races joins,
   leaves and kicks.
 - **UI voice:** Playwright in Chromium with fake media (`--use-fake-device-for-media-stream`, on voice port 8197):
-  two pages join a voice channel, see each other talking, mute, deafen, push-to-talk and leave; the microphone is
-  asked for on Join only; refused or missing, the call says why. WebKit has no fake microphone: it runs the text
+  two pages join a voice channel, see each other talking, mute, deafen, push-to-talk and leave; one click in the
+  channel list joins; the microphone is tested and picked; it is asked for on a join or a test only; refused or
+  missing, the call says why. WebKit has no fake microphone: it runs the text
   journeys, and voice on an iPhone is tested by hand (the PR's checklist).
 - Two-browser journeys for live messages: one page sends, the other sees it without reloading.
 

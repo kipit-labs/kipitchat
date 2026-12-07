@@ -1,5 +1,7 @@
 import type { Frame } from "@/lib/socket";
 
+import { stop } from "./microphone";
+
 /** Why a call couldn't start or ended: an error code of the server's (errors.<code>), or one of the app's own. */
 export type CallError = "permission" | "no_device" | "device_lost" | "unsupported" | string;
 
@@ -82,6 +84,8 @@ export class Call {
   private pc?: RTCPeerConnection;
   private mic?: MediaStream;
   private retries = 0;
+  /** Counts the microphones picked during the call: the last one wins. */
+  private picks = 0;
 
   constructor(private readonly deps: CallDeps) {}
 
@@ -110,14 +114,37 @@ export class Call {
         return;
       }
       if (this.state.channel !== channel) {
-        for (const track of mic.getTracks()) track.stop(); // left meanwhile
+        stop(mic); // left meanwhile
         return;
       }
-      this.mic = mic;
-      for (const track of mic.getAudioTracks()) track.onended = () => this.end("device_lost");
+      this.take(mic);
     }
     this.retries = 0;
     this.connect();
+  }
+
+  /** Makes mic the call's; unplugged, the call ends. */
+  private take(mic: MediaStream) {
+    this.mic = mic;
+    for (const track of mic.getAudioTracks()) track.onended = () => this.end("device_lost");
+  }
+
+  /** Takes the microphone picked since the call started, without leaving it; fails as getUserMedia does, the call
+   * keeping the one it has. */
+  async changeMicrophone() {
+    if (!this.mic) return;
+    const pick = ++this.picks;
+    const mic = await this.deps.microphone();
+    const old = this.mic;
+    if (!old || pick !== this.picks) {
+      stop(mic); // left, or another picked, meanwhile
+      return;
+    }
+    this.take(mic);
+    this.apply();
+    const sender = this.pc?.getSenders().find((s) => s.track);
+    await sender?.replaceTrack(mic.getAudioTracks()[0]);
+    stop(old);
   }
 
   /** Opens a peer connection and asks the server to join; its offer comes on the socket. */
@@ -206,7 +233,7 @@ export class Call {
   private end(error?: CallError) {
     this.pc?.close();
     this.pc = undefined;
-    for (const track of this.mic?.getTracks() ?? []) track.stop();
+    stop(this.mic);
     this.mic = undefined;
     this.set({ ...idle, ptt: this.state.ptt, error, at: error && this.state.channel });
   }

@@ -1,7 +1,7 @@
 import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { TFunction } from "i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
@@ -9,22 +9,14 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Toggle } from "@kipit-labs/kipitidy/toggle";
 
-import { ApiError } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import type { Channel, CommunityWithChannels } from "@/features/communities/api";
 
 import { useVoice, type Participant } from "./api";
-import type { CallError } from "./call";
+import { callError } from "./errors";
+import { MicrophoneButton } from "./MicrophonePanel";
 import { useCall } from "./useCall";
-
-/** The app's own reasons a call couldn't start; the rest are the server's error codes. */
-const ownErrors = ["permission", "no_device", "device_lost", "unsupported"];
-
-/** What to tell of a call that failed. */
-function callError(t: TFunction, e: CallError) {
-  return ownErrors.includes(e) ? t(`voice.errors.${e}`) : errorMessage(new ApiError(0, t("errors.generic"), e));
-}
 
 /** A person in voice as a screen reader says it: their name, then whether they talk, are muted or deafened. */
 function describe(t: TFunction, p: Participant) {
@@ -32,10 +24,12 @@ function describe(t: TFunction, p: Participant) {
   return [p.name, ...state.filter(Boolean)].join(", ");
 }
 
-/** A person's avatar, ringed while they talk; the ring comes from the server, which reads the audio levels. */
-function Avatar({ p, className }: { p: Participant; className: string }) {
+/** A person's avatar, in a green halo while they talk; the server says so, reading the audio levels. */
+function Avatar({ p, className, glow }: { p: Participant; className: string; glow: string }) {
   return (
-    <span className={`rounded-full ring-offset-2 ring-offset-background transition-shadow ${p.talking ? "ring-2 ring-primary" : ""}`}>
+    <span
+      className={`shrink-0 rounded-full ring-offset-2 ring-offset-background transition-shadow duration-150 ${p.talking ? `ring-2 ring-success ${glow}` : ""}`}
+    >
       <PersonAvatar person={{ id: p.user_id, name: p.name }} className={className} />
     </span>
   );
@@ -47,16 +41,37 @@ function StateIcon({ p, className }: { p: Participant; className: string }) {
   return null;
 }
 
+/** A voice channel in the channel list: joins it at once, whatever page is open; once in it, opens its page. The
+ * microphone is asked for on the click. */
+export function VoiceChannelButton({ community, channel, className, children }: { community: string; channel: Channel; className: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { channel: open } = useParams();
+  const [s, call] = useCall();
+  const here = s.channel === channel.id;
+  return (
+    <button
+      type="button"
+      aria-label={t(here ? "voice.openChannel" : "voice.joinChannel", { name: channel.name })}
+      aria-current={open === channel.id ? "page" : undefined}
+      className={`${className} w-full text-left`}
+      onClick={() => void (here ? navigate(`/c/${community}/${channel.id}`) : call.join(community, channel.id, channel.name))}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Who is in a voice channel, under it in the channel list. */
 export function VoicePeople({ community, channel }: { community: string; channel: Channel }) {
   const { t } = useTranslation();
   const people = useVoice(community).data?.filter((p) => p.channel_id === channel.id);
   if (!people?.length) return null;
   return (
-    <ul aria-label={t("voice.peopleIn", { name: channel.name })} className="space-y-1 py-1 pl-8">
+    <ul aria-label={t("voice.peopleIn", { name: channel.name })} className="space-y-3 py-2 pl-8">
       {people.map((p) => (
-        <li key={p.user_id} aria-label={describe(t, p)} className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Avatar p={p} className="size-5" />
+        <li key={p.user_id} aria-label={describe(t, p)} className={`flex items-center gap-2.5 text-sm ${p.talking ? "text-foreground" : "text-muted-foreground"}`}>
+          <Avatar p={p} className="size-5" glow="shadow-[0_0_6px_2px_var(--success)]" />
           <span className="flex-1 truncate">{p.name}</span>
           <StateIcon p={p} className="size-3.5" />
         </li>
@@ -95,7 +110,7 @@ function useAnnouncer(people: Participant[] | undefined, me: string) {
   return region;
 }
 
-/** A voice channel: who is in it, talking or not, and the call's controls. The microphone is asked for on Join. */
+/** A voice channel's page: who is in it, talking or not, and the call's controls, or Join for who came by its link. */
 export function VoiceChannel({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
   const { t } = useTranslation();
   const me = useMe().id;
@@ -118,7 +133,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
             <ul aria-label={t("voice.people")} className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-4">
               {people.map((p) => (
                 <li key={p.user_id} aria-label={describe(t, p)} className="flex flex-col items-center gap-2 rounded-lg p-3">
-                  <Avatar p={p} className="size-16" />
+                  <Avatar p={p} className="size-16" glow="shadow-[0_0_14px_5px_var(--success)]" />
                   <span className="flex max-w-full items-center gap-1 text-sm">
                     <span className="truncate">{p.name}</span>
                     <StateIcon p={p} className="size-4 shrink-0 text-muted-foreground" />
@@ -147,14 +162,17 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
             {s.ptt && <HoldToTalk />}
           </>
         ) : (
-          <Button onClick={() => void call.join(community.id, channel.id, channel.name)}>{t("voice.join")}</Button>
+          <>
+            <Button onClick={() => void call.join(community.id, channel.id, channel.name)}>{t("voice.join")}</Button>
+            <MicrophoneButton />
+          </>
         )}
       </div>
     </div>
   );
 }
 
-/** Mute, deafen and leave: in the channel's view and in the bar elsewhere. */
+/** Mute, deafen, the microphone's panel and leave: in the channel's page and in the bar. */
 function Controls({ size }: { size?: "sm" }) {
   const { t } = useTranslation();
   const [s, call] = useCall();
@@ -166,6 +184,7 @@ function Controls({ size }: { size?: "sm" }) {
       <Toggle variant="outline" size={size} aria-label={t("voice.deafen")} pressed={s.deafened} onPressedChange={(v) => call.deafen(v)}>
         {s.deafened ? <HeadphoneOff /> : <Headphones />}
       </Toggle>
+      <MicrophoneButton size={size} />
       <Button variant="destructive" size={size === "sm" ? "icon-sm" : "icon"} aria-label={t("voice.leave")} onClick={() => call.leave()}>
         <PhoneOff />
       </Button>
@@ -220,23 +239,22 @@ function CallFailed({ className }: { className: string }) {
   );
 }
 
-/**
- * The call, at the foot of the channel list, while another channel is open: where it is, mute, deafen and leave; or
- * why it failed.
- */
+/** The call, docked at the foot of the channel list or the page: where it is, and its controls; or why it failed. */
 export function VoiceBar() {
   const { t } = useTranslation();
   const { channel: open } = useParams();
   const [s] = useCall();
   if (s.error && s.at !== open) return <CallFailed className="m-2" />;
-  if (!s.channel || s.channel === open) return null;
+  if (!s.channel) return null;
   return (
-    <section aria-label={t("voice.bar")} className="flex shrink-0 items-center gap-1 border-t p-2">
-      <Link to={`/c/${s.community}/${s.channel}`} className="min-w-0 flex-1 px-1 text-sm hover:underline">
+    <section aria-label={t("voice.bar")} className="shrink-0 space-y-2 border-t p-2">
+      <Link to={`/c/${s.community}/${s.channel}`} className="block px-1 text-sm hover:underline">
         <span className="block truncate font-medium">{s.name}</span>
-        <span className="block text-xs text-muted-foreground">{t(`voice.${s.status}`)}</span>
+        <span className={`block text-xs ${s.status === "connected" ? "text-success" : "text-muted-foreground"}`}>{t(`voice.${s.status}`)}</span>
       </Link>
-      <Controls size="sm" />
+      <div className="flex items-center gap-1">
+        <Controls size="sm" />
+      </div>
     </section>
   );
 }
