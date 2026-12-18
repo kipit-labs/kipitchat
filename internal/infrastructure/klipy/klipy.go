@@ -272,14 +272,17 @@ func (c *Client) item(ctx context.Context, slug string) (item, error) {
 // lookup is the GIF slug names, kept or asked of KLIPY: once at a time for a slug, however many want it (a channel
 // opening on a forgotten GIF), and not again for a minute when KLIPY hasn't it.
 func (c *Client) lookup(ctx context.Context, slug string) (known, error) {
-	if k, ok := c.known.get(slug); ok && k.missing.IsZero() {
-		return k, nil
-	} else if ok && c.now().Before(k.missing) {
-		return known{}, domain.ErrNotFound
+	if k, ok, err := c.kept(slug); ok {
+		return k, err
 	}
 	c.mu.Lock()
 	l, asking := c.lookups[slug]
 	if !asking {
+		// A lookup may have ended since the check above: it keeps its answer before it stops being asked.
+		if k, ok, err := c.kept(slug); ok {
+			c.mu.Unlock()
+			return k, err
+		}
 		l = &lookup{done: make(chan struct{})}
 		c.lookups[slug] = l
 	}
@@ -307,6 +310,18 @@ func (c *Client) lookup(ctx context.Context, slug string) (known, error) {
 		return k, nil
 	}
 	return known{}, domain.ErrNotFound
+}
+
+// kept is what the cache says of slug: ok is false when KLIPY must be asked.
+func (c *Client) kept(slug string) (k known, ok bool, err error) {
+	k, ok = c.known.get(slug)
+	switch {
+	case ok && k.missing.IsZero():
+		return k, true, nil
+	case ok && c.now().Before(k.missing):
+		return known{}, true, domain.ErrNotFound
+	}
+	return known{}, false, nil
 }
 
 func (c *Client) Media(ctx context.Context, slug, file string) (domain.GIFMedia, error) {
