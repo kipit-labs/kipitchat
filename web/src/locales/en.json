@@ -143,9 +143,8 @@
     "kind": "Kind",
     "text": "Text",
     "voice": "Voice",
-    "moveUp": "Move {{name}} up",
-    "moveDown": "Move {{name}} down",
-    "rename": "Rename {{name}}",
+    "move": "Move {{name}}",
+        "rename": "Rename {{name}}",
     "renameTitle": "Rename {{name}}",
     "delete": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
@@ -355,5 +354,12 @@
     "friends": {
       "unfriendDescription": "You won't be able to write to each other anymore. Your conversation stays readable."
     }
+  },
+  "sortable": {
+    "instructions": "To move it, press Space, then the up and down arrows; Space again to drop it, Escape to cancel.",
+    "picked": "Picked up {{name}}, position {{position}} of {{total}}.",
+    "moved": "{{name}} moved to position {{position}} of {{total}}.",
+    "dropped": "{{name}} dropped at position {{position}} of {{total}}.",
+    "cancelled": "Moving {{name}} cancelled."
   }
 }

@@ -144,9 +144,8 @@
     "kind": "Type",
     "text": "Textuel",
     "voice": "Vocal",
-    "moveUp": "Monter {{name}}",
-    "moveDown": "Descendre {{name}}",
-    "rename": "Renommer {{name}}",
+    "move": "Déplacer {{name}}",
+        "rename": "Renommer {{name}}",
     "renameTitle": "Renommer {{name}}",
     "delete": "Supprimer {{name}}",
     "deleteTitle": "Supprimer {{name}} ?",
@@ -365,5 +364,12 @@
     "friends": {
       "unfriendDescription": "Vous ne pourrez plus vous écrire. Votre conversation reste lisible."
     }
+  },
+  "sortable": {
+    "instructions": "Pour le déplacer, appuyez sur Espace, puis sur les flèches haut et bas ; Espace à nouveau pour le poser, Échap pour annuler.",
+    "picked": "{{name}} pris, position {{position}} sur {{total}}.",
+    "moved": "{{name}} déplacé en position {{position}} sur {{total}}.",
+    "dropped": "{{name}} posé en position {{position}} sur {{total}}.",
+    "cancelled": "Déplacement de {{name}} annulé."
   }
 }

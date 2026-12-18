@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { grantable, initials, manages, move, outranks, sortMembers, type Member, type Role } from "./api";
+import { grantable, initials, manages, outranks, sortMembers, type Member, type Role } from "./api";
 
 describe("communities rules", () => {
   it("lets only admins and the owner manage", () => {
@@ -28,10 +28,6 @@ describe("communities rules", () => {
     expect(initials("🎲 Board games")).toBe("🎲B");
   });
 
-  it("moves an item", () => {
-    expect(move(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
-    expect(move(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
-  });
 
   it("sorts members by role, then by name with accents and case aside", () => {
     const m = (name: string, role: Role): Member => ({ user_id: name, name, role, joined_at: "" });
