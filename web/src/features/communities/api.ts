@@ -95,10 +95,3 @@ export function initials(name: string): string {
   return letters.join("").toUpperCase();
 }
 
-/** Moves the item at from to to, in a copy of list. */
-export function move<T>(list: T[], from: number, to: number): T[] {
-  const out = [...list];
-  const [item] = out.splice(from, 1);
-  out.splice(to, 0, item);
-  return out;
-}

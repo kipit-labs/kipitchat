@@ -64,16 +64,40 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await add.getByRole("button", { name: "Add channel" }).click();
   await expect(add).toBeHidden();
   await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
-  await page.getByRole("button", { name: "Move Lounge up" }).click();
+  // From the keyboard: Space picks it up, the arrow moves it, Space drops it.
+  const handle = page.getByRole("button", { name: "Move Lounge" });
+  await handle.focus();
+  // What a screen reader hears says when each step has landed.
+  const heard = page.getByRole("status").filter({ hasText: /Lounge/ });
+  await page.keyboard.press("Space");
+  await expect(heard).toHaveText(/position 2 of 2/);
+  // dnd-kit listens for the arrows a moment after the pick-up: a press before that is lost, so press again.
+  await expect(async () => {
+    await page.keyboard.press("ArrowUp");
+    await expect(heard).toHaveText("Lounge moved to position 1 of 2.", { timeout: 500 });
+  }).toPass();
+  await page.keyboard.press("Space");
+  await expect(heard).toHaveText("Lounge dropped at position 1 of 2.");
   await expect(list.getByRole("listitem")).toHaveText(["Lounge", "general"]);
-  // At the top, "up" is disabled: the focus moves to "down", not off the page.
-  await expect(page.getByRole("button", { name: "Move Lounge down" })).toBeFocused();
+  await expect(handle).toBeFocused();
+  // Dragged by its handle above Lounge, general goes back to the top.
+  const top = (await list.getByRole("listitem").first().boundingBox())!;
+  const from = (await page.getByRole("button", { name: "Move general" }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  for (const step of [0.25, 0.5, 0.75, 1]) await page.mouse.move(from.x + from.width / 2, from.y + (top.y + 4 - from.y) * step);
+  const saved = page.waitForResponse((r) => r.url().endsWith("/channels/order") && r.ok());
+  await page.mouse.up();
+  await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
+  await saved;
+  await page.reload();
+  await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
 
   await page.getByRole("button", { name: "Rename general" }).click();
   const rename = page.getByRole("dialog", { name: "Rename general" });
   await rename.getByLabel("Channel name").fill("chat");
   await rename.getByRole("button", { name: "Save" }).click();
-  await expect(list.getByRole("listitem")).toHaveText(["Lounge", "chat"]);
+  await expect(list.getByRole("listitem")).toHaveText(["chat", "Lounge"]);
   await page.getByRole("button", { name: "Delete chat" }).click();
   await page.getByRole("alertdialog", { name: "Delete chat?" }).getByRole("button", { name: "Delete" }).click();
   await expect(list.getByRole("listitem")).toHaveText(["Lounge"]);
