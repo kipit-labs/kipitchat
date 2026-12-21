@@ -47,3 +47,9 @@ test("the app speaks French", async ({ page, account: _ }) => {
   await page.goto("/");
   await expect(page.getByText("Personne à qui écrire pour l'instant")).toBeVisible();
 });
+
+test("the rail shows the version", async ({ page, account: _ }) => {
+  await expect(home(page)).toBeVisible();
+  await page.goto("/");
+  await expect(mainNav(page).getByText(/^v\d+\.\d+\.\d+$/)).toBeVisible();
+});
