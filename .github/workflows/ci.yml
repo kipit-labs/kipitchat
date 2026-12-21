@@ -59,6 +59,8 @@ jobs:
       - run: pnpm test
       # Type-checks too (tsc -b).
       - run: pnpm build
+      # The public page still finds what it replaces on the home page.
+      - run: pnpm pages
 
   ui:
     name: UI
