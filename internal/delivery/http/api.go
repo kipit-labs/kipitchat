@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
@@ -61,6 +62,8 @@ type Services struct {
 	// Friends are kipitid's, and so nil when the provider isn't kipitid: there are none then. Its account page links back
 	// here.
 	Friends socialhttp.Service
+	// Web is the built web app (web.Dist): the home page and the app's index.html, one of which is served at /.
+	Web fs.FS
 }
 
 type API struct {
@@ -89,6 +92,9 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 		mux.HandleFunc("POST "+client.PokePath, s.Poke)
 	}
 	a.mountAccounts(mux, s)
+	if s.Web != nil { // the API's own tests run without it
+		a.mountHome(mux, s)
+	}
 	a.mountCommunities(mux, s.Communities, s.Channels)
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)

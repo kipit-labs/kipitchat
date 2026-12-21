@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,9 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 	"github.com/kipit-labs/kipitchat/internal/usecase/users"
 )
+
+// web is the web app the test APIs serve at /; none but in home_test.go.
+var web fs.FS
 
 func newAPI(t *testing.T) *API {
 	t.Helper()
@@ -84,7 +88,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 		},
 		Typing: ms.Typing})
 	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs),
-		Directs: ds, Messages: ms, Hub: hub, GIFs: gs}, cfg, log)
+		Directs: ds, Messages: ms, Hub: hub, GIFs: gs, Web: web}, cfg, log)
 	apis.Store(a, wired{st, acc})
 	return a
 }

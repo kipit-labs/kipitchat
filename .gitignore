@@ -3,6 +3,7 @@
 .env
 node_modules/
 web/dist/
+web/dist-ssr/
 *.local
 .DS_Store
 *.tsbuildinfo

@@ -361,5 +361,75 @@
     "moved": "{{name}} moved to position {{position}} of {{total}}.",
     "dropped": "{{name}} dropped at position {{position}} of {{total}}.",
     "cancelled": "Moving {{name}} cancelled."
+  },
+  "landing": {
+    "meta": {
+      "title": "kipitchat: text and voice channels for your group",
+      "description": "Chat for clubs, teams and groups of friends: text channels, voice channels you drop into, notifications you choose per channel and invite links. In the browser or installed as an app."
+    },
+    "account": "Language and account",
+    "signIn": "Sign in",
+    "createAccount": "Create an account",
+    "source": "Source code on GitHub",
+    "hero": {
+      "title": "Type it, or come and say it.",
+      "text": "kipitchat gives your group text channels, voice channels and one link to invite everyone. It runs in the browser and installs on phones and computers.",
+      "alt": "A community called Tuesday Film Club. In the text channel this-tuesday, Inès, Théo, Mei and Karim plan a screening while Inès, Théo and Karim join the voice channel Foyer."
+    },
+    "club": {
+      "name": "Tuesday Film Club",
+      "general": "general",
+      "tuesday": "this-tuesday",
+      "snacks": "snacks",
+      "foyer": "Foyer",
+      "booth": "Projection booth",
+      "vote": "Votes are in: **Playtime** wins, 4 to 2",
+      "doors": "Finally! Doors at `7:45`, film at `8:15`?",
+      "cable": "Yes. @Karim can you bring the HDMI cable this time?",
+      "bag": "Already in my bag. Come to the Foyer, we're picking the next one"
+    },
+    "voice": {
+      "title": "Drop into voice, no calling around",
+      "join": "Click a voice channel and you're in. The people already there show under its name, and a green halo shows who is talking. A channel holds up to 25 people.",
+      "controls": "Mute yourself, turn the sound off, or switch to push-to-talk. Test your microphone first if you like, and hear yourself.",
+      "alt": "The voice channel Foyer with three people in it: Inès is talking, Théo is muted, Karim is listening. Below are the mute, deafen, leave and push-to-talk buttons."
+    },
+    "notify": {
+      "title": "Decide what is worth a buzz",
+      "levels": "You're notified when someone mentions you. Make a community or a single channel louder with all messages, or quieter with nothing at all.",
+      "unreads": "Unread channels stand out in the list and mentions are counted. Read them in one tab and they're read in the others.",
+      "alt": "A notification from Mei in this-tuesday, above three channels and their levels: all messages for this-tuesday, only mentions for general, nothing for snacks.",
+      "push": "Mei in #this-tuesday · Tuesday Film Club"
+    },
+    "invite": {
+      "title": "One link brings the group in",
+      "link": "Make an invite link, choose how many people it lets in and for how long, and revoke it whenever you want. Anyone with an account here who opens it sees the community's name and size, then joins.",
+      "roles": "Owners and admins arrange the channels, and can kick or ban someone who spoils it for the others.",
+      "alt": "An invite link used by 5 people out of 10, above the six members of Tuesday Film Club: Inès is the owner, Karim an admin."
+    },
+    "details": {
+      "title": "What else it does",
+      "messages": {
+        "term": "Messages",
+        "text": "Bold, italics, links and code blocks. Reply to a message, fix a typo in yours, or delete it for everyone."
+      },
+      "install": {
+        "term": "On your home screen",
+        "text": "Install it from the browser, on a phone or a computer. Without a signal it still opens, and tells you you're offline."
+      },
+      "friends": {
+        "term": "Private messages",
+        "text": "Friends write to and call each other outside any community, on servers connected to kipitid."
+      },
+      "server": {
+        "term": "Your own server",
+        "text": "kipitchat is open source under the MIT license. Host it yourself: one program and one database file."
+      }
+    },
+    "closing": {
+      "title": "Your turn to talk.",
+      "open": "Create an account, name your community and send the link.",
+      "closed": "Sign in to get back to your communities. If someone sent you an invite link, open it to start from there."
+    }
   }
 }

@@ -87,7 +87,7 @@ export const test = base.extend<Fixtures & { errors: string[] }>({
     await use(async (name) => {
       const page = await newPage(browser, baseURL, errors, isMobile);
       pages.push(page);
-      await page.goto("/");
+      await page.goto("/login");
       await signInAtProvider(page, `e2e-${crypto.randomUUID()}@e2e.test`, { name });
       await expect(home(page)).toBeVisible();
       return page;
@@ -142,6 +142,9 @@ export async function befriend(a: Page, b: Page) {
   const id = async (p: Page): Promise<string> => (await (await p.request.get("/api/auth/state")).json()).user.id;
   for (const [from, to] of [[a, b], [b, a]]) expect((await from.request.put(`/api/social/friends/${await id(to)}`)).ok(), "befriend").toBeTruthy();
 }
+
+/** What / is to the signed out. */
+export const homepage = (page: Page) => page.getByRole("heading", { name: "Type it, or come and say it.", level: 1 });
 
 /** The app's nav landmark: the community rail. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true });

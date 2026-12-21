@@ -23,6 +23,7 @@ var publicRoutes = []string{
 	"POST " + client.PokePath,
 	// A community invite's preview: the code is the credential.
 	"GET /api/invites/{code}",
+	homeRoute,
 }
 
 // mountAccounts serves the accounts module's routes (sign-in, sign-up, account, sessions, passkeys, second factors,

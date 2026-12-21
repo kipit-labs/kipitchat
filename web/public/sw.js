@@ -1,6 +1,6 @@
 // kipitchat's service worker, as kipitfit's: the app opens with no signal, and says so.
 // - Pages: the network first, else the last index.html (the app shell, nothing of an account in it), also when the
-//   network answers a server error or takes over WAIT_MS.
+//   network answers a server error or takes over WAIT_MS. The home page, which / is to the signed out, is never kept.
 // - /assets (hashed names): from the cache, else the network, kept; a new release's index.html drops what it doesn't name.
 // - /api is never cached: an old message list would look live. Offline, the app shows it is (src/lib/online.ts).
 // - Push: shows what the server sends, one notification per channel (its tag), the newest replacing the last.
@@ -8,22 +8,27 @@
 // public/ is copied as is, so sw.js changes only when it is edited: a new release's page and assets come through the
 // rules above, not a new worker. An edited sw.js installs on the next load and takes over the open tabs at once.
 
-const SHELL = "shell";
-const ASSETS = "assets";
+const SHELL = "app-shell";
+const ASSETS = "app-assets";
+// The workers before the home page kept whatever / answered, and dropped the assets it doesn't name: theirs are left to
+// them until this one takes over, so a write of theirs still under way can't touch these.
+const OLD = ["shell", "assets"];
 const WAIT_MS = 4000;
 
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    fetch("/", { cache: "no-cache" })
+    fetch("/login", { cache: "no-cache" }) // always the app, signed in or out, as / isn't
       .then(keep)
       .catch(() => {}) // no shell kept yet: the next page load keeps it
       .then(() => self.skipWaiting()),
   );
 });
 
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) =>
+  e.waitUntil(Promise.all([self.clients.claim(), ...OLD.map((name) => caches.delete(name))])),
+);
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
@@ -47,7 +52,9 @@ async function page(e) {
 
 async function keep(res) {
   if (!res.ok || res.redirected || !res.headers.get("Content-Type")?.startsWith("text/html")) return;
-  const list = assetsOf(await res.clone().text());
+  const html = await res.clone().text();
+  if (!html.includes('id="root"')) return; // the home page: the app's index.html alone has it
+  const list = assetsOf(html);
   const shell = await caches.open(SHELL);
   const old = await shell.match("/");
   if (!old || assetsOf(await old.text()).join() !== list.join()) {

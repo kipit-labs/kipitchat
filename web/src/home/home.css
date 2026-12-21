@@ -1,0 +1,100 @@
+/* Standalone stylesheet of the prerendered home page: it scans the home sources and the few app pieces they draw
+   with, so it doesn't ship the app's utilities. */
+@import "tailwindcss" source(none);
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque";
+@source "./";
+@source "../lib/Markdown.tsx";
+@source "../../node_modules/@kipit-labs/kipitidy/dist/avatar.js";
+@source "../../node_modules/@kipit-labs/kipitidy/dist/person-avatar.js";
+
+@theme inline {
+  --font-sans: "Geist Variable", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-destructive: var(--destructive);
+  --color-bubble: var(--bubble);
+  --color-on-bubble: var(--on-bubble);
+  --color-reply: var(--reply);
+  --color-on-reply: var(--on-reply);
+}
+
+/* The icon's two colours, its orange bubble and its brown tile, are the page's two bubbles: the hero asks, the
+   closing answers. The rest has the app's names, so the app's pieces take their colours here too. The theme is the
+   system's, as in the app. */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --foreground: #21170d;
+  --muted: #f5f3f0;
+  --muted-foreground: #675b4e;
+  --border: #e6e1da;
+  --primary: #994d00;
+  --primary-foreground: #ffffff;
+  --success: #0b6b4b;
+  --destructive: #c2261d;
+  --bubble: #ff9f1c;
+  --on-bubble: #2e2114;
+  --bubble-button: #2e2114;
+  --bubble-button-text: #ffffff;
+  --reply: #2e2114;
+  --on-reply: #fff3e2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14100b;
+    --foreground: #f6efe6;
+    --muted: #241c13;
+    --muted-foreground: #b6a896;
+    --border: #3a2f23;
+    --primary: #ff9f1c;
+    --primary-foreground: #16161a;
+    --success: #3ddc9f;
+    --destructive: #ff8a7d;
+    --bubble: #38260f;
+    --on-bubble: #ffe3bd;
+    --bubble-button: #ff9f1c;
+    --bubble-button-text: #16161a;
+    --reply: #ff9f1c;
+    --on-reply: #2e2114;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+  }
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+/* The one moment of motion: the channel fills up, message by message, while people come into the voice channel. */
+.arrive {
+  animation: arrive 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation-delay: var(--at);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive {
+    animation: none;
+  }
+}

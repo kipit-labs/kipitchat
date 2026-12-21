@@ -72,6 +72,15 @@ invite is a link that works once, for 7 days. Set `KIPITCHAT_REGISTRATION_ENABLE
 For development, run `make dev-api` and `make dev-web` side by side, then open http://localhost:5173 (Vite proxies
 `/api` to the Go server on :8080). The setup token is in the `make dev-api` output.
 
+**The home page.** Signed out, `/` is a home page saying what kipitchat is; signed in, it is the app. It is
+prerendered at build time (`web/home.html`, `web/src/home/`, `web/scripts/prerender.mjs`), once per language and with
+or without "Create an account", so no React ships with it; the server picks the page
+(`internal/delivery/http/home.go`): by the language chosen on it (the `lang` cookie, the app's too) or else
+`Accept-Language`, and by whether anyone may sign up now. Before the first admin's setup and after a failed sign-in at
+the provider, `/` is the app, which has something to say. Sign-in is at `/login`. `robots.txt` and `sitemap.xml` come
+from `KIPITCHAT_APP_URL`. On the Vite dev server it is `/home.html` (`?lang=fr`, `&open`), and `/` the app.
+`web/public/og.png` is a screenshot of its hero.
+
 ## Configuration
 
 Environment variables, all optional:
@@ -81,7 +90,7 @@ Environment variables, all optional:
 | `KIPITCHAT_ADDR` | `:8080` | Listen address for the app and API. |
 | `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db`. Local disk only, never NFS/SMB. |
 | `KIPITCHAT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `KIPITCHAT_APP_URL` | `http://localhost:<port>` | Public URL, used in invite links. Passkeys are bound to its host name: they are off at an IP address, and browsers need HTTPS (or localhost). |
+| `KIPITCHAT_APP_URL` | `http://localhost:<port>` | Public URL, used in invite links, the home page's canonical and Open Graph links, and the sitemap. Passkeys are bound to its host name: they are off at an IP address, and browsers need HTTPS (or localhost). |
 | `KIPITCHAT_COOKIE_SECURE` | `true` with an `https://` app URL, else `false` | Secure `__Host-` session cookie and HSTS. Set `false` only to test over plain HTTP. |
 | `KIPITCHAT_REGISTRATION_ENABLED` | `false` | `true` lets anyone create an account once the admin exists; invites work either way. With email on, a sign-up confirms its address by a link first. |
 | `KIPITCHAT_SETUP_TOKEN` | random | Token required to create the first admin, instead of the one printed in the logs. |
@@ -185,7 +194,7 @@ internal/
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
   delivery/ws/             the WebSocket hub: sockets per person, events to a community's members or a conversation's two, typing, voice signalling
   config/                  KIPITCHAT_* settings
-web/                       React app (src/features/<area>, src/lib); web/embed.go embeds web/dist
+web/                       React app (src/features/<area>, src/lib), the home page (src/home); web/embed.go embeds web/dist
 ```
 
 ## API
@@ -197,6 +206,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 
 | Method | Path | Auth | Does |
 |---|---|---|---|
+| GET | `/` | none | The home page, or the app for the signed-in; `?lang=en` or `fr` keeps that language and comes back. |
 | GET | `/api/health` | none | 204 when up. |
 | GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on. |
 | | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, second factors, passkeys, sessions, invites, members, bans, the audit log. |

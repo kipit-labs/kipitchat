@@ -1,9 +1,9 @@
 // Signing in at the provider (e2e/oidc.mjs, a fake kipitid), next to passwords.
-import { expect, home, mainNav, openSettings, PASSWORD, provider, signInAtProvider, test } from "./fixtures";
+import { expect, home, homepage, mainNav, openSettings, PASSWORD, provider, signInAtProvider, test } from "./fixtures";
 
 test("a member signs in with kipitid, is admin by its groups, and signing out signs out of kipitid", async ({ page, phone }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
-  await page.goto("/");
+  await page.goto("/login");
   await signInAtProvider(page, email, { name: "Ana", admin: true });
 
   await expect(home(page)).toBeVisible();
@@ -20,7 +20,9 @@ test("a member signs in with kipitid, is admin by its groups, and signing out si
   await expect(page.getByLabel("Name")).toHaveValue("Ana");
   await expect(page.getByText(/^You sign in with localhost:\d+: your password, passkeys and authenticator app are there\.$/)).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  // kipitid signs out too, then sends the browser to /: the home page, now.
+  await expect(homepage(page)).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "Sign in" }).click();
   // Signed out of kipitid too: it asks who signs in again.
   await signInAtProvider(page, email);
   // The same account, no longer admin: kipitid's groups decide at each sign-in.
@@ -66,6 +68,23 @@ test.describe("with kipitid the only way in", () => {
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(homepage(page)).toBeVisible();
+    await page.getByRole("navigation").getByRole("link", { name: "Sign in" }).click();
     await expect(page.getByRole("link", { name: provider })).toBeVisible();
+  });
+
+  test("the home page's sign-in goes straight there, and back to the app", async ({ page }) => {
+    await page.route("**/api/auth/state", async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), localOff: true, passkeys: false } });
+    });
+    await page.goto("/");
+    await page.getByRole("navigation").getByRole("link", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
+    await page.getByLabel("Email").fill(`e2e-${crypto.randomUUID()}@e2e.test`);
+    await page.getByLabel("Name").fill("Ana");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(home(page)).toBeVisible();
+    await expect(page).toHaveURL(/:\d+\/$/);
   });
 });
