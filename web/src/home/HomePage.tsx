@@ -59,7 +59,7 @@ function Header({ open }: { open: boolean }) {
       <div className={`${edge} flex h-20 items-center justify-between gap-3`}>
         <a href="/" className="flex items-center gap-2.5 rounded-md font-display text-xl font-bold tracking-tight">
           <img src="/icon.svg" alt="" className="size-8 rounded-lg dark:ring-1 dark:ring-white/20" />
-          kipitchat
+          <span className="max-[25rem]:sr-only">kipitchat</span>
         </a>
         <nav className="flex items-center gap-1 text-sm font-semibold" aria-label={t("landing.account")}>
           {/* Plain links: the server remembers the choice and serves the page in that language. */}
