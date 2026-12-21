@@ -267,8 +267,8 @@ builds the app and runs the UI tests (`web/e2e`) with Playwright in its Docker i
 desktop Chromium, on the real binary, a fresh database and a fake kipitid; voice runs on Chromium only, with its fake
 microphone (WebKit has none), on the voice port 8197. `make bench-memory` measures
 the server's heap, RSS and CPU: idle, with 1 000 sockets, fanning messages out, and the SFU with 25 people in a voice
-channel. Rules for contributors (and Claude) are in
-[CLAUDE.md](CLAUDE.md).
+channel. Rules for contributors (and coding agents) are in
+[AGENTS.md](AGENTS.md).
 
 ## License
 

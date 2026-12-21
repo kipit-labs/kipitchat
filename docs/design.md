@@ -155,7 +155,7 @@ Two layouts from one app, chosen by width.
 
 ## Architecture
 
-Same layers and rules as kipitfit (see `CLAUDE.md`): dependencies point inward, enforced by depguard. Entities and
+Same layers and rules as kipitfit (see `AGENTS.md`): dependencies point inward, enforced by depguard. Entities and
 ports in `internal/domain`, the logic in `internal/usecase/<area>`, adapters in `internal/infrastructure`, handlers
 in `internal/delivery/http`; `cmd/kipitchat` wires them.
 
