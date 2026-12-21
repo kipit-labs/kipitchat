@@ -82,6 +82,7 @@ export function Layout() {
         <RailLink to="/settings" label={t("nav.settings")}>
           <PersonAvatar person={me} className="size-8" />
         </RailLink>
+        <span className="text-[10px] text-muted-foreground tabular-nums">v{__APP_VERSION__}</span>
       </nav>
       <main ref={main} className="flex min-w-0 flex-1 flex-col outline-none [&_h1]:outline-none">
         {/* Kept on screen so the change is read out; what the app showed stays, said to be maybe out of date. */}

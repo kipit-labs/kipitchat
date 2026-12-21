@@ -8,6 +8,8 @@ RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
+# vite.config.ts puts it under the rail.
+COPY VERSION /src/
 RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api
