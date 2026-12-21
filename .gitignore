@@ -9,3 +9,7 @@ web/dist-ssr/
 *.tsbuildinfo
 cover.out
 web/.vitest/json/output.json
+
+# Claude Code local state; only the skills symlink is shared
+.claude/*
+!.claude/skills

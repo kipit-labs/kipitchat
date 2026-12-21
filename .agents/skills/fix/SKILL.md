@@ -7,7 +7,7 @@ description: Fix a kipitchat bug end to end — reproduce it with a failing test
 
 Input: a GitHub issue (`gh issue view <n> --comments`) or a description. Five phases, in order.
 
-1. **Understand.** Restate what happens, what should happen and what says so (README, CLAUDE.md, docs/design.md), and
+1. **Understand.** Restate what happens, what should happen and what says so (README, AGENTS.md, docs/design.md), and
    the code involved. Ask only when the expected behavior is genuinely unclear.
 2. **Reproduce.** Write the regression test first, next to the existing tests of that code (adapter tests on a
    temp SQLite, use case tests on the fakes, handler tests with httptest, vitest in `web/`, a Playwright test in `web/e2e` for a bug only a browser
