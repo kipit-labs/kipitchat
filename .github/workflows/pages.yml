@@ -1,0 +1,48 @@
+# Publishes the public page, https://kipit-labs.github.io/kipitchat/, when the web app changes on main: the home page
+# without the ways to sign in (web/scripts/pages.mjs).
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm pages
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/pages
+      # shortcut: the artifact list lags the upload (actions/deploy-pages#451), drop once fixed upstream.
+      - run: sleep 20
+      - id: deploy
+        uses: actions/deploy-pages@v4

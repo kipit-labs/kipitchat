@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://kipit-labs.github.io/kipitchat/">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/design.md">Design</a>
 </p>
@@ -80,6 +81,7 @@ or without "Create an account", so no React ships with it; the server picks the 
 the provider, `/` is the app, which has something to say. Sign-in is at `/login`. `robots.txt` and `sitemap.xml` come
 from `KIPITCHAT_APP_URL`. On the Vite dev server it is `/home.html` (`?lang=fr`, `&open`), and `/` the app.
 `web/public/og.png` is a screenshot of its hero.
+The [website](https://kipit-labs.github.io/kipitchat/) is the same page without the ways to sign in, published from `main` (`web/scripts/pages.mjs`).
 
 ## Configuration
 
