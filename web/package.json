@@ -5,11 +5,13 @@
   "packageManager": "pnpm@10.34.5",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/home/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "lint": "oxlint src e2e",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/geist": "^5.3.1",
     "@kipit-labs/accounts": "^0.2.3",
     "@kipit-labs/kipitidy": "0.13.0",
     "@kipit-labs/social": "^0.1.2",

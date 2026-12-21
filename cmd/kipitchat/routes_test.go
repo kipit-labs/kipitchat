@@ -63,6 +63,7 @@ func (noHome) SignOutURL(context.Context, string) (string, error) { return "", n
 
 // ownRoutes are kipitchat's own API routes and who may call them.
 var ownRoutes = map[string]access{
+	"GET /{$}":                    public, // the home page, or the app for the signed-in (journey_home_test.go)
 	"GET /api/health":             public,
 	"GET /api/auth/oidc/start":    public,
 	"GET /api/auth/oidc/callback": public,
@@ -124,7 +125,7 @@ var ownRoutes = map[string]access{
 }
 
 func path(pattern string) string {
-	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
+	return strings.NewReplacer("{$}", "", "{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
 		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW", "{slug}", "cat-dance", "{file}", "md.webp").Replace(pattern)
 }
 

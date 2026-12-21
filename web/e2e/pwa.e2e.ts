@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
-import { expect, home, test } from "./fixtures";
+import { expect, home, homepage, test } from "./fixtures";
 
 const card = (page: Page) => page.getByRole("region", { name: "Install kipitchat" });
 
@@ -50,8 +50,8 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
 async function keepOldRelease(page: Page) {
   await page.evaluate(async () => {
     const html = { headers: { "Content-Type": "text/html" } };
-    await (await caches.open("shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
-    const assets = await caches.open("assets");
+    await (await caches.open("app-shell")).put("/", new Response('<script src="/assets/index-old.js"></script>', html));
+    const assets = await caches.open("app-assets");
     await assets.put("/assets/index-old.js", new Response("", { headers: { "Content-Type": "text/javascript" } }));
     await assets.put("/assets/font-old.woff2", new Response("", { headers: { "Content-Type": "font/woff2" } }));
   });
@@ -91,8 +91,8 @@ test("a new release replaces the kept shell", async ({ page, request, account: _
   await expect(home(page)).toBeVisible();
   const kept = () =>
     page.evaluate(async () => ({
-      shell: (await (await caches.match("/", { cacheName: "shell" }))?.text())?.match(/\/assets\/index-[^"]+\.js/)?.[0],
-      assets: (await (await caches.open("assets")).keys()).map((r) => new URL(r.url).pathname),
+      shell: (await (await caches.match("/", { cacheName: "app-shell" }))?.text())?.match(/\/assets\/index-[^"]+\.js/)?.[0],
+      assets: (await (await caches.open("app-assets")).keys()).map((r) => new URL(r.url).pathname),
     }));
   await expect.poll(async () => (await kept()).shell).toMatch(/^\/assets\/index-(?!old)/);
   const { shell, assets } = await kept();
@@ -107,7 +107,7 @@ test("a full cache doesn't hold the app back", async ({ page, context, account: 
   test.skip(phone, "Playwright reaches service workers in Chromium only");
   await controlled(page);
   await keepOldRelease(page);
-  await page.evaluate(() => caches.delete("assets"));
+  await page.evaluate(() => caches.delete("app-assets"));
   const [worker] = context.serviceWorkers();
   await worker.evaluate(() => {
     Cache.prototype.put = () => Promise.reject(new DOMException("full", "QuotaExceededError"));
@@ -131,4 +131,31 @@ test("a deploy's errors and waits open the kept page", async ({ page, context, a
   await expect(home(page)).toBeVisible();
   expect(Date.now() - at, "the kept page after the sw.js wait").toBeGreaterThanOrEqual(4000);
   await context.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// / is the home page to the signed out: the worker never keeps it as the app's page, and what a worker from before the
+// home page kept of it goes with the update.
+test("the home page never becomes the app's kept page", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(homepage(page)).toBeVisible();
+  // The last worker's caches, after it kept the home page as the app's; then the update.
+  await page.evaluate(async () => {
+    await (await caches.open("shell")).put("/", await fetch("/"));
+    await (await caches.open("assets")).put("/assets/home-old.css", new Response("", { headers: { "Content-Type": "text/css" } }));
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+  });
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).sort())).toEqual(["app-assets", "app-shell"]);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+
+  // Online, the home page again, through the worker; with no signal, the app, which says so.
+  const kept = () => page.evaluate(async () => (await (await caches.match("/", { cacheName: "app-shell" }))!.text()).includes('id="root"'));
+  await page.reload();
+  await expect(homepage(page)).toBeVisible();
+  expect(await kept()).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("status").getByText("You're offline. kipitchat opens when the connection is back.")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });

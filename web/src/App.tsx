@@ -20,7 +20,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { isLanguage, setLanguage } from "@/i18n";
 import { fetcher } from "@/lib/api";
-import { authQuery, signedOutPaths } from "@/lib/auth";
+import { authQuery, signedOutPaths, signInPath } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
 
 import { Layout } from "./features/layout/Layout";
@@ -46,6 +46,7 @@ export function App() {
       navigate={(href, options) => void navigate(href, options)}
       fetcher={fetcher}
       home={home}
+      paths={{ signIn: signInPath }}
       providers={false}
       usernames={false}
       onLanguage={onLanguage}

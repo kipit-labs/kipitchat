@@ -9,14 +9,17 @@ import fr from "@/locales/fr.json";
 export const languages = ["en", "fr"] as const;
 export type Language = (typeof languages)[number];
 
+/** Shared with the server, which picks the home page's language from the cookie (internal/delivery/http/home.go). */
 const STORAGE_KEY = "lang";
 
 export function isLanguage(v: unknown): v is Language {
   return languages.includes(v as Language);
 }
 
-/** The last choice made on this device, else the browser's language, else English. */
+/** The last choice made on this device (the cookie, which the home page's links set too; local storage backs it up), else the browser's language, else English. */
 function initialLanguage(): Language {
+  const cookie = document.cookie.match(new RegExp(`(?:^|; )${STORAGE_KEY}=([^;]*)`))?.[1];
+  if (isLanguage(cookie)) return cookie;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (isLanguage(saved)) return saved;
@@ -58,6 +61,7 @@ export function setLanguage(lng: Language) {
   } catch {
     // Storage blocked; the choice lasts until reload.
   }
+  document.cookie = `${STORAGE_KEY}=${lng}; path=/; max-age=31536000; samesite=lax`;
   if (i18n.language !== lng) void i18n.changeLanguage(lng);
 }
 

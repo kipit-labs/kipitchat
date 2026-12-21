@@ -371,5 +371,75 @@
     "moved": "{{name}} déplacé en position {{position}} sur {{total}}.",
     "dropped": "{{name}} posé en position {{position}} sur {{total}}.",
     "cancelled": "Déplacement de {{name}} annulé."
+  },
+  "landing": {
+    "meta": {
+      "title": "kipitchat : des salons écrits et vocaux pour votre groupe",
+      "description": "Une messagerie pour les clubs, les équipes et les bandes d'amis : salons textuels, salons vocaux où l'on passe quand on veut, notifications réglées salon par salon et liens d'invitation. Dans le navigateur ou installée comme une appli."
+    },
+    "account": "Langue et compte",
+    "signIn": "Se connecter",
+    "createAccount": "Créer un compte",
+    "source": "Code source sur GitHub",
+    "hero": {
+      "title": "Écrivez-le, ou venez le dire.",
+      "text": "kipitchat donne à votre groupe des salons textuels, des salons vocaux et un lien pour inviter tout le monde. Il s'ouvre dans le navigateur et s'installe sur téléphone comme sur ordinateur.",
+      "alt": "Une communauté nommée Ciné-club du mardi. Dans le salon textuel ce-mardi, Inès, Théo, Mei et Karim préparent une séance pendant qu'Inès, Théo et Karim rejoignent le salon vocal Foyer."
+    },
+    "club": {
+      "name": "Ciné-club du mardi",
+      "general": "général",
+      "tuesday": "ce-mardi",
+      "snacks": "grignotage",
+      "foyer": "Foyer",
+      "booth": "Cabine de projection",
+      "vote": "Le vote est clos : **Playtime** l'emporte, 4 voix à 2",
+      "doors": "Enfin ! Portes à `19h45`, film à `20h15` ?",
+      "cable": "Oui. @Karim tu apportes le câble HDMI, cette fois ?",
+      "bag": "Déjà dans mon sac. Venez au Foyer, on choisit le prochain"
+    },
+    "voice": {
+      "title": "Passez en vocal sans appeler personne",
+      "join": "Cliquez sur un salon vocal et vous y êtes. Les personnes présentes s'affichent sous son nom, et un halo vert montre qui parle. Un salon accueille jusqu'à 25 personnes.",
+      "controls": "Coupez votre micro, coupez le son, ou passez en « appuyer pour parler ». Avant d'entrer, vous pouvez tester votre micro et vous écouter.",
+      "alt": "Le salon vocal Foyer avec trois personnes : Inès parle, le micro de Théo est coupé, Karim écoute. En dessous, les boutons pour couper le micro, couper le son, quitter et appuyer pour parler."
+    },
+    "notify": {
+      "title": "Choisissez ce qui mérite de sonner",
+      "levels": "Vous êtes prévenu quand quelqu'un vous mentionne. Pour une communauté ou un seul salon, vous pouvez demander tous les messages, ou plus rien du tout.",
+      "unreads": "Les salons non lus ressortent dans la liste et les mentions sont comptées. Ce que vous lisez dans un onglet est lu dans les autres.",
+      "alt": "Une notification de Mei dans ce-mardi, au-dessus de trois salons et de leur réglage : tous les messages pour ce-mardi, les mentions pour général, rien pour grignotage.",
+      "push": "Mei dans #ce-mardi · Ciné-club du mardi"
+    },
+    "invite": {
+      "title": "Un lien, et tout le groupe est là",
+      "link": "Créez un lien d'invitation, choisissez combien de personnes il laisse entrer et pendant combien de temps, et révoquez-le quand vous voulez. Toute personne qui a un compte ici et l'ouvre voit le nom et la taille de la communauté, puis la rejoint.",
+      "roles": "Propriétaires et admins organisent les salons, et peuvent expulser ou bannir quelqu'un qui gâche l'ambiance.",
+      "alt": "Un lien d'invitation utilisé par 5 personnes sur 10, au-dessus des six membres du Ciné-club du mardi : Inès en est propriétaire, Karim est admin."
+    },
+    "details": {
+      "title": "Et aussi",
+      "messages": {
+        "term": "Les messages",
+        "text": "Gras, italique, liens et blocs de code. Répondez à un message, corrigez une faute dans le vôtre ou supprimez-le pour tout le monde."
+      },
+      "install": {
+        "term": "Sur l'écran d'accueil",
+        "text": "Installez-le depuis le navigateur, sur téléphone ou ordinateur. Sans réseau, il s'ouvre quand même et vous dit que vous êtes hors ligne."
+      },
+      "friends": {
+        "term": "Les messages privés",
+        "text": "Entre amis, on s'écrit et on s'appelle en dehors des communautés, sur les serveurs reliés à kipitid."
+      },
+      "server": {
+        "term": "Votre propre serveur",
+        "text": "kipitchat est libre, sous licence MIT. Hébergez-le vous-même : un seul programme et un seul fichier de base de données."
+      }
+    },
+    "closing": {
+      "title": "À vous la parole.",
+      "open": "Créez un compte, nommez votre communauté et envoyez le lien.",
+      "closed": "Connectez-vous pour retrouver vos communautés. Si vous avez reçu un lien d'invitation, ouvrez-le pour commencer."
+    }
   }
 }

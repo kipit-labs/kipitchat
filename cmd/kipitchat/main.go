@@ -300,7 +300,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
 		Communities: cs, Channels: channels.NewService(st, cs), Directs: ds, Messages: ms, Hub: hub, Push: pushes,
-		Voice: calls, GIFs: gs}
+		Voice: calls, GIFs: gs, Web: web.Dist()}
 	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.
@@ -320,7 +320,11 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		}()
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/api/", httpdelivery.New(services, cfg, log))
+	api := httpdelivery.New(services, cfg, log)
+	mux.Handle("/api/", api)
+	mux.Handle("GET /{$}", api) // the home page or the app, by the session
+	mux.HandleFunc("GET /robots.txt", httpdelivery.Robots(cfg.AppURL))
+	mux.HandleFunc("GET /sitemap.xml", httpdelivery.Sitemap(cfg.AppURL))
 	mux.Handle("/", web.Handler())
 	app.handler = httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure))
 	return app, nil
