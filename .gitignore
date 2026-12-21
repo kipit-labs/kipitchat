@@ -9,7 +9,3 @@ web/dist-ssr/
 *.tsbuildinfo
 cover.out
 web/.vitest/json/output.json
-
-# Claude Code local files: it reads AGENTS.md itself, skills are linked by a local hook
-CLAUDE.md
-.claude/
