@@ -46,6 +46,16 @@ test("the install card stays dismissed", async ({ page, account: _, phone }) => 
   await expect(card(page)).toBeHidden();
 });
 
+// Hidden when the card was kipitchat's own, under another key: still hidden.
+test("an install card hidden in an older version stays hidden", async ({ page, account: _, phone }) => {
+  await expect(home(page)).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("kipitchat.install-dismissed", "1"));
+  await page.reload();
+  await expect(home(page)).toBeVisible();
+  if (!phone) await offerInstall(page);
+  await expect(card(page)).toBeHidden();
+});
+
 /** Makes the kept shell an older release's, whose script is an empty one, with a font of its own. */
 async function keepOldRelease(page: Page) {
   await page.evaluate(async () => {

@@ -6,6 +6,7 @@ import { Link, Navigate, NavLink, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
+import { InstallCard } from "@kipit-labs/kipitidy/install-card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { useNotJoined } from "@kipit-labs/social";
@@ -20,7 +21,6 @@ import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
 import { DirectNotify } from "@/features/messages/Notify";
 import { unreadStatus, unreadsKey, useUnreads } from "@/features/messages/unreads";
-import { InstallCard } from "@/features/pwa/InstallCard";
 import { CallButton, DirectCall } from "@/features/voice/DirectCall";
 import { VoiceBar } from "@/features/voice/Voice";
 
@@ -49,7 +49,15 @@ export function Directs() {
           </h1>
         </header>
         <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
-          <InstallCard />
+          <InstallCard
+            title={t("install.title")}
+            description={t("install.description")}
+            iosDescription={t("install.ios")}
+            installLabel={t("install.install")}
+            failedLabel={t("errors.generic")}
+            dismissLabel={t("install.dismiss")}
+            className="mb-3 p-3"
+          />
           <FriendsLink />
           {q.isPending ? (
             <Loading />

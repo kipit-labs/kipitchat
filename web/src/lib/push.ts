@@ -1,5 +1,6 @@
+import { isIOS } from "@kipit-labs/kipitidy/use-install";
+
 import { request } from "@/lib/api";
-import { isIOS } from "@/lib/ios";
 
 // This browser's side of Web Push, as in kipitfit: the service worker shows what the server sends (public/sw.js).
 
