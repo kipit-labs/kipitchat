@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { noteStepUp } from "@kipit-labs/accounts";
 import { Toaster } from "@kipit-labs/kipitidy/sonner";
 import { TooltipProvider } from "@kipit-labs/kipitidy/tooltip";
+import { listenForInstall } from "@kipit-labs/kipitidy/use-install";
 
 import "./index.css";
 import i18n from "./i18n";
@@ -74,6 +75,14 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+// The card was kipitchat's own once, hidden under this key: who hid it doesn't see it again.
+try {
+  if (localStorage.getItem("kipitchat.install-dismissed")) localStorage.setItem("kipitidy.install-dismissed", "1");
+} catch {
+  // Storage blocked: nothing was kept.
+}
+listenForInstall(); // the browser's install prompt can come before the card mounts
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
