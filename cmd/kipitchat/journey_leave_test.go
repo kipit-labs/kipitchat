@@ -417,14 +417,22 @@ func TestJourneyLeaveKipitidMidSignIn(t *testing.T) {
 	gil := alone.join(t, alone.setUp(t), "sub-gil@kipitchat.test", "Gil")
 	code := secondFactor(t, gil)
 	k := clienttest.NewKipitid(t, "kipitchat", oidcSecret)
+	// Linked in the store: linking through the pages takes the authenticator app away.
+	if _, err := st.LinkIdentity(t.Context(), accounts.ExternalIdentity{UserID: me(t, gil).ID, Issuer: k.URL, Subject: "sub-gil"}); err != nil {
+		t.Fatal(err)
+	}
+	k.SetUser(kipitid.User{Subject: "sub-gil", Name: "Gil"})
 	l := &leaving{path: path, world: connectTo(t, k, alone.restarted(t, withOIDC(k.Provider, false)))}
 	l.signIn("sub-ana", "Ana")
-	k.SetUser(kipitid.User{Subject: "sub-gil", Name: "Gil"})
 	l.pull()
 	k.SignIn(&clienttest.User{Subject: "sub-gil", Email: "sub-gil@kipitchat.test", Name: "Gil", Groups: []string{"kipitchat:admin"}})
 	b := l.app.browser(t)
 	b.visit(kipitid.StartPath)
-	want(t, "link, before the second factor", b.do("POST", kipitid.LinkPath, map[string]string{"password": password}, nil), http.StatusAccepted)
+	var state struct{ MFA []string }
+	want(t, "state", b.do("GET", "/api/auth/state", nil, &state), http.StatusOK)
+	if len(state.MFA) == 0 {
+		t.Fatal("gil isn't asked for their second factor")
+	}
 	if _, err := l.leave("sub-ana@kipitchat.test", k.URL); err != nil {
 		t.Fatal(err)
 	}
@@ -435,4 +443,28 @@ func TestJourneyLeaveKipitidMidSignIn(t *testing.T) {
 	if u, err := st.GetUserByEmail(t.Context(), "sub-gil@kipitchat.test"); err != nil || u.IsAdmin() {
 		t.Errorf("gil = %+v, %v", u, err)
 	}
+}
+
+// A server whose provider isn't kipitid has none to leave: its people would be left with no way in.
+func TestLeaveAnotherProvider(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kipitchat.db")
+	st, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	idp := clienttest.New(t, "kipitchat", oidcSecret)
+	app := serveStore(t, st, withOIDC(idp, false))
+	idp.SignIn(&clienttest.User{Subject: "ana", Email: "ana@kipitchat.test", Name: "Ana", Groups: []string{"kipitchat:admin"}})
+	ana := app.browser(t)
+	ana.visit(kipitid.StartPath)
+	before := rows(t, path)
+	l := &leaving{world: &world{t: t}, path: path}
+	if out, err := l.leave("ana@kipitchat.test", idp.URL); err == nil || !strings.Contains(err.Error(), "never connected to kipitid") || out != "" {
+		t.Errorf("left: %q, %v", out, err)
+	}
+	if ts := differ(before, rows(t, path)); len(ts) != 0 {
+		t.Errorf("changed %v", ts)
+	}
+	want(t, "ana, still in", ana.do("GET", "/api/me", nil, nil), http.StatusOK)
 }
