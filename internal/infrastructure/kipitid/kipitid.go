@@ -17,6 +17,10 @@ type Links interface {
 	HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 	OwedLinks(ctx context.Context) ([]string, error)
 	SettleLink(ctx context.Context, userID string) error
+	// Leave, Left and Rejoin take kipitchat off kipitid and back.
+	Leave(ctx context.Context, issuer, adminID string) error
+	Left(ctx context.Context) (bool, error)
+	Rejoin(ctx context.Context, issuer string) error
 }
 
 type Kipitid struct {

@@ -79,16 +79,17 @@ Two layouts from one app, chosen by width.
 - Up to 25 people per voice channel in v1.
 
 ### Friends
-- Friends are kipitid's, the same in every app: kipitchat copies them and sends it what you do. Without kipitid there
-  are none, and an account never linked to it has none (`friend_not_linked`).
+- Friends are kipitid's, the same in every app: kipitchat copies them and sends it what you do. A server never
+  connected to kipitid has none, and an account never linked to it has none (`friend_not_linked`). Once kipitchat left
+  kipitid (`leave-kipitid`, README), they are its own, or private conversations would close.
 - `/friends` has your requests and friends, your link (`/friends/<your id>`) and a field for someone else's. A member
   of a community opens it too.
 
 ### Private messages
 - Two friends write to each other in a conversation, a text channel of no community: replies, edits, GIFs, typing and
   unreads as anywhere. It is made when one of them opens it, one per pair, and shows to the other once something is
-  written. Every message counts and pushes as a mention would; the conversation's bell can silence it. Without kipitid
-  there are no friends, so none of it.
+  written. Every message counts and pushes as a mention would; the conversation's bell can silence it. On a
+  server never connected to kipitid there are no friends, so none of it.
 - Friends no more, both still read it and delete their own messages, and neither writes, edits or shows as typing
   (`not_friends`).
 - They call each other from it, too: the call rings the other's open tabs and pushes to their devices, until they
@@ -254,11 +255,11 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys |
+| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys, where kipitid's sync is (`kipitid_cursor`) and the kipitid left (`kipitid_left`) |
 | `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with is live (not expired, used in the last 7 days, and signed in at the provider when local sign-in is off: what the accounts module takes); the app subscribes it again on each load, so a new sign-in takes it over; 10 per person, subscribing one more drops the oldest; a 404, 410 or 403 (subscribed with other keys) from its push service deletes it |
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at, notify (all\|mentions\|none) | primary key (community_id, user_id); notify is the member's level for the community, default mentions; a nick comes when something shows one |
-| `friendships` | user_a, user_b, requested_by, accepted_at | kipitid's, one row per pair, the lower id first; only its sync writes them; kept when someone leaves kipitchat, gone with the person |
+| `friendships` | user_a, user_b, requested_by, accepted_at | kipitid's, one row per pair, the lower id first; only its sync writes them, or kipitchat once it left kipitid; kept when someone leaves kipitchat, gone with the person |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
@@ -285,7 +286,7 @@ JSON, session cookie, as kipitfit.
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
-| GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid only: `kipitid/social`'s routes; asking, accepting and unfriending go to kipitid, then pull |
+| GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid or since leaving it: `kipitid/social`'s routes; connected, asking, accepting and unfriending go to kipitid, then pull |
 | GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
 | PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}]`, by channel then by who came first |

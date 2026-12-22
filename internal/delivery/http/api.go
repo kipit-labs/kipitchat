@@ -59,8 +59,8 @@ type Services struct {
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
 	Poke http.HandlerFunc
-	// Friends are kipitid's, and so nil when the provider isn't kipitid: there are none then. Its account page links back
-	// here.
+	// Friends are kipitid's, or kipitchat's own once it left kipitid; nil on a server never connected to it: there are none
+	// then.
 	Friends socialhttp.Service
 	// Web is the built web app (web.Dist): the home page and the app's index.html, one of which is served at /.
 	Web fs.FS
@@ -72,7 +72,8 @@ type API struct {
 	log     *slog.Logger
 	limiter accountshttp.Limiter // forged sign-in callbacks, per network
 	oidc    *client.Client       // nil: no provider
-	friends bool                 // connected to kipitid
+	friends bool                 // whether there are any
+	kipitid bool                 // connected to it
 	hub     *ws.Hub
 	voice   *voice.Service
 	gifs    *gifs.Service
@@ -80,7 +81,7 @@ type API struct {
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.Friends != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.Friends != nil, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {

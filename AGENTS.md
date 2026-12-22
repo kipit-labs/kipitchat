@@ -73,7 +73,8 @@ The tests are the safety net that lets agents change code: a change is done when
 
 ## Commands
 `make dev-api` / `make dev-web` / `make test` / `make cover` / `make e2e` / `make lint` / `make build` / `make docker`.
-`make e2e` runs Playwright in its Docker image (no browser to install) on port 8097, the fake kipitid on 2697;
+`make e2e` runs Playwright in its Docker image (no browser to install) on port 8097, the fake kipitid on 2697 and a second
+kipitchat that sends email on 2698;
 `ARGS=` passes options, e.g. `ARGS="--project=iphone shell"`.
 `go:embed` needs `web/dist`; make targets stub it via `ui-stub`. Run oxlint with `--threads 1` if it runs out of
 memory.

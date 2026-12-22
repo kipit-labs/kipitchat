@@ -31,3 +31,14 @@ func (f Friends) AddFriend(ctx context.Context, viewerID, otherID string) (socia
 	}
 	return f.Friends.AddFriend(ctx, viewerID, otherID)
 }
+
+// RemoveFriend ends here a friendship kipitid doesn't know: one with an account that didn't link again since kipitchat
+// came back to kipitid.
+func (f Friends) RemoveFriend(ctx context.Context, viewerID, otherID string) error {
+	for _, id := range []string{viewerID, otherID} {
+		if _, err := f.People.Subject(ctx, id); errors.Is(err, social.ErrNotFound) {
+			return f.Service.RemoveFriend(ctx, viewerID, otherID)
+		}
+	}
+	return f.Friends.RemoveFriend(ctx, viewerID, otherID)
+}

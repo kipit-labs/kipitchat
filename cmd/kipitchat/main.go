@@ -47,7 +47,11 @@ import (
 var version = "dev"
 
 func main() {
-	if err := serve(); err != nil {
+	run := serve
+	if len(os.Args) > 1 && os.Args[1] == "leave-kipitid" {
+		run = func() error { return leaveCmd(os.Args[2:]) }
+	}
+	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -130,7 +134,8 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 		if cur, err := people.Cursor(ctx); err != nil {
 			return nil, err
 		} else if cur != (kipitidclient.Cursor{}) {
-			return nil, errors.New("this database holds kipitid's people: it runs connected to kipitid only")
+			return nil, errors.New("this database holds kipitid's people: it runs connected to kipitid only, until it leaves it. " +
+				"To leave and keep everyone, set the KIPITCHAT_OIDC_* settings back and run: kipitchat leave-kipitid <email of the admin to be>")
 		}
 		return nil, nil
 	}
@@ -177,13 +182,22 @@ func deviceKey(ctx context.Context, st domain.SettingRepository) ([]byte, error)
 	return hex.DecodeString(v)
 }
 
+// accountOptions are the accounts module's options any use of it here needs, the leave command's too.
+func accountOptions(cfg config.Config, log *slog.Logger) accounts.Options[domain.User] {
+	return accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
+		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", AppURL: cfg.AppURL}
+}
+
+func homeProvider(issuer string) *accounts.Provider {
+	return &accounts.Provider{Name: hostOf(issuer), Issuer: issuer}
+}
+
 // wire builds the app on an open store: the use cases, the API and the web app behind the real-IP and
 // security-header middleware. Connected to kipitid, its sync runs until ctx ends.
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domain.PushSender, log *slog.Logger) (wired, error) {
-	opts := accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
-		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", KeyName: "KIPITCHAT_SECRET_KEY",
-		SetupToken: cfg.SetupToken, SetupTokenName: "KIPITCHAT_SETUP_TOKEN", AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled,
-		LocalOff: cfg.LocalLoginOff}
+	opts := accountOptions(cfg, log)
+	opts.SetupToken, opts.SetupTokenName, opts.Registration = cfg.SetupToken, "KIPITCHAT_SETUP_TOKEN", cfg.RegistrationEnabled
+	opts.LocalOff, opts.KeyName = cfg.LocalLoginOff, "KIPITCHAT_SECRET_KEY"
 	if v, err := passkeys.New(cfg.AppURL); err != nil {
 		log.Info("passkeys off", "err", err)
 	} else {
@@ -231,18 +245,19 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			}
 		}
 	}
-	fr := friendships{st, func(ids ...string) {
+	toldFriends := func(ids ...string) {
 		calls.DropUnfriended(context.WithoutCancel(ctx), ids...)
 		for _, id := range ids {
 			hub.ToUser(id, ws.Friends, struct{}{})
 		}
-	}}
-	puller, err := connect(ctx, cfg, st, log, fr, func(ids []string) { hub.Recheck(ctx, ids) }, g)
+	}
+	fr := social.NewService(friendships{st, toldFriends}, time.Now)
+	puller, err := connect(ctx, cfg, st, log, friendships{sqlite.SyncedFriendships{Store: st}, toldFriends}, func(ids []string) { hub.Recheck(ctx, ids) }, g)
 	if err != nil {
 		return wired{}, err
 	}
 	if cfg.OIDCIssuer != "" {
-		opts.Home = &accounts.Provider{Name: hostOf(cfg.OIDCIssuer), Issuer: cfg.OIDCIssuer}
+		opts.Home = homeProvider(cfg.OIDCIssuer)
 		log.Info("OpenID Connect sign-in on", "issuer", cfg.OIDCIssuer, "local_login", !cfg.LocalLoginOff)
 	}
 	if puller != nil {
@@ -311,13 +326,17 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			return acc.FinishLinks(ctx)
 		}
 		services.Poke = puller.Poke
-		services.Friends = kipitid.Friends{Friends: puller.Friends(social.NewService(fr, time.Now)), People: st.People(cfg.OIDCIssuer)}
+		services.Friends = kipitid.Friends{Friends: puller.Friends(fr), People: st.People(cfg.OIDCIssuer)}
 		go func() {
 			if err := app.sync(ctx); err != nil && ctx.Err() == nil {
 				log.Warn("kipitid's first sync", "err", err)
 			}
 			puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 		}()
+	} else if left, err := st.Left(ctx); err != nil {
+		return wired{}, err
+	} else if left {
+		services.Friends = fr // kipitid's until then, kipitchat's own since
 	}
 	mux := http.NewServeMux()
 	api := httpdelivery.New(services, cfg, log)

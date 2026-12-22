@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/uptrace/bun"
 
@@ -101,8 +103,9 @@ func directsOf(ctx context.Context, tx bun.Tx, userID string) ([]directRow, erro
 	return ds, mapErr(err)
 }
 
-// moveDirects makes to one of the two of ds, conversations of from's, once from's account is deleted. One with someone
-// to has a conversation with already stays without from, as after any deletion.
+// moveDirects makes to one of the two of ds, conversations of from's, once from's account is deleted. The messages of one
+// with someone to has a conversation with already go there: back at kipitid, an account not linked again yet had its
+// person beside it, whom friends could write to.
 func moveDirects(ctx context.Context, tx bun.Tx, ds []directRow, from, to string) error {
 	for _, d := range ds {
 		other := d.UserA
@@ -113,9 +116,33 @@ func moveDirects(ctx context.Context, tx bun.Tx, ds []directRow, from, to string
 			continue
 		}
 		a, b := pair(to, other)
-		if _, err := tx.ExecContext(ctx, `UPDATE directs SET user_a = ?, user_b = ? WHERE channel_id = ?
-			AND NOT EXISTS (SELECT 1 FROM directs WHERE user_a = ? AND user_b = ?)`, a, b, d.ChannelID, a, b); err != nil {
+		var have directRow
+		err := tx.NewSelect().Model(&have).Where("user_a = ? AND user_b = ?", a, b).Scan(ctx)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			_, err = tx.ExecContext(ctx, "UPDATE directs SET user_a = ?, user_b = ? WHERE channel_id = ?", a, b, d.ChannelID)
+		case err == nil:
+			err = mergeDirect(ctx, tx, d.ChannelID, have.ChannelID)
+		}
+		if err != nil {
 			return mapErr(err)
+		}
+	}
+	return nil
+}
+
+// mergeDirect moves conversation from's messages to to, and how far they were read, then deletes from: message ids are
+// in time order, so they fall in place.
+func mergeDirect(ctx context.Context, tx bun.Tx, from, to string) error {
+	for _, q := range []*bun.RawQuery{
+		tx.NewRaw("UPDATE messages SET channel_id = ? WHERE channel_id = ?", to, from),
+		tx.NewRaw("UPDATE mentions SET channel_id = ? WHERE channel_id = ?", to, from),
+		tx.NewRaw(`INSERT INTO read_states (user_id, channel_id, last_read_id) SELECT user_id, ?, last_read_id FROM read_states WHERE channel_id = ?
+			ON CONFLICT (user_id, channel_id) DO UPDATE SET last_read_id = max(last_read_id, excluded.last_read_id)`, to, from),
+		tx.NewRaw("DELETE FROM channels WHERE id = ?", from),
+	} {
+		if _, err := q.Exec(ctx); err != nil {
+			return err
 		}
 	}
 	return nil

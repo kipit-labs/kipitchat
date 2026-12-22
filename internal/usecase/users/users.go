@@ -4,6 +4,7 @@ package users
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -41,7 +42,7 @@ func (s *Service) UpdateMe(ctx context.Context, me domain.User, p Profile) (doma
 	if s.connected {
 		if ids, err := s.users.ListIdentities(ctx, me.ID); err != nil {
 			return domain.User{}, err
-		} else if len(ids) > 0 {
+		} else if slices.ContainsFunc(ids, func(i accounts.ExternalIdentity) bool { return !accounts.IsLeftIssuer(i.Issuer) }) {
 			return domain.User{}, ErrProfileAtProvider
 		}
 	}

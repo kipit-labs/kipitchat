@@ -41,7 +41,7 @@ export const fetcher = <T>(url: string, init: RequestInit) => request<T>(url.rep
 export type User = Account;
 
 /** The accounts module's state; oidc is the provider's issuer, when there is one, account its account page when it is
- * kipitid, friends whether they are on (kipitid's), and gifs whether the GIF picker is. */
+ * kipitid, friends whether they are on, and gifs whether the GIF picker is. */
 export type AuthState = AccountsState<User> & { oidc?: string; account?: string; friends?: boolean; gifs?: boolean };
 
 export const api = {

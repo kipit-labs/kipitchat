@@ -16,5 +16,5 @@ export function useMe(): User {
   return useQuery(authQuery).data!.user!;
 }
 
-/** Whether friends are on: they are kipitid's, so only connected to it. */
+/** Whether friends are on: they are kipitid's, or this server's own once it left it. */
 export const useFriendsOn = () => !!useQuery(authQuery).data?.friends;

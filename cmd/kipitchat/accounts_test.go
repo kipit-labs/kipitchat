@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -24,14 +25,21 @@ func TestAccountsKipitidContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = st.Close() })
+		p := st.People(issuer)
+		// A sync bringing one person, as the puller writes it: them, then the cursor.
+		pull := func(ctx context.Context, subject, name string) error {
+			if err := p.UpsertUser(ctx, kipitidclient.User{Subject: subject, Name: name}); err != nil {
+				return err
+			}
+			return p.SetCursor(ctx, kipitidclient.Cursor{Epoch: "e1", Seq: 1})
+		}
 		return accountstest.KipitidFixture[domain.User]{
 			Fixture: accountstest.Fixture[domain.User]{Repo: users.Repo{AccountRepository: st, Connected: true},
 				Account: func(u *domain.User) *accounts.Account { return &u.Account }, Issuer: issuer},
 			Kipitid: kipitid.Kipitid{Links: st},
 			Sync: func(t *testing.T, subject, name string) domain.User {
 				t.Helper()
-				p := st.People(issuer)
-				if err := p.UpsertUser(t.Context(), kipitidclient.User{Subject: subject, Name: name}); err != nil {
+				if err := pull(t.Context(), subject, name); err != nil {
 					t.Fatal(err)
 				}
 				id, err := p.UserID(t.Context(), subject)
@@ -43,6 +51,25 @@ func TestAccountsKipitidContract(t *testing.T) {
 					t.Fatal(err)
 				}
 				return u
+			},
+			Pull: func(t *testing.T, subject, name string) error { return pull(t.Context(), subject, name) },
+			Connected: func(t *testing.T) bool {
+				t.Helper()
+				cur, err := p.Cursor(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				return cur != (kipitidclient.Cursor{})
+			},
+			Ban: func(t *testing.T, id string) {
+				t.Helper()
+				subject, err := p.Subject(t.Context(), id)
+				if err == nil {
+					err = p.UpsertUser(t.Context(), kipitidclient.User{Subject: subject, Name: subject, Banned: true})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
 			}}
 	})
 }
