@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/go-webauthn/webauthn v0.18.2
-	github.com/kipit-labs/kipitid/accounts v0.5.1
+	github.com/kipit-labs/kipitid/accounts v0.6.0
 	github.com/kipit-labs/kipitid/client v0.5.0
 	github.com/kipit-labs/kipitid/social v0.2.0
 	github.com/oklog/ulid/v2 v2.1.2
