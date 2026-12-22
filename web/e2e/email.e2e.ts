@@ -52,7 +52,8 @@ test("changes the email once the link sent to the new one is opened", async ({ p
   await expect(page.getByRole("heading", { name: "Confirm your new email" })).toBeVisible();
   await page.getByRole("button", { name: "Use this email" }).click();
   await expect(home(page)).toBeVisible();
-  await openSettings(page);
+  // By its address: the toast covers the rail's link on a phone, and stays while the pointer is on it.
+  await page.goto(`${MAIL_APP}/settings`);
   await expect(page.getByRole("main").getByText(next)).toBeVisible();
 });
 
