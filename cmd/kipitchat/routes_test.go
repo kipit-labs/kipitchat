@@ -109,7 +109,7 @@ var ownRoutes = map[string]access{
 	"DELETE /api/push/subscription": member,
 	// Voice: who is in a community's voice channels, for its members (journey_voice_test.go).
 	"GET /api/communities/{id}/voice": member,
-	// Friends: yours at kipitid, served connected to it only (journey_friends_test.go). Unlike the other apps, no profile
+	// Friends: yours at kipitid, served connected to it or since leaving it (journey_friends_test.go). Unlike the other apps, no profile
 	// answers signed out.
 	"GET /api/social/connections":     member,
 	"GET /api/social/people/{id}":     member,

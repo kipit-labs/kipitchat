@@ -99,7 +99,7 @@ Environment variables, all optional:
 | `KIPITCHAT_SECRET_KEY` | none | Needed by admins: any long random string, sealing the authenticator apps' keys and the Web Push key in the database. Admin pages need a second factor; without this key only a passkey can be one, and passkeys need `KIPITCHAT_APP_URL` at a host name (HTTPS or localhost). With neither, kipitchat logs an error at start and no admin can open the admin pages. Keep it: changing it breaks the authenticator apps turned on, and pushes. |
 | `KIPITCHAT_REAL_IP_HEADER` | none | Header a reverse proxy puts the client IP in (`CF-Connecting-IP`, `X-Forwarded-For`). Needs `KIPITCHAT_TRUSTED_PROXIES`. |
 | `KIPITCHAT_TRUSTED_PROXIES` | none | Comma-separated CIDRs or IPs allowed to set that header. |
-| `KIPITCHAT_SMTP_HOST` | none | The SMTP server email goes through. Set, invites are emailed and "Forgot password?" mails a one-hour reset link; unset, no email at all. |
+| `KIPITCHAT_SMTP_HOST` | none | The SMTP server email goes through. Set, invites are emailed, "Forgot password?" mails a one-hour reset link, and a new email address is confirmed by a link sent to it; unset, no email at all: a new address is taken at once. |
 | `KIPITCHAT_SMTP_PORT`, `KIPITCHAT_SMTP_SECURITY` | `587`, `starttls` | `starttls` (587), `tls` (465) or `none` (a relay on the same network, never with a password). |
 | `KIPITCHAT_SMTP_USERNAME`, `KIPITCHAT_SMTP_PASSWORD` | none | The sign-in, if the server wants one (PLAIN or LOGIN). |
 | `KIPITCHAT_SMTP_FROM` | none | The sender, e.g. `kipitchat <chat@example.com>`; required with a host. |
@@ -160,13 +160,42 @@ minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries noth
 - **Deletion:** deleting the account at kipitid deletes the user here, with everything of theirs; a snapshot after
   kipitid is restored does too.
 - **Friendships:** kipitchat keeps a copy. Friend requests made here go to kipitid, and those made in another app come
-  here. Without kipitid there are no friends, and no private messages, which are between friends.
+  here. A server never connected to kipitid has no friends, and no private messages, which are between friends.
 
 Every person of kipitid's world is a user here, with no email until they sign in; they don't count as members.
 Deleting your account in kipitchat while linked to kipitid only leaves kipitchat: you stay a person of kipitid's world,
 and signing in again brings you back as the same user. A database kipitid's sync wrote refuses to start without
-kipitid as its issuer, since its bans and deletions would stop arriving. If kipitchat can't reach the issuer at start
+kipitid as its issuer until kipitchat leaves it (below), since its bans and deletions would stop arriving. If kipitchat can't reach the issuer at start
 to tell whether it is kipitid, it waits, logging each try, and doesn't start if it still can't after 2 minutes.
+
+**Leaving kipitid.** One command takes kipitchat off kipitid and keeps everyone, with their communities, roles, private
+messages and friends. It asks kipitid nothing, so it works once kipitid is gone.
+
+1. Stop kipitchat and back up its data folder (`kipitchat.db`, and `kipitchat.db-wal` if there is one). One left running
+   lets no one in from kipitid once the command is done, not even a sign-in under way, and closes the open pages of those
+   signed out within 30 seconds.
+2. With the `KIPITCHAT_OIDC_*` settings still there, run it with the email of the person who will be admin. They must
+   have signed in to kipitchat before:
+
+   ```sh
+   docker compose run --rm kipitchat leave-kipitid ana@example.com
+   ```
+
+3. Remove `KIPITCHAT_OIDC_ISSUER`, `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` and `KIPITCHAT_LOCAL_LOGIN`
+   from the settings, and start kipitchat. Started with them, it connects to kipitid again: run the command again.
+4. The admin opens the link the command printed, within 24 hours, and chooses a password. Run again, the command gives a
+   new link. The admin pages need a second factor made here: see `KIPITCHAT_SECRET_KEY`.
+5. On the **People** page, everyone marked *Pending* has no way in yet: *Password link* makes theirs. Someone who had
+   never signed in here types their email with it.
+
+Everyone who signed in at kipitid is signed out; kipitid's other admins become members (their roles in communities stay),
+and its bans are kipitchat's, for an admin to lift. Friends are kipitchat's own from then on. A command refused or
+interrupted changes nothing.
+
+To come back, set the same issuer again and restart. Whoever has no password or passkey here signs in at kipitid as
+before; the others are asked to link their account once, and until then kipitid's copy of them shows beside it. Profiles
+are kipitid's again, and so are friendships: those made meanwhile go to kipitid, and one removed meanwhile comes back if
+kipitid still has it. A ban taken over when leaving stays until an admin lifts it here too.
 
 ## Architecture
 
@@ -174,7 +203,7 @@ Clean architecture: dependencies point inward, `domain` has no framework imports
 enforces the layers.
 
 ```
-cmd/kipitchat/             composition root: wire(), the HTTP server
+cmd/kipitchat/             composition root: wire(), the HTTP server, the leave-kipitid command
 internal/
   domain/                  entities, repository ports, coded errors
   usecase/users/           kipitchat's own profile rules (name, language)
@@ -211,7 +240,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | GET | `/` | none | The home page, or the app for the signed-in; `?lang=en` or `fr` keeps that language and comes back. |
 | GET | `/api/health` | none | 204 when up. |
 | GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on. |
-| | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, second factors, passkeys, sessions, invites, members, bans, the audit log. |
+| | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, changing the email, second factors, passkeys, sessions, invites, members, bans, the audit log. |
 | POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
 | GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |
 | GET | `/api/auth/oidc/callback` | the provider's code | Signs in or makes the account, then lands on `next`; the email of an account made here lands on `/link-account`; a failure lands on `/?external_error=<code>`. |
@@ -245,9 +274,9 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
-| GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; these four only when connected to kipitid |
+| GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; these four only when connected to kipitid, or since leaving it |
 | GET | `/api/social/people/{id}` | session | A person and how you relate, `{user, relation}` |
-| PUT DELETE | `/api/social/friends/{id}` | session | Asks or accepts; unfriends, cancels or declines: at kipitid. `409 friend_not_linked` with an account not linked to it, `503 kipitid_unavailable` when it doesn't take it |
+| PUT DELETE | `/api/social/friends/{id}` | session | Asks or accepts; unfriends, cancels or declines: at kipitid when connected. `409 friend_not_linked` with an account not linked to it, `503 kipitid_unavailable` when it doesn't take it |
 | GET | `/api/unreads` | session | Yours in every text channel of your communities and your conversations (`community_id` `""`): `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
 | PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |
 | PUT | `/api/channels/{id}/notify` | member | `{level}`: `all`, `mentions`, `none`, or `""` to follow the community (`invalid_notify_level`). |

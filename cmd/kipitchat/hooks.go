@@ -149,7 +149,7 @@ func (r telling) LeaveUser(ctx context.Context, id string) error {
 	return err
 }
 
-// friendships is the store as kipitid's sync writes it, telling both people of each friendship that changes.
+// friendships is where friendships are written, by kipitid's sync or here, telling both people of each that changes.
 type friendships struct {
 	social.Repo
 	tell func(userIDs ...string)

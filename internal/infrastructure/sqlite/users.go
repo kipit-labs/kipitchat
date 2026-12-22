@@ -77,13 +77,14 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (domain.User, 
 	return u.domain(), mapErr(err)
 }
 
-// ListUsers lists the accounts, not the people a provider's sync made who never signed in here.
+// ListUsers lists the accounts, and the people kipitid's sync made who never signed in here only once kipitchat left
+// kipitid: they need a password link then.
 func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	var rows []userRow
 	// The audit log keeps the email, not the account: audit_events_email_kind_at serves the lookup.
 	q := s.users(&rows).ColumnExpr("(SELECT max(at) FROM audit_events WHERE email = u.email AND kind IN (?)) AS last_sign_in_at",
 		bun.List(accounts.SignInKinds))
-	if err := q.Where("u.email IS NOT NULL").OrderExpr("lower(u.name), u.id").Scan(ctx); err != nil {
+	if err := q.Where("u.email IS NOT NULL OR EXISTS (SELECT 1 FROM settings WHERE key = ?)", leftSetting).OrderExpr("lower(u.name), u.id").Scan(ctx); err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]domain.User, len(rows))
@@ -124,6 +125,18 @@ func claimUsername(ctx context.Context, tx bun.Tx, id, name string) error {
 
 func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {
 	return affected(s.db.NewUpdate().Model((*userRow)(nil)).Set("password_hash = ?", hash).Where("id = ?", id).Exec(ctx))
+}
+
+// SetEmail changes the account's email and drops its reset links, sent to the old one; ErrConflict when it is taken.
+func (s *Store) SetEmail(ctx context.Context, id, email string, verifiedAt *time.Time) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*userRow)(nil)).Set("email = ?, email_verified_at = ?", email, tsp(verifiedAt)).
+			Where("id = ?", id).Exec(ctx)); err != nil {
+			return err
+		}
+		_, err := tx.NewDelete().Model((*resetRow)(nil)).Where("user_id = ?", id).Exec(ctx)
+		return mapErr(err)
+	})
 }
 
 // keepsAdmin holds when taking user ? out of the admins leaves one: one of kipitchat's own admins needs another own

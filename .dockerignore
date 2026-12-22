@@ -8,5 +8,7 @@ data
 cover.out
 web/e2e-auth
 web/e2e-data
+web/e2e-mail-data
+web/e2e-mailbox
 web/test-results
 web/playwright-report

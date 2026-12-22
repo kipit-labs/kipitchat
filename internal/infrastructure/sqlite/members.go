@@ -15,41 +15,12 @@ import (
 // The account then owes kipitid the link.
 func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var person userRow
-		err := tx.NewSelect().Model(&person).Where("u.email IS NULL").Where(of("u.id"), i.Issuer, i.Subject).Scan(ctx)
-		found := err == nil
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return mapErr(err)
-		}
-		if found {
-			// The person's messages, from before they left kipitchat, are the account's now. They have no unreads nor push
-			// (they left, or never signed in), but whatever they'd have goes rather than block the delete.
-			if err := dropOwnRows(ctx, tx, person.ID); err != nil {
-				return err
-			}
-			if _, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("author_id = ?", i.UserID).Where("author_id = ?", person.ID).
-				Exec(ctx); err != nil {
-				return mapErr(err)
-			}
-			if err := moveFriendships(ctx, tx, person.ID, i.UserID); err != nil {
-				return err
-			}
-			if err := dropDirects(ctx, tx, person.ID); err != nil {
-				return err
-			}
-			ds, err := directsOf(ctx, tx, person.ID)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", person.ID).Exec(ctx); err != nil {
-				return mapErr(err)
-			}
-			if err := moveDirects(ctx, tx, ds, person.ID, i.UserID); err != nil {
-				return err
-			}
+		person, err := takePerson(ctx, tx, i)
+		if err != nil {
+			return err
 		}
 		q := tx.NewUpdate().Model((*userRow)(nil)).Set("link_owed = 1")
-		if found {
+		if person != nil {
 			q = q.Set("name = ?", person.Name).Set("language = ?", person.Language).
 				Set("kipitid_banned = ?", person.KipitidBanned).Set("sessions_revoked_at = ?", person.SessionsRevokedAt)
 		}
@@ -59,6 +30,41 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 		_, err = linkFirst(ctx, tx, i)
 		return err
 	})
+}
+
+// takePerson gives account i.UserID the friendships, messages and conversations of the person kipitid's sync made for i,
+// who never signed in here, and deletes the person; nil when there is none.
+func takePerson(ctx context.Context, tx bun.Tx, i accounts.ExternalIdentity) (*userRow, error) {
+	var person userRow
+	err := tx.NewSelect().Model(&person).Where("u.email IS NULL").Where(of("u.id"), i.Issuer, i.Subject).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, mapErr(err)
+	}
+	// The person's messages, from before they left kipitchat, are the account's now. They have no unreads nor push
+	// (they left, or never signed in), but whatever they'd have goes rather than block the delete.
+	if err := dropOwnRows(ctx, tx, person.ID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("author_id = ?", i.UserID).Where("author_id = ?", person.ID).
+		Exec(ctx); err != nil {
+		return nil, mapErr(err)
+	}
+	if err := moveFriendships(ctx, tx, person.ID, i.UserID); err != nil {
+		return nil, err
+	}
+	if err := dropDirects(ctx, tx, person.ID); err != nil {
+		return nil, err
+	}
+	ds, err := directsOf(ctx, tx, person.ID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.NewDelete().Model((*userRow)(nil)).Where("id = ?", person.ID).Exec(ctx); err != nil {
+		return nil, mapErr(err)
+	}
+	return &person, moveDirects(ctx, tx, ds, person.ID, i.UserID)
 }
 
 func (s *Store) OwedLinks(ctx context.Context) ([]string, error) {
@@ -71,12 +77,13 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 	return affected(s.db.NewUpdate().Model((*userRow)(nil)).Set("link_owed = 0").Where("id = ?", id).Exec(ctx))
 }
 
-// LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's
-// person, with their identity, their friendships (kipitid's), their conversations and their community bans; the communities they own pass
-// on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a ban). Their messages are emptied and their mentions, read
-// states, notify levels and push subscriptions go, as on every deletion (eraseUser): what they had on kipitchat goes.
-// An account with no identity is only deleted. One transaction reads the identities and decides, so a link at the
-// same time can't turn a leave into a deletion. ErrConflict for the last admin (keepsAdmin).
+// LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's person,
+// with their identity, their friendships (kipitid's), their conversations and their community bans; the communities
+// they own pass on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a ban). Their messages are
+// emptied and their mentions, read states, notify levels and push subscriptions go, as on every deletion (eraseUser):
+// what they had on kipitchat goes. An account with no identity, or only one kept from a kipitid kipitchat left, is only
+// deleted. One transaction reads the identities and decides, so a link at the same time can't turn a leave into a
+// deletion. ErrConflict for the last admin (keepsAdmin).
 func (s *Store) LeaveUser(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var u userRow
@@ -91,7 +98,7 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 			return accounts.ErrConflict
 		}
 		var is []identityRow
-		if err := tx.NewSelect().Model(&is).Where("user_id = ?", id).Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(&is).Where("user_id = ? AND issuer NOT LIKE ?", id, keptIssuers).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
 		if err := handOnOwned(ctx, tx, id); err != nil {

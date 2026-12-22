@@ -207,13 +207,15 @@ func (a *testApp) setUp(t *testing.T) *client {
 }
 
 // secondFactor turns an authenticator app on for c's account, which passes as the session's second factor: the admin
-// routes need one within 15 minutes.
-func secondFactor(t *testing.T, c *client) {
+// routes need one within 15 minutes. It returns a recovery code.
+func secondFactor(t *testing.T, c *client) string {
 	t.Helper()
 	var setup struct{ Secret string }
 	want(t, "authenticator app", c.do("POST", "/api/me/totp", map[string]string{"password": password}, &setup), http.StatusOK)
-	want(t, "its first code", c.do("PUT", "/api/me/totp", map[string]string{"code": accounts.TOTPCode(setup.Secret, time.Now())}, nil),
+	var on struct{ RecoveryCodes []string }
+	want(t, "its first code", c.do("PUT", "/api/me/totp", map[string]string{"code": accounts.TOTPCode(setup.Secret, time.Now())}, &on),
 		http.StatusOK)
+	return on.RecoveryCodes[0]
 }
 
 // invite has admin invite email and returns the invite's token.

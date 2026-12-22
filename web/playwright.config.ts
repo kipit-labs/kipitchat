@@ -1,11 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E_PORT moves the servers when 8097 is taken (another checkout running its tests); the sign-in one follows. Not
+// E2E_PORT moves the servers when 8097 is taken (another checkout running its tests); the sign-in, GIF and mail ones follow. Not
 // kipitfit's (8092), kipitrek's (8091) nor kipitid's (8093), whose suites may run at the same time.
 const port = Number(process.env.E2E_PORT ?? 8097);
 export const OIDC_PORT = port - 5400;
 const GIF_PORT = port - 5300;
 export const SETUP_TOKEN = "e2e-setup-token";
+/** A second kipitchat, sending email (to e2e/mail.mjs, which keeps it in MAILBOX), for what goes by a mailed link. */
+export const MAIL_APP = `http://localhost:${OIDC_PORT + 1}`;
+const SMTP_PORT = OIDC_PORT + 2;
+export const MAILBOX = "e2e-mailbox";
 
 // UI tests drive the real app (Go binary, embedded build, SQLite) in a real browser: WebKit at phone size, as on the
 // iPhone, and Chromium at desktop size. Run them with `make e2e`, which builds bin/kipitchat first. Each run starts the
@@ -65,6 +69,28 @@ export default defineConfig({
         // Each test's browsers send an address of their own (e2e/fixtures.ts).
         KIPITCHAT_REAL_IP_HEADER: "X-Real-IP",
         KIPITCHAT_TRUSTED_PROXIES: "127.0.0.1,::1",
+      },
+    },
+    { command: `exec node e2e/mail.mjs ${SMTP_PORT} ${MAILBOX}`, port: SMTP_PORT, reuseExistingServer: false },
+    {
+      command: "rm -rf e2e-mail-data && exec ../bin/kipitchat",
+      url: `${MAIL_APP}/api/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        KIPITCHAT_ADDR: `:${OIDC_PORT + 1}`,
+        KIPITCHAT_VOICE_PORT: String(port + 101),
+        KIPITCHAT_PUBLIC_IP: "127.0.0.1",
+        KIPITCHAT_DATA_DIR: "e2e-mail-data",
+        KIPITCHAT_APP_URL: MAIL_APP,
+        KIPITCHAT_SETUP_TOKEN: SETUP_TOKEN,
+        KIPITCHAT_REGISTRATION_ENABLED: "true",
+        KIPITCHAT_REAL_IP_HEADER: "X-Real-IP",
+        KIPITCHAT_TRUSTED_PROXIES: "127.0.0.1,::1",
+        KIPITCHAT_SMTP_HOST: "127.0.0.1",
+        KIPITCHAT_SMTP_PORT: String(SMTP_PORT),
+        KIPITCHAT_SMTP_SECURITY: "none",
+        KIPITCHAT_SMTP_FROM: "kipitchat@e2e.test",
       },
     },
   ],

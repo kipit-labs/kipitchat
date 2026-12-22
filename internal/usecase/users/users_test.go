@@ -44,7 +44,8 @@ func (f *fakeUsers) ListIdentities(_ context.Context, id string) ([]accounts.Ext
 	if f.identities[id] {
 		return []accounts.ExternalIdentity{{UserID: id, Subject: "sub-" + id}}, f.err
 	}
-	return nil, f.err
+	// Not linked, but known from before kipitchat left kipitid.
+	return []accounts.ExternalIdentity{{UserID: id, Issuer: accounts.LeftIssuer("https://id.example.com"), Subject: "sub-" + id}}, f.err
 }
 
 func (f *fakeUsers) LeaveUser(_ context.Context, id string) error {

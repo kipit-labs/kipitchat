@@ -8,7 +8,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// The store as social.Repo: kipitid's friendships, which its sync alone writes.
+// The store as social.Repo: kipitid's friendships, which its sync alone writes (SyncedFriendships), or kipitchat's own
+// once it left kipitid.
 var _ social.Repo = (*Store)(nil)
 
 // friendshipRow is one per pair, the lower id first.
@@ -48,20 +49,32 @@ func (s *Store) GetFriendship(ctx context.Context, a, b string) (social.Friendsh
 }
 
 func (s *Store) CreateFriendship(ctx context.Context, f social.Friendship) error {
+	return createFriendship(ctx, s.db, f)
+}
+
+func createFriendship(ctx context.Context, db bun.IDB, f social.Friendship) error {
 	ua, ub := pair(f.RequesterID, f.AddresseeID)
-	_, err := s.db.NewInsert().Model(&friendshipRow{UserA: ua, UserB: ub, RequestedBy: f.RequesterID, CreatedAt: stamp(f.CreatedAt)}).Exec(ctx)
+	_, err := db.NewInsert().Model(&friendshipRow{UserA: ua, UserB: ub, RequestedBy: f.RequesterID, CreatedAt: stamp(f.CreatedAt)}).Exec(ctx)
 	return mapErr(err)
 }
 
 func (s *Store) AcceptFriendship(ctx context.Context, requesterID, addresseeID string, at time.Time) error {
+	return acceptFriendship(ctx, s.db, requesterID, addresseeID, at)
+}
+
+func acceptFriendship(ctx context.Context, db bun.IDB, requesterID, addresseeID string, at time.Time) error {
 	ua, ub := pair(requesterID, addresseeID)
-	return affected(s.db.NewUpdate().Model((*friendshipRow)(nil)).Set("accepted_at = ?", stamp(at)).
+	return affected(db.NewUpdate().Model((*friendshipRow)(nil)).Set("accepted_at = ?", stamp(at)).
 		Where("user_a = ? AND user_b = ? AND requested_by = ? AND accepted_at IS NULL", ua, ub, requesterID).Exec(ctx))
 }
 
 func (s *Store) DeleteFriendship(ctx context.Context, a, b string) error {
+	return deleteFriendship(ctx, s.db, a, b)
+}
+
+func deleteFriendship(ctx context.Context, db bun.IDB, a, b string) error {
 	ua, ub := pair(a, b)
-	return affected(s.db.NewDelete().Model((*friendshipRow)(nil)).Where("user_a = ? AND user_b = ?", ua, ub).Exec(ctx))
+	return affected(db.NewDelete().Model((*friendshipRow)(nil)).Where("user_a = ? AND user_b = ?", ua, ub).Exec(ctx))
 }
 
 func (s *Store) ListConnections(ctx context.Context, userID string) ([]social.Connection, error) {
@@ -90,7 +103,7 @@ func (s *Store) ListConnections(ctx context.Context, userID string) ([]social.Co
 }
 
 // moveFriendships gives account to the friendships of person from, in the transaction deleting them: kipitid's, so
-// they win over any the account has.
+// they win over any the account has, but for one accepted here, which linking sends kipitid.
 func moveFriendships(ctx context.Context, tx bun.Tx, from, to string) error {
 	var fs []friendshipRow
 	if err := tx.NewSelect().Model(&fs).Where("? IN (user_a, user_b)", from).Scan(ctx); err != nil {
@@ -109,7 +122,7 @@ func moveFriendships(ctx context.Context, tx bun.Tx, from, to string) error {
 			f.RequestedBy = to
 		}
 		if _, err := tx.NewInsert().Model(&f).On("CONFLICT (user_a, user_b) DO UPDATE").Set("requested_by = excluded.requested_by").
-			Set("created_at = excluded.created_at").Set("accepted_at = excluded.accepted_at").Exec(ctx); err != nil {
+			Set("created_at = excluded.created_at").Set("accepted_at = coalesce(f.accepted_at, excluded.accepted_at)").Exec(ctx); err != nil {
 			return mapErr(err)
 		}
 	}

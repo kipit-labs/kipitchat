@@ -80,15 +80,15 @@ func (s *Store) IdentityUsed(ctx context.Context, id, email string, at time.Time
 }
 
 // signsIn holds when the account of identity row "identity" has another way in: a password, a passkey, or an
-// identity at another issuer.
+// identity at another issuer, not one kept from a kipitid the app left (?, keptIssuers).
 const signsIn = `(EXISTS (SELECT 1 FROM users AS w WHERE w.id = identity.user_id AND w.password_hash != '')
 	OR EXISTS (SELECT 1 FROM passkeys AS k WHERE k.user_id = identity.user_id)
-	OR EXISTS (SELECT 1 FROM identities AS j WHERE j.user_id = identity.user_id AND j.issuer != identity.issuer))`
+	OR EXISTS (SELECT 1 FROM identities AS j WHERE j.user_id = identity.user_id AND j.issuer != identity.issuer AND j.issuer NOT LIKE ?))`
 
 // UnlinkIdentity refuses, in the statement itself, to take the account's last way to sign in.
 func (s *Store) UnlinkIdentity(ctx context.Context, userID, id string) (accounts.ExternalIdentity, error) {
 	var r identityRow
-	res, err := s.db.NewDelete().Model(&r).Where("id = ? AND user_id = ?", id, userID).Where(signsIn).Returning("*").Exec(ctx)
+	res, err := s.db.NewDelete().Model(&r).Where("id = ? AND user_id = ?", id, userID).Where(signsIn, keptIssuers).Returning("*").Exec(ctx)
 	if err = affected(res, err); domain.IsKind(err, domain.ErrNotFound) {
 		if n, cerr := s.db.NewSelect().Model((*identityRow)(nil)).Where("id = ? AND user_id = ?", id, userID).Count(ctx); cerr == nil && n > 0 {
 			return accounts.ExternalIdentity{}, domain.ErrConflict
