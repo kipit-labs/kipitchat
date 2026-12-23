@@ -33,6 +33,7 @@
     "composer": "Message {{name}}",
     "emptyDescription": "Say the first thing to {{name}}.",
     "notFriends": "You and {{name}} aren't friends anymore, so you can't write to each other.",
+    "blocked": "You blocked {{name}}. Unblock them to be friends and write to each other again.",
     "deleted": "This account was deleted: you can still read what you wrote."
   },
   "install": {
@@ -275,6 +276,7 @@
     "deletedUser": "Deleted account",
     "quote": "In reply to {{name}}: {{text}}",
     "replyToDeleted": "The message replied to was deleted",
+    "blocked": "Message from someone you blocked",
     "replyingTo": "Replying to {{name}}",
     "editing": "Editing your message",
     "cancelReply": "Stop replying",
@@ -348,11 +350,15 @@
     "linkLabel": "Their link",
     "notALink": "This isn't a friend link.",
     "notFound": "Nobody has this link.",
-    "you": "This is your own link: send it to a friend."
+    "you": "This is your own link: send it to a friend.",
+    "member": "Member"
   },
   "social": {
     "friends": {
       "unfriendDescription": "You won't be able to write to each other anymore. Your conversation stays readable."
+    },
+    "blocks": {
+      "description": "You can't write to or call each other anymore, and if you are friends, that ends. In your communities, their messages are folded and don't notify you. They aren't told."
     }
   },
   "sortable": {

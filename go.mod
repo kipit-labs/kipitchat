@@ -5,8 +5,8 @@ go 1.26.11
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/kipit-labs/kipitid/accounts v0.7.0
-	github.com/kipit-labs/kipitid/client v0.5.0
-	github.com/kipit-labs/kipitid/social v0.2.0
+	github.com/kipit-labs/kipitid/client v0.6.0
+	github.com/kipit-labs/kipitid/social v0.4.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/pion/ice/v4 v4.4.9
 	github.com/pion/interceptor v0.1.51

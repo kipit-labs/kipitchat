@@ -25,6 +25,7 @@ import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { useMe } from "@/lib/auth";
+import { pictureSrc } from "@/lib/picture";
 
 import { communitiesApi, grantable, keys, outranks, useMembers, type CommunityWithChannels, type Member, type Role } from "../api";
 
@@ -70,6 +71,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
           <li key={m.user_id} className="py-2 first:pt-0 last:pb-0">
             <PersonRow
               person={{ id: m.user_id, name: m.name }}
+              src={pictureSrc(m.user_id, m.picture)}
               meta={m.user_id === me.id ? t("members.you") : undefined}
               action={
                 <div className="flex items-center gap-2">
@@ -159,6 +161,7 @@ export function BanSettings({ community: c }: { community: CommunityWithChannels
             <li key={b.user_id} className="py-2 first:pt-0 last:pb-0">
               <PersonRow
                 person={{ id: b.user_id, name: b.name }}
+                src={pictureSrc(b.user_id, b.picture)}
                 meta={b.reason || undefined}
                 action={
                   <Button size="sm" variant="outline" aria-label={t("bans.liftOf", { name: b.name })} onClick={() => unban.mutate(b.user_id)}>

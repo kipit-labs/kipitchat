@@ -8,6 +8,7 @@ type Participant struct {
 	ChannelID   string `json:"channel_id"`
 	UserID      string `json:"user_id"`
 	Name        string `json:"name"`
+	Picture     string `json:"picture,omitempty"`
 	Muted       bool   `json:"muted"`
 	Deafened    bool   `json:"deafened"`
 	// Talking is whether their audio is loud now, read from the audio level each packet carries.

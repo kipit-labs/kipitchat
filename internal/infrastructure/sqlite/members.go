@@ -10,7 +10,7 @@ import (
 )
 
 // HandOver links i to account i.UserID in place of the person kipitid's sync made for i, who never signed in here, if
-// any: their profile and friendships, kipitid's, and their conversations become the account's, in this transaction, so
+// any: their profile, friendships and blocks, kipitid's, and their conversations become the account's, in this transaction, so
 // no later sync has to bring them back.
 // The account then owes kipitid the link.
 func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error {
@@ -22,7 +22,8 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 		q := tx.NewUpdate().Model((*userRow)(nil)).Set("link_owed = 1")
 		if person != nil {
 			q = q.Set("name = ?", person.Name).Set("language = ?", person.Language).
-				Set("kipitid_banned = ?", person.KipitidBanned).Set("sessions_revoked_at = ?", person.SessionsRevokedAt)
+				Set("kipitid_banned = ?", person.KipitidBanned).Set("sessions_revoked_at = ?", person.SessionsRevokedAt).
+				Set("picture = ?", person.Picture)
 		}
 		if err := affected(q.Where("id = ?", i.UserID).Exec(ctx)); err != nil {
 			return err
@@ -32,7 +33,7 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 	})
 }
 
-// takePerson gives account i.UserID the friendships, messages and conversations of the person kipitid's sync made for i,
+// takePerson gives account i.UserID the friendships, blocks, messages and conversations of the person kipitid's sync made for i,
 // who never signed in here, and deletes the person; nil when there is none.
 func takePerson(ctx context.Context, tx bun.Tx, i accounts.ExternalIdentity) (*userRow, error) {
 	var person userRow
@@ -52,6 +53,9 @@ func takePerson(ctx context.Context, tx bun.Tx, i accounts.ExternalIdentity) (*u
 		return nil, mapErr(err)
 	}
 	if err := moveFriendships(ctx, tx, person.ID, i.UserID); err != nil {
+		return nil, err
+	}
+	if err := moveBlocks(ctx, tx, person.ID, i.UserID); err != nil {
 		return nil, err
 	}
 	if err := dropDirects(ctx, tx, person.ID); err != nil {
@@ -78,7 +82,7 @@ func (s *Store) SettleLink(ctx context.Context, id string) error {
 }
 
 // LeaveUser deletes the user, which every table with a user column cascades, and makes them again as kipitid's person,
-// with their identity, their friendships (kipitid's), their conversations and their community bans; the communities
+// with their identity, their friendships and blocks (kipitid's), their conversations and their community bans; the communities
 // they own pass on (handOnOwned) (leaving kipitchat leaves its communities, it doesn't lift a ban). Their messages are
 // emptied and their mentions, read states, notify levels and push subscriptions go, as on every deletion (eraseUser):
 // what they had on kipitchat goes. An account with no identity, or only one kept from a kipitid kipitchat left, is only
@@ -112,6 +116,10 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		if err := tx.NewSelect().Model(&fs).Where("? IN (user_a, user_b)", id).Scan(ctx); err != nil {
 			return mapErr(err)
 		}
+		var bs []blockRow
+		if err := tx.NewSelect().Model(&bs).Where("? IN (blocker_id, blocked_id)", id).Scan(ctx); err != nil {
+			return mapErr(err)
+		}
 		if err := eraseUser(ctx, tx, id); err != nil {
 			return err
 		}
@@ -123,7 +131,7 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 			return mapErr(err)
 		}
 		person := userRow{ID: u.ID, Name: u.Name, Language: u.Language, CreatedAt: u.CreatedAt,
-			SessionsRevokedAt: u.SessionsRevokedAt, KipitidBanned: u.KipitidBanned}
+			SessionsRevokedAt: u.SessionsRevokedAt, KipitidBanned: u.KipitidBanned, Picture: u.Picture}
 		if _, err := tx.NewInsert().Model(&person).Exec(ctx); err != nil {
 			return mapErr(err)
 		}
@@ -135,6 +143,11 @@ func (s *Store) LeaveUser(ctx context.Context, id string) error {
 		}
 		if len(fs) > 0 {
 			if _, err := tx.NewInsert().Model(&fs).Exec(ctx); err != nil {
+				return mapErr(err)
+			}
+		}
+		if len(bs) > 0 {
+			if _, err := tx.NewInsert().Model(&bs).Exec(ctx); err != nil {
 				return mapErr(err)
 			}
 		}

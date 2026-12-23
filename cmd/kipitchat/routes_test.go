@@ -111,9 +111,14 @@ var ownRoutes = map[string]access{
 	"GET /api/communities/{id}/voice": member,
 	// Friends: yours at kipitid, served connected to it or since leaving it (journey_friends_test.go). Unlike the other apps, no profile
 	// answers signed out.
-	"GET /api/social/connections":     member,
-	"GET /api/social/people/{id}":     member,
-	"PUT /api/social/friends/{id}":    member,
+	"GET /api/social/connections":         member,
+	"GET /api/social/people/{id}":         member,
+	"PUT /api/social/friends/{id}":        member,
+	"GET /api/social/people/{id}/picture": member,
+	// Blocks: yours, on any server (journey_blocks_test.go).
+	"GET /api/social/blocks":          member,
+	"PUT /api/social/blocks/{id}":     member,
+	"DELETE /api/social/blocks/{id}":  member,
 	"DELETE /api/social/friends/{id}": member,
 	// Private conversations: yours; another's channel is not found (journey_directs_test.go).
 	"GET /api/directs":        member,

@@ -5,7 +5,7 @@ import { request } from "@/lib/api";
 import type { Gif } from "./gifs";
 
 /** What a reply shows of the message it replies to; gif says it is a GIF. */
-export type Reply = { id: string; author_id: string; author_name: string; body: string; deleted: boolean; gif: boolean };
+export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean };
 export type Message = {
   id: string;
   channel_id: string;
@@ -13,6 +13,8 @@ export type Message = {
   /** "" once the author's account is deleted. */
   author_id: string;
   author_name: string;
+  /** The version of their picture (lib/picture), as every picture field. */
+  author_picture?: string;
   /** "" for a GIF message. */
   body: string;
   gif: Gif | null;

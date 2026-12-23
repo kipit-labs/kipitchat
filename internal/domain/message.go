@@ -14,6 +14,8 @@ type Message struct {
 	// AuthorID is "" once the author's account is deleted: their messages are emptied then.
 	AuthorID   string `json:"author_id"`
 	AuthorName string `json:"author_name"`
+	// AuthorPicture is as User.Picture.
+	AuthorPicture string `json:"author_picture,omitempty"`
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
 	Nonce string `json:"-"`
 	// Body is "" for a GIF message, and once deleted.
@@ -31,18 +33,19 @@ type Message struct {
 
 // Reply is what a message shows of the one it replies to: its start, or that it was deleted.
 type Reply struct {
-	ID         string `json:"id"`
-	AuthorID   string `json:"author_id"`
-	AuthorName string `json:"author_name"`
-	Body       string `json:"body"`
-	Deleted    bool   `json:"deleted"`
+	ID            string `json:"id"`
+	AuthorID      string `json:"author_id"`
+	AuthorName    string `json:"author_name"`
+	AuthorPicture string `json:"author_picture,omitempty"`
+	Body          string `json:"body"`
+	Deleted       bool   `json:"deleted"`
 	// GIF says the message replied to is a GIF.
 	GIF bool `json:"gif"`
 }
 
 // MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.
 type MessageRepository interface {
-	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members, whom it
+	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members who didn't block its author, whom it
 	// returns, and read by its author; ErrConflict when its author already sent one with its nonce.
 	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.

@@ -23,6 +23,7 @@ import { isLanguage, setLanguage } from "@/i18n";
 import { fetcher } from "@/lib/api";
 import { authQuery, signedOutPaths, signInPath } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
+import { pictureSrc } from "@/lib/picture";
 
 import { Layout } from "./features/layout/Layout";
 
@@ -51,6 +52,7 @@ export function App() {
       providers={false}
       usernames={false}
       onLanguage={onLanguage}
+      picture={(u) => pictureSrc(u.id, u.picture)}
     >
       <Screen />
       <NewRecoveryCodes />

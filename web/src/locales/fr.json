@@ -33,6 +33,7 @@
     "composer": "Écrire à {{name}}",
     "emptyDescription": "Écrivez le premier message à {{name}}.",
     "notFriends": "Vous et {{name}} n'êtes plus amis : vous ne pouvez plus vous écrire.",
+    "blocked": "Vous avez bloqué {{name}}. Débloquez cette personne pour redevenir amis et vous écrire.",
     "deleted": "Ce compte a été supprimé : vous pouvez toujours lire ce que vous avez écrit."
   },
   "install": {
@@ -279,6 +280,7 @@
     "deletedUser": "Compte supprimé",
     "quote": "En réponse à {{name}} : {{text}}",
     "replyToDeleted": "Le message auquel il répond a été supprimé",
+    "blocked": "Message d'une personne bloquée",
     "replyingTo": "En réponse à {{name}}",
     "editing": "Modification de votre message",
     "cancelReply": "Ne plus répondre",
@@ -358,11 +360,15 @@
     "linkLabel": "Son lien",
     "notALink": "Ce n'est pas un lien d'ami.",
     "notFound": "Personne n'a ce lien.",
-    "you": "C'est votre propre lien : envoyez-le à un ami."
+    "you": "C'est votre propre lien : envoyez-le à un ami.",
+    "member": "Membre"
   },
   "social": {
     "friends": {
       "unfriendDescription": "Vous ne pourrez plus vous écrire. Votre conversation reste lisible."
+    },
+    "blocks": {
+      "description": "Vous ne pourrez plus vous écrire ni vous appeler, et si vous êtes amis, cela prend fin. Dans vos communautés, ses messages sont repliés et ne vous notifient plus. Cette personne n'est pas prévenue."
     }
   },
   "sortable": {

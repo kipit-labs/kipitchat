@@ -19,8 +19,8 @@ const replyPreview = 200
 // each replies to.
 func (s *Store) messages(model any) *bun.SelectQuery {
 	return s.db.NewSelect().Model(model).
-		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name").
-		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name").
+		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name, coalesce(u.picture, '') AS author_picture").
+		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
 		ColumnExpr("r.gif IS NOT NULL AS reply_gif").
 		Join("JOIN channels AS ch ON ch.id = msg.channel_id").
@@ -54,15 +54,15 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 	return got, err
 }
 
-// mention has the message mention users, those still in its channel, and returns who it newly mentions.
+// mention has the message mention users, those still in its channel who didn't block its author, and returns who it newly mentions.
 func mention(ctx context.Context, tx bun.Tx, channelID, messageID string, users []string) ([]string, error) {
 	var got []string
 	if len(users) == 0 {
 		return got, nil
 	}
 	err := tx.NewRaw(`INSERT INTO mentions (user_id, channel_id, message_id)
-		SELECT mb.user_id, mb.channel_id, ? FROM channel_members AS mb
-		WHERE mb.channel_id = ? AND mb.user_id IN (?) ON CONFLICT DO NOTHING RETURNING user_id`, messageID, channelID, bun.List(users)).
+		SELECT mb.user_id, mb.channel_id, msg.id FROM channel_members AS mb, messages AS msg
+		WHERE msg.id = ? AND mb.channel_id = ? AND mb.user_id IN (?) AND `+notBlockedBy("mb.user_id", "msg.author_id")+` ON CONFLICT DO NOTHING RETURNING user_id`, messageID, channelID, bun.List(users)).
 		Scan(ctx, &got)
 	return got, mapErr(err)
 }

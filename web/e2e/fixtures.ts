@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+import { MAIL_APP, MAILBOX, SETUP_TOKEN } from "../playwright.config";
 import { totp } from "./totp";
 
 export { expect };
@@ -47,7 +49,7 @@ type Fixtures = {
   /** A second fresh account, Bo, signed in on its own page in its own browser context. */
   bo: Page;
   /** A fresh person of the fake kipitid, signed in on a page in a browser context of its own. */
-  fromKipitid: (name: string) => Promise<Page>;
+  fromKipitid: (name: string, options?: { picture?: boolean }) => Promise<Page>;
   /** Whether the project runs at phone size. */
   phone: boolean;
 };
@@ -84,11 +86,11 @@ export const test = base.extend<Fixtures & { errors: string[] }>({
   },
   fromKipitid: async ({ browser, baseURL, errors, isMobile }, use) => {
     const pages: Page[] = [];
-    await use(async (name) => {
+    await use(async (name, options) => {
       const page = await newPage(browser, baseURL, errors, isMobile);
       pages.push(page);
       await page.goto("/login");
-      await signInAtProvider(page, `e2e-${crypto.randomUUID()}@e2e.test`, { name });
+      await signInAtProvider(page, `e2e-${crypto.randomUUID()}@e2e.test`, { name, ...options });
       await expect(home(page)).toBeVisible();
       return page;
     });
@@ -143,6 +145,21 @@ export async function befriend(a: Page, b: Page) {
   for (const [from, to] of [[a, b], [b, a]]) expect((await from.request.put(`/api/social/friends/${await id(to)}`)).ok(), "befriend").toBeTruthy();
 }
 
+/** A community "Orchard" of page's with other in it; returns its id and its #general's. */
+export async function orchard(page: Page, other: Page, server = ""): Promise<{ id: string; general: string }> {
+  const c = await (await page.request.post(`${server}/api/communities`, { data: { name: "Orchard" } })).json();
+  const { channels } = await (await page.request.get(`${server}/api/communities/${c.id}`)).json();
+  const { code } = await (await page.request.post(`${server}/api/communities/${c.id}/invites`, { data: {} })).json();
+  expect((await other.request.post(`${server}/api/invites/${code}`)).ok(), "join").toBeTruthy();
+  return { id: c.id, general: channels[0].id };
+}
+
+/** who says body in channel, through the API. */
+export async function say(who: Page, channel: string, body: string) {
+  const res = await who.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body } });
+  expect(res.ok(), "send").toBeTruthy();
+}
+
 /** What / is to the signed out. */
 export const homepage = (page: Page) => page.getByRole("heading", { name: "Type it, or come and say it.", level: 1 });
 
@@ -159,11 +176,41 @@ export async function openSettings(page: Page) {
 export const provider = /^Continue with localhost:\d+$/;
 
 /** Signs in at the fake kipitid as email, from the sign-in page. */
-export async function signInAtProvider(page: Page, email: string, options: { name?: string; admin?: boolean } = {}) {
+export async function signInAtProvider(page: Page, email: string, options: { name?: string; admin?: boolean; picture?: boolean } = {}) {
   await page.getByRole("link", { name: provider }).click();
   await expect(page.getByRole("heading", { name: "Sign in to fake kipitid" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   if (options.name) await page.getByLabel("Name").fill(options.name);
+  if (options.picture) await page.getByLabel("With a picture").check();
   if (options.admin) await page.getByLabel("Admin of kipitchat").check();
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+export const address = () => `e2e-${crypto.randomUUID()}@e2e.test`;
+
+/** The page of the link in the last email to address, once one has come. */
+export async function linkMailedTo(address: string): Promise<string> {
+  // The text is quoted-printable: long lines are cut by "=", and "=" itself is "=3D".
+  const text = (raw: string) => raw.replace(/=\n/g, "").replaceAll("=3D", "=");
+  const link = () => readFile(`${MAILBOX}/${address}`, "utf8").then((m) => /https?:\/\/\S+/.exec(text(m))?.[0] ?? "", () => "");
+  await expect.poll(link, { message: `an email to ${address}` }).not.toBe("");
+  const url = new URL(await link());
+  return MAIL_APP + url.pathname + url.hash;
+}
+
+/** Signs up on the server that sends email and has no kipitid; returns the address. */
+export async function signUp(page: Page, name: string): Promise<string> {
+  const email = address();
+  // Its server's admin, made by whichever project comes first.
+  const setup = await page.request.post(`${MAIL_APP}/api/auth/setup`, {
+    data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", password: PASSWORD },
+  });
+  expect([201, 400]).toContain(setup.status());
+  await page.context().clearCookies();
+  const signUp = await page.request.post(`${MAIL_APP}/api/auth/register`, { data: { email, name, password: PASSWORD } });
+  expect(signUp.status()).toBe(202);
+  await page.goto(await linkMailedTo(email));
+  await page.getByRole("button", { name: "Confirm and sign in" }).click();
+  await expect(home(page)).toBeVisible();
+  return email;
 }

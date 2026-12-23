@@ -25,6 +25,7 @@ type seenDirect struct {
 	ChannelID     string
 	UserID        string
 	Name          string
+	Picture       string
 	Friends       bool
 	Joined        bool
 	LastMessageID string
@@ -40,7 +41,7 @@ const seen = `WITH p AS (SELECT ? AS id), o AS (
 	), every AS (
 		SELECT * FROM o UNION ALL SELECT '', f.user_id FROM f WHERE f.user_id NOT IN (SELECT user_id FROM o WHERE user_id IS NOT NULL)
 	)
-	SELECT * FROM (SELECT e.channel_id, coalesce(e.user_id, '') AS user_id, coalesce(u.name, '') AS name,
+	SELECT * FROM (SELECT e.channel_id, coalesce(e.user_id, '') AS user_id, coalesce(u.name, '') AS name, coalesce(u.picture, '') AS picture,
 		e.user_id IS NOT NULL AND e.user_id IN (SELECT user_id FROM f) AS friends, u.email IS NOT NULL AS joined,
 		coalesce((SELECT max(m.id) FROM messages AS m WHERE m.channel_id = e.channel_id), '') AS last_message_id
 	FROM every AS e LEFT JOIN users AS u ON u.id = e.user_id) AS s`

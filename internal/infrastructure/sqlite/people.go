@@ -29,10 +29,10 @@ func (s *Store) People(issuer string) People { return People{s: s, issuer: issue
 // cursorSetting holds the sync's client.Cursor, as JSON.
 const cursorSetting = "kipitid_cursor"
 
-// UpsertUser keeps kipitid's profile and ban, not u.SessionsRevokedAt: that is any sign-out, of one kipitid session too,
+// UpsertUser keeps kipitid's profile, picture and ban, not u.SessionsRevokedAt: that is any sign-out, of one kipitid session too,
 // and the sign-ins from the user's other ones must still start sessions. RevokeSessions keeps the sign-outs everywhere.
 func (p People) UpsertUser(ctx context.Context, u client.User) error {
-	row := userRow{ID: ids.New(), Name: u.Name, Language: u.Language, CreatedAt: now(), KipitidBanned: u.Banned}
+	row := userRow{ID: ids.New(), Name: u.Name, Language: u.Language, CreatedAt: now(), KipitidBanned: u.Banned, Picture: u.Picture}
 	// A language kipitchat doesn't know (kipitid's newer ones) follows the browser rather than stall the sync.
 	if row.Language != "en" && row.Language != "fr" {
 		row.Language = ""
@@ -49,7 +49,7 @@ func (p People) UpsertUser(ctx context.Context, u client.User) error {
 		} else if err != nil {
 			return mapErr(err)
 		}
-		_, err = tx.NewUpdate().Model(&row).Column("name", "language", "kipitid_banned").Where("id = ?", id).Exec(ctx)
+		_, err = tx.NewUpdate().Model(&row).Column("name", "language", "kipitid_banned", "picture").Where("id = ?", id).Exec(ctx)
 		return mapErr(err)
 	})
 }

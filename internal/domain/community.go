@@ -47,6 +47,7 @@ type Member struct {
 	CommunityID string    `json:"-"`
 	UserID      string    `json:"user_id"`
 	Name        string    `json:"name"`
+	Picture     string    `json:"picture,omitempty"`
 	Role        Role      `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
 	// Notify is their own business: no one else sees it.
@@ -58,6 +59,7 @@ type Ban struct {
 	CommunityID string    `json:"-"`
 	UserID      string    `json:"user_id"`
 	Name        string    `json:"name"`
+	Picture     string    `json:"picture,omitempty"`
 	By          string    `json:"by,omitempty"`
 	Reason      string    `json:"reason"`
 	CreatedAt   time.Time `json:"created_at"`

@@ -61,9 +61,9 @@ type Frame struct {
 
 // Options are what the hub asks of the app, and its limits.
 type Options struct {
-	// Authenticate is the name of the person a session token still signs in, now; an error of kind
+	// Authenticate is the name and picture of the person a session token still signs in, now; an error of kind
 	// domain.ErrUnauthorized when it no longer does. It must not count as the person using the session.
-	Authenticate func(ctx context.Context, token string) (name string, err error)
+	Authenticate func(ctx context.Context, token string) (name, picture string, err error)
 	// Audience are the people of a domain.Room: only they get its events.
 	Audience func(ctx context.Context, room string) ([]string, error)
 	// Typing is the channel me types in, an error when me may not.

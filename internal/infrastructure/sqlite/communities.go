@@ -61,7 +61,7 @@ func (s *Store) DeleteCommunity(ctx context.Context, id string) error {
 
 // members selects into model the members with their names, the owner first, then the admins, then by name.
 func (s *Store) members(model any) *bun.SelectQuery {
-	return s.db.NewSelect().Model(model).ColumnExpr("m.*, u.name").Join("JOIN users AS u ON u.id = m.user_id").
+	return s.db.NewSelect().Model(model).ColumnExpr("m.*, u.name, u.picture").Join("JOIN users AS u ON u.id = m.user_id").
 		OrderExpr("CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, lower(u.name), m.user_id")
 }
 
@@ -231,7 +231,7 @@ func (s *Store) Unban(ctx context.Context, communityID, userID string) error {
 
 func (s *Store) Bans(ctx context.Context, communityID string) ([]domain.Ban, error) {
 	var rows []banRow
-	err := s.db.NewSelect().Model(&rows).ColumnExpr("b.*, u.name").Join("JOIN users AS u ON u.id = b.user_id").
+	err := s.db.NewSelect().Model(&rows).ColumnExpr("b.*, u.name, u.picture").Join("JOIN users AS u ON u.id = b.user_id").
 		Where("b.community_id = ?", communityID).OrderExpr("lower(u.name), b.user_id").Scan(ctx)
 	out := make([]domain.Ban, len(rows))
 	for i, r := range rows {

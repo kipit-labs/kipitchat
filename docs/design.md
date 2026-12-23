@@ -85,6 +85,18 @@ Two layouts from one app, chosen by width.
 - `/friends` has your requests and friends, your link (`/friends/<your id>`) and a field for someone else's. A member
   of a community opens it too.
 
+### Blocks
+- You block anyone from their page (`/friends/<id>`, which the members of your communities link to), and unblock them
+  there, from the list on `/friends` (on the account page without friends) or from your conversation. They aren't told:
+  what they try is refused in the words for someone who isn't a friend, and a friend request of theirs waits, seen by
+  them alone.
+- Between the two, the friendship ends, so neither writes nor calls; what was said stays readable to both.
+- A community is shared, so both stay in it and go on. For you only, their messages are folded, each opened by a tap,
+  don't mark anything unread, mention you or push, and aren't read out; a reply to them hides what it quotes.
+  Unblocked, what they wrote is unread again, but a mention made meanwhile isn't given back.
+- Voice channels don't change, nor what admins see and do.
+- Pictures come from kipitid, which has the files: kipitchat keeps only their version and passes them on.
+
 ### Private messages
 - Two friends write to each other in a conversation, a text channel of no community: replies, edits, GIFs, typing and
   unreads as anywhere. It is made when one of them opens it, one per pair, and shows to the other once something is
@@ -254,11 +266,12 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys, where kipitid's sync is (`kipitid_cursor`) and the kipitid left (`kipitid_left`) |
+| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys, where kipitid's sync is (`kipitid_cursor`) and the kipitid left (`kipitid_left`); `users.picture` is the version of the picture at kipitid, `''` for none |
 | `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with is live (not expired, used in the last 7 days, and signed in at the provider when local sign-in is off: what the accounts module takes); the app subscribes it again on each load, so a new sign-in takes it over; 10 per person, subscribing one more drops the oldest; a 404, 410 or 403 (subscribed with other keys) from its push service deletes it |
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at, notify (all\|mentions\|none) | primary key (community_id, user_id); notify is the member's level for the community, default mentions; a nick comes when something shows one |
 | `friendships` | user_a, user_b, requested_by, accepted_at | kipitid's, one row per pair, the lower id first; only its sync writes them, or kipitchat once it left kipitid; kept when someone leaves kipitchat, gone with the person |
+| `blocks` | blocker_id, blocked_id, created_at | one way; kipitid's when both are linked to it, else kipitchat's own; kept when someone leaves kipitchat, gone with either person |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
@@ -285,10 +298,12 @@ JSON, session cookie, as kipitfit.
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
-| GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in, connected to kipitid or since leaving it: `kipitid/social`'s routes; connected, asking, accepting and unfriending go to kipitid, then pull |
-| GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
+| GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in: `kipitid/social`'s routes, connections and friends only when connected to kipitid or since leaving it; connected, asking, accepting and unfriending go to kipitid, then pull. Everyone's profile reads as private, or it would differ for someone who blocked you |
+| GET | `/api/social/people/{id}/picture` | signed in: the picture, fetched from kipitid |
+| GET PUT DELETE | `/api/social/blocks[/{id}]` | signed in: whom you blocked; block, unblock, at kipitid when both are linked to it |
+| GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
 | PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
-| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}]`, by channel then by who came first |
+| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
 | GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
@@ -317,7 +332,7 @@ conversation's, with `community_id` `""`, to its two people.
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
-| `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, here or in another app: fetch them again | `{}` |
+| `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, or you block or unblock someone, here or in another app: fetch them again. The one blocked gets it only when a friendship or request of theirs ends, as when unfriended | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `voice.join` | to the server | a member, for a voice channel of theirs, or one of two friends, for their conversation (calling the other when no one is in it): the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
@@ -387,6 +402,10 @@ except after `4001`, and catches up over HTTP on `hello`.
 - **Private conversations** are their two people's: to anyone else, a community's owner or an instance admin, the
   channel is `not_found`, and neither of the two deletes the other's messages. Friendship is read at each write, so an
   unfriending, here or in another app, closes the conversation at once. `@name` and `@everyone` mention no one there.
+- **Blocks** are read at each write and each read. Between the two, one block closes the conversation as no friendship
+  does (`not_friends`), the call included. In a community they are one way: the unreads, mentions and pushes of the
+  one who blocked leave out the other's messages, and the app folds them; the server still sends them, as opening one
+  asks for nothing. The one blocked keeps everything as before, and nothing they can read says so.
 - **Unreads** never move back, are your own (another's channel or message is `not_found`), and show whatever the
   notify levels: those only choose what pushes.
 - **Push** goes out after the message is stored, from a queue of 1024 messages (past it the oldest message's pushes

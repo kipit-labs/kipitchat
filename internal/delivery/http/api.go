@@ -59,9 +59,12 @@ type Services struct {
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
 	Poke http.HandlerFunc
-	// Friends are kipitid's, or kipitchat's own once it left kipitid; nil on a server never connected to it: there are none
-	// then.
-	Friends socialhttp.Service
+	// Social keeps who is whose friend, and who blocked whom: kipitid's, or kipitchat's own.
+	Social socialhttp.Service
+	// FriendsOn is false on a server never connected to kipitid: there are no friends then, only blocks.
+	FriendsOn bool
+	// Picture is a person's picture, from kipitid; nil when not connected to it.
+	Picture func(ctx context.Context, id, version string) ([]byte, error)
 	// Web is the built web app (web.Dist): the home page and the app's index.html, one of which is served at /.
 	Web fs.FS
 }
@@ -81,7 +84,7 @@ type API struct {
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.Friends != nil, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.FriendsOn, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {
@@ -100,11 +103,8 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)
 	a.mountGIFs(mux, s.GIFs)
-	if s.Friends != nil {
-		socialhttp.Mount(mux, s.Friends, socialhttp.Options{
-			WriteError:  func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
-			CurrentUser: func(r *http.Request) (string, bool) { return a.me(r), true }, // none of them is public here
-		})
+	if s.Social != nil { // the API's own tests run without it
+		a.mountSocial(mux, s)
 	}
 	mux.HandleFunc("GET /api/directs", func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Directs.List(r.Context(), a.me(r))
@@ -148,7 +148,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 	case domain.IsKind(err, domain.ErrConflict):
 		writeError(w, http.StatusConflict, accountshttp.CodeConflict, "already exists", nil)
 	case errors.As(err, new(*client.Error)), errors.As(err, new(*client.APIError)):
-		a.log.Warn("kipitid didn't take a friend action", "err", err)
+		a.log.Warn("kipitid refused or didn't answer", "err", err)
 		writeError(w, status(errKipitid.Kind), errKipitid.Code, errKipitid.Msg, nil)
 	case errors.Is(err, context.Canceled):
 		// The client went away (a reload, a closed tab): nobody reads the answer.

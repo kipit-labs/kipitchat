@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessagesSquare, SearchX, UserPlus } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -9,14 +10,16 @@ import { InstallCard } from "@kipit-labs/kipitidy/install-card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
-import { useNotJoined } from "@kipit-labs/social";
+import { BlockButton, useNotJoined } from "@kipit-labs/social";
 
 import { useFriendsOn } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { pictureSrc } from "@/lib/picture";
 import { CreateCommunity } from "@/features/communities/Rail";
 import { FriendsLink } from "@/features/friends/Friends";
 import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
+import { useBlocked } from "@/features/messages/blocked";
 import { DirectNotify } from "@/features/messages/Notify";
 import { unreadStatus, unreadsKey, useUnreads } from "@/features/messages/unreads";
 import { CallButton, DirectCall } from "@/features/voice/DirectCall";
@@ -100,7 +103,7 @@ function List({ directs }: { directs: Direct[] }) {
               aria-label={[name, away, status].filter(Boolean).join(", ")}
               className={`flex min-h-10 items-center gap-3 rounded-md px-2 py-1 text-sm hover:bg-accent aria-[current=page]:bg-accent ${u?.unread ? "font-semibold" : "font-medium"}`}
             >
-              <PersonAvatar person={{ id: d.user_id || "deleted", name }} aria-hidden className="size-8" />
+              <PersonAvatar person={{ id: d.user_id || "deleted", name }} src={pictureSrc(d.user_id, d.picture)} aria-hidden className="size-8" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{name}</span>
                 {away && <span className="block truncate text-xs font-normal text-muted-foreground">{away}</span>}
@@ -172,14 +175,27 @@ function Back() {
   );
 }
 
-/** A conversation: its call when there is one, its messages, and where to write while you are friends. */
+/** A conversation: its call when there is one, its messages, and where to write while you are friends, or why not, with
+ * Unblock when you blocked them. */
 function Conversation({ direct, name }: { direct: Direct; name: string }) {
   const { t } = useTranslation();
+  const blocked = useBlocked().has(direct.user_id);
+  let closed: ReactNode;
+  if (blocked)
+    closed = (
+      <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t("directs.blocked", { name })}</span>
+        <span className="text-foreground">
+          <BlockButton person={{ id: direct.user_id, name }} relation="blocked" />
+        </span>
+      </span>
+    );
+  else if (!direct.friends) closed = t(direct.user_id ? "directs.notFriends" : "directs.deleted", { name });
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
         <Back />
-        <PersonAvatar person={{ id: direct.user_id || "deleted", name }} aria-hidden className="size-6" />
+        <PersonAvatar person={{ id: direct.user_id || "deleted", name }} src={pictureSrc(direct.user_id, direct.picture)} aria-hidden className="size-6" />
         <h2 id="channel-title" className="flex-1 truncate font-semibold">
           {name}
         </h2>
@@ -194,7 +210,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
           empty: t("directs.emptyDescription", { name }),
           composer: t("directs.composer", { name }),
         }}
-        closed={direct.friends ? undefined : t(direct.user_id ? "directs.notFriends" : "directs.deleted", { name })}
+        closed={closed}
       />
     </>
   );

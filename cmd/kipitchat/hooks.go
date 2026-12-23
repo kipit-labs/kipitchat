@@ -113,7 +113,9 @@ func (r telling) LeaveUser(ctx context.Context, id string) error {
 	return err
 }
 
-// friendships is where friendships are written, by kipitid's sync or here, telling both people of each that changes.
+// friendships is where friendships and blocks are written, by kipitid's sync or here, telling those it changes something
+// for. A block is told to who made it, and to the other only the friendship or request it ended, as unfriending does:
+// a frame more would tell them. A request from someone blocked is told to them alone.
 type friendships struct {
 	social.Repo
 	tell func(userIDs ...string)
@@ -122,7 +124,7 @@ type friendships struct {
 func (f friendships) CreateFriendship(ctx context.Context, fr social.Friendship) error {
 	err := f.Repo.CreateFriendship(ctx, fr)
 	if err == nil {
-		f.tell(fr.RequesterID, fr.AddresseeID)
+		f.tellUnblocking(ctx, fr.RequesterID, fr.AddresseeID)
 	}
 	return err
 }
@@ -138,7 +140,42 @@ func (f friendships) AcceptFriendship(ctx context.Context, requesterID, addresse
 func (f friendships) DeleteFriendship(ctx context.Context, a, b string) error {
 	err := f.Repo.DeleteFriendship(ctx, a, b)
 	if err == nil {
-		f.tell(a, b)
+		f.tellUnblocking(ctx, a, b)
 	}
 	return err
+}
+
+// tellUnblocking tells a and b, but for one who blocked the other.
+func (f friendships) tellUnblocking(ctx context.Context, a, b string) {
+	ab, ba, err := f.BlocksBetween(ctx, a, b)
+	if err != nil {
+		return // their pages show it once fetched again
+	}
+	if !ab {
+		f.tell(a)
+	}
+	if !ba {
+		f.tell(b)
+	}
+}
+
+func (f friendships) CreateBlock(ctx context.Context, b social.Block) error {
+	return f.block(ctx, b.BlockerID, b.BlockedID, func() error { return f.Repo.CreateBlock(ctx, b) })
+}
+
+func (f friendships) DeleteBlock(ctx context.Context, blockerID, blockedID string) error {
+	return f.block(ctx, blockerID, blockedID, func() error { return f.Repo.DeleteBlock(ctx, blockerID, blockedID) })
+}
+
+func (f friendships) block(ctx context.Context, blocker, blocked string, write func() error) error {
+	_, before := f.GetFriendship(ctx, blocker, blocked)
+	if err := write(); err != nil {
+		return err
+	}
+	if _, after := f.GetFriendship(ctx, blocker, blocked); before == nil && after != nil {
+		f.tell(blocker, blocked)
+	} else {
+		f.tell(blocker)
+	}
+	return nil
 }

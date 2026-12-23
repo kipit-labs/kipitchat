@@ -7,6 +7,7 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { useMe } from "@/lib/auth";
+import { pictureSrc } from "@/lib/picture";
 import { useSocket } from "@/features/messages/live";
 
 import { useAnnouncer } from "./announcer";
@@ -76,7 +77,7 @@ export function IncomingCall() {
       aria-label={t("calls.incoming")}
       className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+1rem)] z-50 mx-auto flex max-w-sm items-center gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
     >
-      <PersonAvatar person={{ id: p.user_id, name: p.name }} aria-hidden className="size-10" />
+      <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-10" />
       <p role="alert" className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
         {t("calls.from", { name: p.name })}
       </p>

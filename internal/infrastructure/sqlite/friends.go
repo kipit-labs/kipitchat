@@ -36,7 +36,7 @@ func (r friendshipRow) social() social.Friendship {
 // GetPerson is public for everyone: visibility is about a person's posts, and kipitchat's people have none.
 func (s *Store) GetPerson(ctx context.Context, id string) (social.Person, social.Visibility, error) {
 	u, err := s.GetUser(ctx, id)
-	return social.Person{ID: u.ID, Name: u.Name}, social.VisibilityPublic, err
+	return social.Person{ID: u.ID, Name: u.Name, Picture: u.Picture}, social.VisibilityPublic, err
 }
 
 func (s *Store) GetFriendship(ctx context.Context, a, b string) (social.Friendship, error) {
@@ -80,20 +80,22 @@ func deleteFriendship(ctx context.Context, db bun.IDB, a, b string) error {
 func (s *Store) ListConnections(ctx context.Context, userID string) ([]social.Connection, error) {
 	var rows []struct {
 		friendshipRow
-		ID   string `bun:"id"`
-		Name string `bun:"name"`
+		ID      string `bun:"id"`
+		Name    string `bun:"name"`
+		Picture string `bun:"picture"`
 	}
 	err := s.db.NewSelect().TableExpr("friendships AS f").
 		Join("JOIN users AS u ON u.id = CASE WHEN f.user_a = ? THEN f.user_b ELSE f.user_a END", userID).
-		ColumnExpr("f.*, u.id, u.name").
+		ColumnExpr("f.*, u.id, u.name, u.picture").
 		Where("? IN (f.user_a, f.user_b)", userID).
+		Where("(f.accepted_at IS NOT NULL OR f.requested_by = ? OR "+notBlockedBy("?", "f.requested_by")+")", userID, userID).
 		OrderExpr("COALESCE(f.accepted_at, f.created_at) DESC, u.id").Scan(ctx, &rows)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	out := make([]social.Connection, len(rows))
 	for i, r := range rows {
-		c := social.Connection{Person: social.Person{ID: r.ID, Name: r.Name}, Relation: r.social().RelationFor(userID), Since: r.CreatedAt}
+		c := social.Connection{Person: social.Person{ID: r.ID, Name: r.Name, Picture: r.Picture}, Relation: r.social().RelationFor(userID), Since: r.CreatedAt}
 		if r.AcceptedAt != nil {
 			c.Since = *r.AcceptedAt
 		}

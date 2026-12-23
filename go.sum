@@ -30,10 +30,10 @@ github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/kipit-labs/kipitid/accounts v0.7.0 h1:ZMJj3BMFihkzH7o/5ZGyCPwuHmiPThrCKbxnxc5lG1o=
 github.com/kipit-labs/kipitid/accounts v0.7.0/go.mod h1:J2O3/67aCz9pGl2Pby0tfe/yAWjAAto6jrM8hcUoSVQ=
-github.com/kipit-labs/kipitid/client v0.5.0 h1:X1LZo/YI1KyPSwTUenbhx+k8IYyEPDu1VRe4vnfDphg=
-github.com/kipit-labs/kipitid/client v0.5.0/go.mod h1:LwPKv/nOP2wkrm9n67GcY9eOv7XfpqNKHv9bgFWw4pI=
-github.com/kipit-labs/kipitid/social v0.2.0 h1:vvPzpZj0s5teDvJC1RJDJOZahy5l5cAwi4XY42HDUPU=
-github.com/kipit-labs/kipitid/social v0.2.0/go.mod h1:27TPwL/E6DgOSe27tb+D2MDWMwP5Wy40jUqS1P8mtVc=
+github.com/kipit-labs/kipitid/client v0.6.0 h1:HnCKrbmYAwuWtvDqIEKC70PpfAAwz4IX/AnZcS6s2kI=
+github.com/kipit-labs/kipitid/client v0.6.0/go.mod h1:UoBPfOSx/sboWUHpN8ZuF+RV+mLyDQwkR5TgBEXFGIs=
+github.com/kipit-labs/kipitid/social v0.4.0 h1:0MNYO1c2BwSFz2XaJFLms9cyIvqlKp9+vdZ2K7HyY5Q=
+github.com/kipit-labs/kipitid/social v0.4.0/go.mod h1:27TPwL/E6DgOSe27tb+D2MDWMwP5Wy40jUqS1P8mtVc=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
 github.com/mfridman/interpolate v0.0.2 h1:pnuTK7MQIxxFz1Gr+rjSIx9u7qVjf5VOoM/u6BbAxPY=

@@ -20,7 +20,7 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
 messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
 history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
-tabs), private messages and calls between kipitid friends, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
+tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
 no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
 the plan and the numbers.
@@ -164,8 +164,13 @@ minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries noth
   kept none.
 - **Deletion:** deleting the account at kipitid deletes the user here, with everything of theirs; a snapshot after
   kipitid is restored does too.
+- **Picture:** kipitid keeps the files; kipitchat shows them through its own `/api/social/people/{id}/picture`, so
+  browsers never call kipitid. Without kipitid, or without a picture, everyone has the avatar made from their id.
 - **Friendships:** kipitchat keeps a copy. Friend requests made here go to kipitid, and those made in another app come
   here. A server never connected to kipitid has no friends, and no private messages, which are between friends.
+- **Blocks:** the same in every app, both ways, once both people are linked to kipitid. On a server without kipitid, or
+  with an account not linked to it, they are kept here, and go to kipitid with the friendships once linked. This needs
+  kipitid 0.10.0; an older one knows neither blocks nor pictures, and blocking someone linked to it fails.
 
 Every person of kipitid's world is a user here, with no email until they sign in; they don't count as members.
 Deleting your account in kipitchat while linked to kipitid only leaves kipitchat: you stay a person of kipitid's world,
@@ -196,13 +201,14 @@ messages and friends. It asks kipitid nothing, so it works once kipitid is gone.
    never signed in here types their email with it.
 
 Everyone who signed in at kipitid is signed out; kipitid's other admins become members (their roles in communities stay),
-and its bans are kipitchat's, for an admin to lift. Friends are kipitchat's own from then on. A command refused or
+and its bans are kipitchat's, for an admin to lift. Friends and blocks are kipitchat's own from then on, and pictures go: only kipitid has the
+files. A command refused or
 interrupted changes nothing.
 
 To come back, set the same issuer again and restart. Whoever has no password or passkey here signs in at kipitid as
 before; the others are asked to link their account once, and until then kipitid's copy of them shows beside it. Profiles
-are kipitid's again, and so are friendships: those made meanwhile go to kipitid, and one removed meanwhile comes back if
-kipitid still has it. A ban taken over when leaving stays until an admin lifts it here too.
+are kipitid's again, and so are friendships and blocks: those made meanwhile go to kipitid, and one removed meanwhile
+comes back if kipitid still has it. A ban taken over when leaving stays until an admin lifts it here too.
 
 ## Architecture
 
@@ -268,18 +274,21 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | POST | `/api/channels` | admin | `{community_id, kind, name}`: `kind` `text` or `voice`; added last. |
 | PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
-| GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, friends, joined, last_message_id}]`. |
+| GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]`; `picture`, here and wherever a person shows, is its version, left out without one. |
 | PUT | `/api/directs/{user}` | session | Your conversation with a friend, made when there is none (`not_friends` for anyone else). Its `channel_id` takes the `/api/channels/{id}/…` message routes below; writing there needs you to be friends still. |
 | GET | `/api/directs/voice` | session | Who is in the calls of your private conversations, as below; `ringing` is who calls and has no answer yet. |
-| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
+| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
-| GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; these four only when connected to kipitid, or since leaving it |
-| GET | `/api/social/people/{id}` | session | A person and how you relate, `{user, relation}` |
+| GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; this and `friends/{id}` only when connected to kipitid, or since leaving it |
+| GET | `/api/social/people/{id}` | session | A person and how you relate, `{user, relation, …}`. Someone who blocked you reads as anyone who isn't a friend |
+| GET | `/api/social/people/{id}/picture` | session | Their picture, a JPEG from kipitid (`?v=` its version, kept by the browser); `not_found` without one |
+| GET | `/api/social/blocks` | session | The people you blocked, the latest first |
+| PUT DELETE | `/api/social/blocks/{id}` | session | Blocks (a friendship ends) or unblocks someone, who isn't told. `400 self_block`; `503 kipitid_unavailable` as for friends |
 | PUT DELETE | `/api/social/friends/{id}` | session | Asks or accepts; unfriends, cancels or declines: at kipitid when connected. `409 friend_not_linked` with an account not linked to it, `503 kipitid_unavailable` when it doesn't take it |
 | GET | `/api/unreads` | session | Yours in every text channel of your communities and your conversations (`community_id` `""`): `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`. |
 | PUT | `/api/channels/{id}/read` | member | `{last_read_id}`: a message of the text channel; never moves back. Answers your unread there and sends it to your other tabs. |

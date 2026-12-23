@@ -2,6 +2,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useEffect } from "react";
 import { setPageTitle } from "@kipit-labs/kipitidy/page-title";
+import { socialKeys, type Person } from "@kipit-labs/social";
 
 import { request } from "@/lib/api";
 import type { Frame } from "@/lib/socket";
@@ -103,6 +104,8 @@ export function applyUnread(qc: QueryClient, me: string, f: Frame) {
       break;
     case "message.new": {
       const m = f.d as Message;
+      // Nothing is unread in a community from someone you blocked, as the server has it.
+      if (m.community_id && qc.getQueryData<Person[]>(socialKeys.blocks())?.some((p) => p.id === m.author_id)) break;
       if (list.some((u) => u.channel_id === m.channel_id)) qc.setQueryData<Unread[]>(unreadsKey, (l) => onMessage(l, m, me));
       else void qc.invalidateQueries({ queryKey: unreadsKey });
       break;

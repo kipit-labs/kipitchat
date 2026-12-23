@@ -11,8 +11,8 @@ export type Community = { id: string; name: string; owner_id: string; role: Role
 export type ChannelKind = "text" | "voice";
 export type Channel = { id: string; community_id: string; kind: ChannelKind; name: string; position: number };
 export type CommunityWithChannels = Community & { channels: Channel[] };
-export type Member = { user_id: string; name: string; role: Role; joined_at: string };
-export type Ban = { user_id: string; name: string; reason: string; created_at: string };
+export type Member = { user_id: string; name: string; picture?: string; role: Role; joined_at: string };
+export type Ban = { user_id: string; name: string; picture?: string; reason: string; created_at: string };
 export type Invite = { code: string; created_by: string; max_uses: number; uses: number; expires_at: string | null; created_at: string };
 export type Preview = { name: string; members: number };
 

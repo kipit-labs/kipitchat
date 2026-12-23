@@ -11,6 +11,7 @@ export type Participant = {
   channel_id: string;
   user_id: string;
   name: string;
+  picture?: string;
   muted: boolean;
   deafened: boolean;
   talking: boolean;

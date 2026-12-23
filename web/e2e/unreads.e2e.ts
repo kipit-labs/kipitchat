@@ -1,21 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, mainNav, openSettings, test } from "./fixtures";
-
-/** A community "Orchard" of page's with other in it; returns its id and its #general's. */
-async function orchard(page: Page, other: Page): Promise<{ id: string; general: string }> {
-  const c = await (await page.request.post("/api/communities", { data: { name: "Orchard" } })).json();
-  const { channels } = await (await page.request.get(`/api/communities/${c.id}`)).json();
-  const { code } = await (await page.request.post(`/api/communities/${c.id}/invites`, { data: {} })).json();
-  expect((await other.request.post(`/api/invites/${code}`)).ok(), "join").toBeTruthy();
-  return { id: c.id, general: channels[0].id };
-}
-
-/** who says body in channel, through the API. */
-async function say(who: Page, channel: string, body: string) {
-  const res = await who.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body } });
-  expect(res.ok(), "send").toBeTruthy();
-}
+import { expect, mainNav, openSettings, orchard, say, test } from "./fixtures";
 
 const railLink = (page: Page, name: string) => mainNav(page).getByRole("link", { name, exact: true });
 const channelLink = (page: Page, name: string) =>
@@ -87,8 +72,11 @@ test("notification levels are set from the bells by keyboard", async ({ page, ac
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0].notify).toBe("none");
   await checked("Notifications for #general", "Nothing");
 
-  // The community's bell sits over its channels: on a phone, back to them.
-  if (phone) await page.getByRole("link", { name: "Back to channels" }).click();
+  // The community's bell sits over its channels: on a phone, back to them, once the page has taken the focus.
+  if (phone) {
+    await page.getByRole("link", { name: "Back to channels" }).click();
+    await expect(page.getByRole("heading", { name: "Orchard", level: 1 })).toBeFocused();
+  }
   await choose("Notifications for Orchard", "Home", "All messages");
   await expect.poll(async () => (await (await page.request.get(`/api/communities/${id}`)).json()).notify).toBe("all");
   if (phone) await channelLink(page, "general").click();
