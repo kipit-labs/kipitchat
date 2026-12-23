@@ -13,6 +13,7 @@ import { isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
 import { rebindPush } from "@/lib/push";
+import { usePageScroll } from "@/lib/scroll";
 import { CommunityRail, HomeLink, RailLink } from "@/features/communities/Rail";
 import { SocialProvider } from "@/features/friends/SocialProvider";
 import { SocketProvider } from "@/features/messages/SocketProvider";
@@ -93,9 +94,10 @@ export function Layout() {
  * the way back first. */
 export function Page({ children, back = "/" }: { children: ReactNode; back?: string }) {
   const { t } = useTranslation();
+  const scroller = usePageScroll();
   return (
     <>
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scroller} className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl px-4 pt-6 pb-8 lg:px-8">
           <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden">
             <Link to={back}>
