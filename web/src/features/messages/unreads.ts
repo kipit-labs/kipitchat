@@ -1,10 +1,10 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useEffect } from "react";
+import { setPageTitle } from "@kipit-labs/kipitidy/page-title";
 
 import { request } from "@/lib/api";
 import type { Frame } from "@/lib/socket";
-import { setTitleBadge } from "@/lib/title";
 
 import type { Message } from "./api";
 
@@ -84,8 +84,8 @@ export function unreadStatus(t: TFunction, b: { mentions: number; unread: boolea
 export function useTitleBadge() {
   const { mentions, unread } = badge(useUnreads().data);
   useEffect(() => {
-    setTitleBadge(mentions, unread);
-    return () => setTitleBadge(0, false);
+    setPageTitle({ badge: mentions ? `(${mentions}) ` : unread ? "• " : "" });
+    return () => setPageTitle({ badge: "" });
   }, [mentions, unread]);
 }
 

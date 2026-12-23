@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessagesSquare, SearchX, UserPlus } from "lucide-react";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -8,13 +7,12 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { InstallCard } from "@kipit-labs/kipitidy/install-card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
+import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { useNotJoined } from "@kipit-labs/social";
 
 import { useFriendsOn } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { useHeadingFocus } from "@/lib/focus";
-import { setTitle } from "@/lib/title";
 import { CreateCommunity } from "@/features/communities/Rail";
 import { FriendsLink } from "@/features/friends/Friends";
 import { friendPath } from "@/features/friends/link";
@@ -36,8 +34,7 @@ export function Directs() {
   const q = useDirects();
   const open = q.data?.find((d) => d.channel_id === channel && channel);
   const name = open && (open.name || t("messages.deletedUser"));
-  useHeadingFocus(!q.isPending);
-  useEffect(() => setTitle(name ?? ""), [name]);
+  usePageTitle(name ?? "");
 
   const aside = !!(channel || person);
   return (
