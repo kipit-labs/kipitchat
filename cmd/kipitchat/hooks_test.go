@@ -7,8 +7,6 @@ import (
 	"time"
 
 	kipitidclient "github.com/kipit-labs/kipitid/client"
-
-	"github.com/kipit-labs/kipitchat/internal/domain"
 )
 
 type fakePeople struct{ kipitidclient.People }
@@ -46,29 +44,5 @@ func TestWatchedPeople(t *testing.T) {
 	}
 	if !slices.Equal(told, []string{"id-bo"}) {
 		t.Errorf("told of %v going", told)
-	}
-}
-
-type touches struct {
-	domain.AccountRepository
-	n int
-}
-
-func (r *touches) TouchSession(context.Context, string, time.Time, string) error {
-	r.n++
-	return nil
-}
-
-// The hub's session checks don't touch the session: the idle limit still applies, the address stays.
-func TestUntouched(t *testing.T) {
-	r := &touches{}
-	u := untouched{r}
-	_ = u.TouchSession(quietly(t.Context()), "h", time.Now(), "")
-	if r.n != 0 {
-		t.Error("a quiet check touched the session")
-	}
-	_ = u.TouchSession(t.Context(), "h", time.Now(), "1.2.3.4")
-	if r.n != 1 {
-		t.Error("a request didn't touch the session")
 	}
 }

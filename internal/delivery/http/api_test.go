@@ -19,13 +19,13 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountstest"
+	"github.com/kipit-labs/kipitid/accounts/passkeys"
+	"github.com/kipit-labs/kipitid/accounts/security"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
@@ -62,7 +62,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	cfg := config.Config{SetupToken: "setup", AppURL: "http://example.com"}
 	set(&cfg)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	pk, err := passkeys.New(cfg.AppURL)
+	pk, err := passkeys.New(cfg.AppURL, "kipitchat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	ms := messages.NewService(st, st, st, cs, ds, gs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, error) {
-			u, _, err := acc.Authenticate(ctx, token)
+			u, _, err := acc.CheckSession(ctx, token)
 			return u.Name, err
 		},
 		Typing: ms.Typing})

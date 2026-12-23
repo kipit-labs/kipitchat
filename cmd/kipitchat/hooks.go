@@ -85,48 +85,14 @@ func (w *watched) SetCursor(ctx context.Context, c kipitidclient.Cursor) error {
 	return nil
 }
 
-// untouched is the store as the accounts module sees it, except that a session checked under quietly(ctx) isn't touched:
-// the hub checking a socket isn't its person using kipitchat, so it neither keeps an idle session alive nor records an
-// address.
-type untouched struct{ domain.AccountRepository }
-
-type quietKey struct{}
-
-func quietly(ctx context.Context) context.Context { return context.WithValue(ctx, quietKey{}, true) }
-
-func (q untouched) TouchSession(ctx context.Context, tokenHash string, at time.Time, ip string) error {
-	if ctx.Value(quietKey{}) != nil {
-		return nil
-	}
-	return q.AccountRepository.TouchSession(ctx, tokenHash, at, ip)
-}
-
 // gone is called before userID's account goes (deleted, or leaving kipitchat); what it returns, once it went: the
 // communities they were in are told, and drop their erased messages.
 type gone func(ctx context.Context, userID string) (tell func())
 
-// telling is the store as the accounts module sees it, telling of each account that goes (gone), and of each person
-// whose sessions it ended (ended).
+// telling is the store as the accounts module sees it, telling of each account that goes (gone).
 type telling struct {
 	domain.AccountRepository
-	gone  gone
-	ended func(ctx context.Context, userID string)
-}
-
-func (r telling) DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error {
-	err := r.AccountRepository.DeleteUserSessions(ctx, userID, keepTokenHash)
-	if err == nil {
-		r.ended(ctx, userID)
-	}
-	return err
-}
-
-func (r telling) DeleteSessionByID(ctx context.Context, userID, id string) error {
-	err := r.AccountRepository.DeleteSessionByID(ctx, userID, id)
-	if err == nil {
-		r.ended(ctx, userID)
-	}
-	return err
+	gone gone
 }
 
 func (r telling) DeleteUser(ctx context.Context, id string) error {
@@ -134,7 +100,6 @@ func (r telling) DeleteUser(ctx context.Context, id string) error {
 	err := r.AccountRepository.DeleteUser(ctx, id)
 	if err == nil {
 		tell()
-		r.ended(ctx, id)
 	}
 	return err
 }
@@ -144,7 +109,6 @@ func (r telling) LeaveUser(ctx context.Context, id string) error {
 	err := r.AccountRepository.LeaveUser(ctx, id)
 	if err == nil {
 		tell()
-		r.ended(ctx, id)
 	}
 	return err
 }

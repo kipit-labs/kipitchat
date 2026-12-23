@@ -8,11 +8,11 @@ Design doc: `docs/design.md` — read before architectural changes. Roadmap in "
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, coded errors, rules several use
   cases share) has no framework imports; `internal/usecase/<area>` holds the logic, one `Service` per area; the
   accounts (sign-in, sessions, passkeys, second factors, invites, members, audit) come from
-  `github.com/kipit-labs/kipitid/accounts`, mounted with `accountshttp`, and `usecase/users` holds only kipitchat's
-  own profile rules; `internal/infrastructure` the adapters (SQLite, bcrypt and the TOTP key sealing, passkeys,
-  SMTP, kipitid's people sync); `internal/delivery/http` the handlers. Wiring only in `cmd/kipitchat/main.go`
-  (`wire()`). Handlers never touch SQL. depguard in `.golangci.yml` enforces it: never `//nolint` it, fix the
-  dependency.
+  `github.com/kipit-labs/kipitid/accounts`, with their password, passkey and mail adapters, mounted with
+  `accountshttp`, and `usecase/users` holds only kipitchat's own profile rules; `internal/infrastructure` the adapters
+  (SQLite, kipitid's people sync, Web Push, the SFU); `internal/delivery/http` the handlers. Wiring only in
+  `cmd/kipitchat/main.go` (`wire()`). Handlers never touch SQL. depguard in `.golangci.yml` enforces it: never
+  `//nolint` it, fix the dependency.
 - Interfaces only where the code meets the outside (database, password hashing, mail), declared as ports in
   `domain`. A use case that needs another takes its `*Service`: no interface for code with one implementation inside
   the app.
@@ -34,7 +34,7 @@ Design doc: `docs/design.md` — read before architectural changes. Roadmap in "
 - PWA for phones and desktops alike: every screen is designed for both (phone 390×844, desktop from 1024 px: the
   columns of `docs/design.md` Screens). Theme via kipitidy's `theme.css`; the only overrides are the orange
   `--primary` and `--sidebar-primary` (kipitchat's kipit-labs colour, slot 7) in `web/src/index.css`.
-- Account pages (sign-in, sign-up, account, sessions, passkeys, second factors, members, invites) come from
+- Account pages (sign-in, sign-up, account, sessions, passkeys, second factors, members, invites, audit log) come from
   `@kipit-labs/accounts`. Don't rebuild one in `web/src`: change the package in the kipitid repo.
 - Connected to kipitid, its sync is the only writer of what kipitid owns: a linked account's name and language, bans,
   sign-outs, deletions. Its tests run on clienttest's fake kipitid (`cmd/kipitchat/journey_kipitid_test.go`).
@@ -48,7 +48,7 @@ The tests are the safety net that lets agents change code: a change is done when
 | Layer | Where | Covers |
 |---|---|---|
 | Unit | `internal/usecase/*/*_test.go`; `internal/domain` | business rules, edge cases |
-| Adapter integration | `internal/infrastructure/sqlite/*_test.go` (real SQLite, `accountstest.Run`), `security`, `smtp`, `passkeys` | SQL, hashing, mail |
+| Adapter integration | `internal/infrastructure/sqlite/*_test.go` (real SQLite, `accountstest.Run`), `webpush`, `sfu`, `klipy` | SQL, pushes, voice, GIFs |
 | HTTP contract | `internal/delivery/http/*_test.go` (on the real SQLite store), `cmd/kipitchat/routes_test.go` (`routeAccess`) | status and error codes, cookies, who may call each route |
 | API end to end | `cmd/kipitchat/journey*_test.go`: the real `wire()` over HTTP on SQLite | user journeys across every layer |
 | UI end to end | `web/e2e/*.e2e.ts` (Playwright): the real binary on a fresh database, WebKit at iPhone size and desktop Chromium | user journeys in a browser, both layouts, uncaught page errors |

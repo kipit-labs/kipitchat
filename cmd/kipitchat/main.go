@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/passkeys"
+	"github.com/kipit-labs/kipitid/accounts/security"
+	"github.com/kipit-labs/kipitid/accounts/smtp"
 	kipitidclient "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/social"
 
@@ -26,10 +29,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
@@ -185,7 +185,8 @@ func deviceKey(ctx context.Context, st domain.SettingRepository) ([]byte, error)
 // accountOptions are the accounts module's options any use of it here needs, the leave command's too.
 func accountOptions(cfg config.Config, log *slog.Logger) accounts.Options[domain.User] {
 	return accounts.Options[domain.User]{Account: func(u *domain.User) *accounts.Account { return &u.Account },
-		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", AppURL: cfg.AppURL}
+		Hasher: security.NewBcryptHasher(0), Log: log, NewID: ids.New, Name: "kipitchat", AppURL: cfg.AppURL,
+		AuditRetention: cfg.AuditRetention}
 }
 
 func homeProvider(issuer string) *accounts.Provider {
@@ -197,8 +198,8 @@ func homeProvider(issuer string) *accounts.Provider {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domain.PushSender, log *slog.Logger) (wired, error) {
 	opts := accountOptions(cfg, log)
 	opts.SetupToken, opts.SetupTokenName, opts.Registration = cfg.SetupToken, "KIPITCHAT_SETUP_TOKEN", cfg.RegistrationEnabled
-	opts.LocalOff, opts.KeyName = cfg.LocalLoginOff, "KIPITCHAT_SECRET_KEY"
-	if v, err := passkeys.New(cfg.AppURL); err != nil {
+	opts.LocalOff, opts.KeyName, opts.AdminMFAOptional = cfg.LocalLoginOff, "KIPITCHAT_SECRET_KEY", !cfg.AdminMFA
+	if v, err := passkeys.New(cfg.AppURL, "kipitchat"); err != nil {
 		log.Info("passkeys off", "err", err)
 	} else {
 		opts.Passkeys = v
@@ -263,9 +264,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	if puller != nil {
 		opts.Kipitid = kipitid.Kipitid{Puller: puller, Links: st}
 	}
-	// Sessions ended here (a sign-out everywhere, a ban) close their sockets, and so their calls, at once.
-	ended := func(ctx context.Context, id string) { hub.Recheck(ctx, []string{id}) }
-	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{untouched{st}, g, ended}, Connected: puller != nil}, opts)
+	// Sessions ended here (a sign-out, a ban, a deletion) close their sockets, and so their calls, at once.
+	opts.OnSessionsEnded = func(ctx context.Context, id string) { hub.Recheck(ctx, []string{id}) }
+	acc := accounts.New[domain.User](users.Repo{AccountRepository: telling{st, g}, Connected: puller != nil}, opts)
 	if err := acc.InitAuth(ctx); err != nil {
 		return wired{}, err
 	}
@@ -303,7 +304,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	})
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, error) {
-			u, _, err := acc.Authenticate(quietly(ctx), token)
+			u, _, err := acc.CheckSession(ctx, token)
 			return u.Name, err
 		},
 		Audience: cs.Audience,
@@ -351,9 +352,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 
 // noSecondFactor logs, as an error, a server where admins can't open the admin pages: they need a second factor, and
 // none can be set up here. kipitchat starts all the same, as kipitid does: members aren't held back. With local login
-// off, admins are the provider's, and its second factor counts.
+// off, admins are the provider's, and its second factor counts; with KIPITCHAT_ADMIN_MFA=false they need none.
 func noSecondFactor(opts accounts.Options[domain.User], log *slog.Logger) {
-	if opts.Secrets == nil && opts.Passkeys == nil && !opts.LocalOff {
+	if opts.Secrets == nil && opts.Passkeys == nil && !opts.LocalOff && !opts.AdminMFAOptional {
 		log.Error("admins can't open the admin pages: they need a second factor and none can be set up. Set KIPITCHAT_SECRET_KEY " +
 			"(authenticator apps), or KIPITCHAT_APP_URL at a host name over HTTPS (passkeys)")
 	}

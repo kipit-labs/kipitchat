@@ -3,6 +3,11 @@ package main
 import (
 	"net/http"
 	"testing"
+
+	kipitid "github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/client/clienttest"
+
+	"github.com/kipit-labs/kipitchat/internal/config"
 )
 
 // The admin makes Bo admin: he then sees the members and invites people himself.
@@ -89,5 +94,37 @@ func TestJourneyAdminEndsSessionsAndDeletes(t *testing.T) {
 	want(t, "members", admin.do("GET", "/api/admin/users", nil, &members), http.StatusOK)
 	if len(members) != 1 {
 		t.Errorf("members = %+v", members)
+	}
+}
+
+// KIPITCHAT_ADMIN_MFA=false opens the admin pages to an admin without a second factor, kipitid's too; one who has a
+// second factor still passes it. On (the default), both are refused.
+func TestJourneyAdminMFA(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		idp := clienttest.New(t, "kipitchat", oidcSecret)
+		app := newTestAppWith(t, func(c *config.Config) {
+			withOIDC(idp, false)(c)
+			c.AdminMFA = on
+		})
+		admin := app.client(t)
+		want(t, "setup", admin.do("POST", "/api/auth/setup",
+			map[string]string{"setupToken": setupToken, "email": "admin@kipitchat.test", "name": "Admin", "password": password}, nil), http.StatusCreated)
+		idp.SignIn(&clienttest.User{Subject: "sub-ana", Email: "ana@kipitchat.test", Name: "Ana", Groups: []string{"kipitchat:admin"},
+			AMR: []string{"pwd"}})
+		ana := app.browser(t)
+		ana.visit(kipitid.StartPath)
+		own, atKipitid := admin.do("GET", "/api/admin/audit", nil, nil), ana.do("GET", "/api/admin/audit", nil, nil)
+		if on {
+			want(t, "the admin, needing one", own, http.StatusForbidden, "mfa_setup_required")
+			want(t, "kipitid's admin, needing one", atKipitid, http.StatusForbidden, "provider_mfa_required")
+			continue
+		}
+		want(t, "the admin, needing none", own, http.StatusOK)
+		want(t, "kipitid's admin, needing none", atKipitid, http.StatusOK)
+		secondFactor(t, admin)
+		again := app.client(t)
+		want(t, "password alone", again.do("POST", "/api/auth/login", map[string]string{"email": "admin@kipitchat.test", "password": password},
+			nil), http.StatusAccepted)
+		want(t, "with one set, it is asked", again.do("GET", "/api/admin/audit", nil, nil), http.StatusUnauthorized, "signed_out")
 	}
 }

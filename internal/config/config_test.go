@@ -4,6 +4,9 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
 func TestPrefixes(t *testing.T) {
@@ -95,5 +98,31 @@ func TestVoice(t *testing.T) {
 	t.Setenv("KIPITCHAT_PUBLIC_IP", " 203.0.113.7 ")
 	if c, err := Load(); err != nil || c.VoicePort != 0 || c.PublicIP != "203.0.113.7" {
 		t.Errorf("set: %d %q %v", c.VoicePort, c.PublicIP, err)
+	}
+}
+
+// Admins need a second factor unless told "false": a typo keeps it on.
+func TestAdminMFA(t *testing.T) {
+	for set, want := range map[string]bool{"": true, "true": true, "off": true, "False": true, "false": false} {
+		t.Setenv("KIPITCHAT_ADMIN_MFA", set)
+		if c, err := Load(); err != nil || c.AdminMFA != want {
+			t.Errorf("%q: %v, %v", set, c.AdminMFA, err)
+		}
+	}
+}
+
+// The audit log is kept a year unless told otherwise, for ever at 0; what can't be read stops the start, deleting nothing.
+func TestAuditRetention(t *testing.T) {
+	for set, want := range map[string]time.Duration{"": accounts.DefaultAuditRetention, "30": 30 * 24 * time.Hour, "0": accounts.KeepAudit} {
+		t.Setenv("KIPITCHAT_AUDIT_RETENTION_DAYS", set)
+		if c, err := Load(); err != nil || c.AuditRetention != want {
+			t.Errorf("%q: %v, %v", set, c.AuditRetention, err)
+		}
+	}
+	for _, bad := range []string{"-1", "1y", "1.5", "36501"} {
+		t.Setenv("KIPITCHAT_AUDIT_RETENTION_DAYS", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }

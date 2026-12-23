@@ -170,7 +170,6 @@ internal/
   infrastructure/
     sqlite/          bun models and repositories; WAL, 1 conn, goose, pre-migrate snapshot
       migrations/
-    security/        bcrypt, as kipitfit
     webpush/         Web Push sender, as kipitfit
     sfu/             pion/webrtc: peer connections, track forwarding, the UDP/TCP muxes
   delivery/
@@ -243,7 +242,7 @@ kipitid, kipitfit, kipitrek and kipitchat run the same account logic, from the `
 (kipitid#74): kipitid's own account rules, the most complete copy (setup token, invites, registration, sessions,
 resets, email verification, bans, passkeys, second factors, audit), generic over each app's user type, with
 `accountstest` (the contract every storage adapter passes), `accountshttp` (the routes, cookie and limiter) and
-`@kipit-labs/accounts` (the pages). An app keeps only its SQL, migrations, its own user columns and wiring.
+`@kipit-labs/accounts` (the pages). Its passkey, mail and password adapters come with it. An app keeps only its SQL, migrations, its own user columns and wiring.
 
 Order (kipitid#74): kipitid's server moves onto the module first, its tests unchanged; then provider sign-in and
 linking, `accountshttp`, the UI package; then kipitfit, kipitrek (which converges on the same behaviour: setup token,

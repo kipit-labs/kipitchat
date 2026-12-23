@@ -20,7 +20,9 @@ test("the first admin sets the instance up with the setup token", async ({ page,
 
   await page.getByLabel("Setup token").fill(SETUP_TOKEN);
   await page.getByRole("button", { name: "Create admin account" }).click();
-  // On to the admin pages, which need a second factor first.
+  await expect(home(page)).toBeVisible();
+  // The admin pages need a second factor first.
+  await mainNav(page).getByRole("link", { name: "Admin" }).click();
   await expect(page.getByRole("heading", { name: "Admins need a second factor" })).toBeVisible();
   const { secret } = await (await page.request.post("/api/me/totp", { data: { password: PASSWORD } })).json();
   expect((await page.request.put("/api/me/totp", { data: { code: totp(secret) } })).ok()).toBe(true);

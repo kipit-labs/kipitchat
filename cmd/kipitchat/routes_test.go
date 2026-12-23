@@ -8,11 +8,11 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+	"github.com/kipit-labs/kipitid/accounts/smtp/smtptest"
 	"github.com/kipit-labs/kipitid/client/clienttest"
 
 	"github.com/kipit-labs/kipitchat/internal/config"
 	"github.com/kipit-labs/kipitchat/internal/domain"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp/smtptest"
 )
 
 type access int

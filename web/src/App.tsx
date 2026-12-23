@@ -47,7 +47,7 @@ export function App() {
       navigate={(href, options) => void navigate(href, options)}
       fetcher={fetcher}
       home={home}
-      paths={{ signIn: signInPath }}
+      paths={{ signIn: signInPath, audit: (email) => `/admin/audit?${new URLSearchParams(email ? { email } : {})}` }}
       providers={false}
       usernames={false}
       onLanguage={onLanguage}

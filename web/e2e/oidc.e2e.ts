@@ -17,7 +17,9 @@ test("a member signs in with kipitid, is admin by its groups, and signing out si
   if (!phone) await expect(entry).toContainText(/At localhost:\d+/);
 
   await page.goto("/settings");
-  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  // Its name is kipitid's: read, not edited here.
+  await expect(page.getByRole("group", { name: "Name" })).toContainText("Ana");
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveCount(0);
   await expect(page.getByText(/^You sign in with localhost:\d+: your password, passkeys and authenticator app are there\.$/)).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   // kipitid signs out too, then sends the browser to /: the home page, now.
@@ -29,7 +31,7 @@ test("a member signs in with kipitid, is admin by its groups, and signing out si
   await expect(home(page)).toBeVisible();
   await expect(mainNav(page).getByRole("link", { name: "Admin" })).toHaveCount(0);
   await openSettings(page);
-  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  await expect(page.getByRole("group", { name: "Name" })).toContainText("Ana");
 });
 
 test("an account made before kipitid links to it with its password, once", async ({ page, account }) => {
@@ -64,7 +66,7 @@ test.describe("with kipitid the only way in", () => {
     await page.getByLabel("Email").fill(`e2e-${crypto.randomUUID()}@e2e.test`);
     await page.getByLabel("Name").fill("Ana");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByLabel("Name")).toHaveValue("Ana");
+    await expect(page.getByRole("group", { name: "Name" })).toContainText("Ana");
     await expect(page).toHaveURL(/\/settings$/);
 
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
