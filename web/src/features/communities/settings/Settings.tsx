@@ -9,11 +9,11 @@ import { DangerZone } from "@kipit-labs/kipitidy/danger-zone";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
+import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { useHeadingFocus } from "@/lib/focus";
 import { Page } from "@/features/layout/Layout";
 
 import { communitiesApi, keys, manages, useCommunity, type CommunityWithChannels } from "../api";
@@ -30,7 +30,7 @@ export function CommunitySettings() {
   const { t } = useTranslation();
   const { community: id = "" } = useParams();
   const q = useCommunity(id);
-  useHeadingFocus(!q.isPending);
+  usePageTitle(q.data && `${t("community.settings")} · ${q.data.name}`);
   if (q.isPending) return <Loading className="flex-1 items-center" />;
   if (q.isError) return <CommunityGone />;
   const c = q.data;

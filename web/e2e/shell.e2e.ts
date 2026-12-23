@@ -25,7 +25,8 @@ test("the shell shows the columns the screen has room for", async ({ page, accou
     await expect(back).toBeHidden();
     await expect(mainNav(page).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
     await mainNav(page).getByRole("link", { name: "Messages" }).click();
-    await expect(home(page)).toBeVisible();
+    await expect(home(page)).toBeFocused();
+    await expect(page).toHaveTitle("kipitchat");
   }
 });
 
@@ -46,6 +47,9 @@ test("the app speaks French", async ({ page, account: _ }) => {
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Personne à qui écrire pour l'instant")).toBeVisible();
+  await page.getByRole("link", { name: "Réglages" }).click();
+  await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeFocused();
+  await expect(page).toHaveTitle("Réglages · kipitchat");
 });
 
 test("the rail shows the version", async ({ page, account: _ }) => {

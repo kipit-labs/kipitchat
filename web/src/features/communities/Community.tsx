@@ -7,6 +7,7 @@ import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Loading } from "@kipit-labs/kipitidy/loading";
+import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import {
   ResponsiveSheet,
@@ -18,8 +19,6 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { useFriendsOn, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { useHeadingFocus } from "@/lib/focus";
-import { setTitle } from "@/lib/title";
 import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
@@ -84,12 +83,9 @@ export function Community() {
   const [sheet, setSheet] = useState(false);
   const wide = useWide();
   const toggle = useRef<HTMLButtonElement>(null);
-  useHeadingFocus(!q.isPending);
   const channel = q.data?.channels.find((c) => c.id === channelId);
   const name = q.data?.name;
-  useEffect(() => {
-    if (name) setTitle(`${channel ? `${channel.name} · ` : ""}${name}`);
-  }, [name, channel]);
+  usePageTitle(name && `${channel ? `${channel.name} · ` : ""}${name}`);
 
   if (q.isPending) return <Loading className="flex-1 items-center" />;
   if (q.isError) return <CommunityGone />;

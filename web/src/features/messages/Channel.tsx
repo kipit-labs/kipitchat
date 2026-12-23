@@ -14,11 +14,11 @@ import {
 } from "@kipit-labs/kipitidy/alert-dialog";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Loading } from "@kipit-labs/kipitidy/loading";
+import { focusHeading } from "@kipit-labs/kipitidy/page-focus";
 import { Spinner } from "@kipit-labs/kipitidy/spinner";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { focusHeading } from "@/lib/focus";
 import { parse, plain } from "@/lib/markdown";
 
 import { flatten, messagesApi, messagesKey, messagesQuery, removeMessage, type Message, type Pages } from "./api";
@@ -217,7 +217,7 @@ export function TextChannel({
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             if (input.current) input.current.focus();
-            else focusHeading(document.querySelector("main"));
+            else focusHeading();
           }}
         >
           <AlertDialogHeader>

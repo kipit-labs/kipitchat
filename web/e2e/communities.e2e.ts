@@ -15,6 +15,7 @@ async function createCommunity(page: Page, name: string) {
 async function openSettings(page: Page) {
   await page.getByRole("link", { name: "Community settings" }).click();
   await expect(page.getByRole("heading", { name: "Community settings", level: 1 })).toBeFocused();
+  await expect(page).toHaveTitle(/Community settings · .+ · kipitchat$/);
 }
 
 // An owner makes a community, which starts with an empty #general; adds, moves, renames and

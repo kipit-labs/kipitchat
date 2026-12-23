@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { noteStepUp } from "@kipit-labs/accounts";
+import { setPageTitle } from "@kipit-labs/kipitidy/page-title";
 import { Toaster } from "@kipit-labs/kipitidy/sonner";
 import { TooltipProvider } from "@kipit-labs/kipitidy/tooltip";
 import { listenForInstall } from "@kipit-labs/kipitidy/use-install";
@@ -82,6 +83,7 @@ try {
 } catch {
   // Storage blocked: nothing was kept.
 }
+setPageTitle({ app: "kipitchat" });
 listenForInstall(); // the browser's install prompt can come before the card mounts
 
 createRoot(document.getElementById("root")!).render(

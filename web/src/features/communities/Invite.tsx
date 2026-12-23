@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2Off, Users } from "lucide-react";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Loading } from "@kipit-labs/kipitidy/loading";
+import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
 
 import { errorMessage } from "@/lib/errors";
-import { setTitle } from "@/lib/title";
 import { Page } from "@/features/layout/Layout";
 import { unreadsKey } from "@/features/messages/unreads";
 
@@ -31,9 +30,7 @@ export function Invite() {
     },
   });
   const name = preview.data?.name;
-  useEffect(() => {
-    setTitle(name ?? t("invite.title"));
-  }, [name, t]);
+  usePageTitle(name ?? t("invite.title"));
 
   return (
     <Page>
