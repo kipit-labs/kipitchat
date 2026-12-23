@@ -30,6 +30,40 @@ test("the shell shows the columns the screen has room for", async ({ page, accou
   }
 });
 
+// A page opens at its top, whatever the one before was scrolled to; back and forward find the place again.
+test("pages open at the top, and back restores the place", async ({ admin: page, phone }) => {
+  await page.setViewportSize({ width: phone ? 390 : 1280, height: 240 }); // too short for any of them
+  const top = () => page.getByRole("heading", { level: 1 }).first().evaluate((h) => h.closest(".overflow-y-auto")!.scrollTop);
+  // Told a frame later, as when a person scrolls: the page hears of it before the link is followed.
+  const scrollTo = (y: number) =>
+    page.getByRole("heading", { level: 1 }).first().evaluate(async (h, y) => {
+      h.closest(".overflow-y-auto")!.scrollTop = y;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, y);
+  // Clicked from the page: Playwright would scroll the link into view first.
+  const follow = (name: string) => page.getByRole("main").getByRole("link", { name }).evaluate((a) => (a as HTMLElement).click());
+  const title = (name: string) => expect(page.getByRole("heading", { name, level: 1 })).toBeFocused();
+
+  await page.goto("/admin");
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect.poll(async () => (await scrollTo(40), await top())).toBe(40); // once the list is in
+  await follow("Invite someone");
+  await title("Invites");
+  expect(await top()).toBe(0);
+  await page.goBack();
+  await title("People");
+  await expect.poll(top).toBe(40);
+
+  // Leaving a page for one of another kind.
+  await page.goto("/settings");
+  await expect.poll(async () => (await scrollTo(400), await top())).toBe(400);
+  await page.locator('a[href="/"]').first().evaluate((a) => (a as HTMLElement).click());
+  await expect(home(page)).toBeFocused();
+  await page.goBack();
+  await title("Account");
+  await expect.poll(top).toBe(400);
+});
+
 // Nothing pushes a page wider than the screen: no sideways scrolling.
 test("pages fit the screen", async ({ page, account: _ }) => {
   for (const path of ["/", "/settings"]) {
