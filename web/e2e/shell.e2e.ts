@@ -1,4 +1,4 @@
-import { ADMIN, expect, home, mainNav, test } from "./fixtures";
+import { ADMIN, expect, home, mainNav, signInAtProvider, test } from "./fixtures";
 
 // From 1024px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
@@ -83,6 +83,21 @@ for (const [lng, people, log, nothing] of [
     await page.goto("/admin/audit?email=nobody@e2e.test");
     await expect(page.getByText(nothing)).toBeVisible();
   });
+
+// An email and a name with nowhere to break wrap or are cut: the account page doesn't scroll sideways.
+test("a long email and name fit the account page", async ({ page }) => {
+  const long = "maximilianealexandrinawolfeschlegelsteinhausen";
+  const email = `${long}.${crypto.randomUUID().slice(0, 8)}@${long}.example`;
+  await page.goto("/login");
+  await signInAtProvider(page, email, { name: long });
+  await expect(home(page)).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText(email)).toBeVisible();
+  const right = await page.getByText(email).evaluate((e) => e.getBoundingClientRect().right - innerWidth);
+  expect(right).toBeLessThanOrEqual(0);
+  // The page scrolls on its own, sideways too when something is too wide.
+  expect(await page.getByRole("main").locator("> div").first().evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
 
 // Nothing pushes a page wider than the screen: no sideways scrolling.
 test("pages fit the screen", async ({ page, account: _ }) => {

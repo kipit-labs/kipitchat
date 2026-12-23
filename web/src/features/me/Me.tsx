@@ -13,18 +13,21 @@ export function Me() {
   const { t } = useTranslation();
   return (
     <Page>
-      <AccountPage
-        aside={
-          <>
-            <Notifications />
-            <Section title={t("microphone.title")} description={t("microphone.description")}>
-              <MicrophonePanel />
-            </Section>
-          </>
-        }
-      >
-        <p className="text-sm text-muted-foreground">{t("me.owned")}</p>
-      </AccountPage>
+      {/* shortcut: a long email wraps and a long name is cut rather than widen the page, until `@kipit-labs/accounts` does it. */}
+      <div className="**:data-[slot=card-description]:wrap-anywhere [&_.grid>*]:min-w-0">
+        <AccountPage
+          aside={
+            <>
+              <Notifications />
+              <Section title={t("microphone.title")} description={t("microphone.description")}>
+                <MicrophonePanel />
+              </Section>
+            </>
+          }
+        >
+          <p className="text-sm text-muted-foreground">{t("me.owned")}</p>
+        </AccountPage>
+      </div>
     </Page>
   );
 }
