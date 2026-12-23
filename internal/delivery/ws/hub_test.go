@@ -26,8 +26,8 @@ import (
 func testHub(t testing.TB, o Options) (*Hub, *httptest.Server) {
 	t.Helper()
 	if o.Authenticate == nil {
-		o.Authenticate = func(_ context.Context, token string) (string, error) {
-			return strings.ToUpper(strings.TrimPrefix(token, "tok-")), nil
+		o.Authenticate = func(_ context.Context, token string) (string, string, error) {
+			return strings.ToUpper(strings.TrimPrefix(token, "tok-")), "", nil
 		}
 	}
 	o.Audience = func(_ context.Context, community string) ([]string, error) {
@@ -197,11 +197,11 @@ func TestTypingSession(t *testing.T) {
 	var names sync.Map // token → name; none: signed out
 	names.Store("tok-alice", "Alice")
 	names.Store("tok-bob", "Bob")
-	h, srv := testHub(t, Options{Authenticate: func(_ context.Context, token string) (string, error) {
+	h, srv := testHub(t, Options{Authenticate: func(_ context.Context, token string) (string, string, error) {
 		if n, ok := names.Load(token); ok {
-			return n.(string), nil
+			return n.(string), "", nil
 		}
-		return "", domain.ErrUnauthorized
+		return "", "", domain.ErrUnauthorized
 	}})
 	alice, bob := dial(t, srv, "alice"), dial(t, srv, "bob")
 	names.Store("tok-alice", "Alicia")
@@ -245,11 +245,11 @@ func TestLimits(t *testing.T) {
 func TestHeartbeatAndSessions(t *testing.T) {
 	var signedOut atomic.Value
 	signedOut.Store("")
-	auth := func(_ context.Context, token string) (string, error) {
+	auth := func(_ context.Context, token string) (string, string, error) {
 		if token == signedOut.Load() {
-			return "", domain.ErrUnauthorized
+			return "", "", domain.ErrUnauthorized
 		}
-		return strings.TrimPrefix(token, "tok-"), nil
+		return strings.TrimPrefix(token, "tok-"), "", nil
 	}
 	h, srv := testHub(t, Options{Authenticate: auth, Heartbeat: 20 * time.Millisecond})
 	dial(t, srv, "mute") // reads nothing, so answers no ping
@@ -264,7 +264,7 @@ func TestHeartbeatAndSessions(t *testing.T) {
 	carol, dave := dial(t, srv2, "carol"), dial(t, srv2, "dave")
 	checked := 0
 	signedOut.Store("tok-carol")
-	h2.o.Authenticate = func(ctx context.Context, token string) (string, error) { checked++; return auth(ctx, token) }
+	h2.o.Authenticate = func(ctx context.Context, token string) (string, string, error) { checked++; return auth(ctx, token) }
 	h2.Recheck(t.Context(), []string{"carol"})
 	if code := closed(t, carol); code != StatusSignedOut {
 		t.Errorf("carol closed with %v", code)

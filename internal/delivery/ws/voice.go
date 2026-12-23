@@ -36,14 +36,14 @@ func (c *conn) voice(ctx context.Context, t string, raw json.RawMessage) {
 			err = errInvalidFrame
 		}
 		if err == nil {
-			name, ok := c.checkSession(ctx) // a session that ended joins nothing
+			name, picture, ok := c.checkSession(ctx) // a session that ended joins nothing
 			if !ok {
 				return
 			}
 			ended := func(err error) { c.send(encode(VoiceEnd, c.coded(err))) }
 			// A join refused ends the call it would have been, so the client knows which frame failed; and the one it was
 			// moving from, which the client lets go of then.
-			if err := v.Join(ctx, voice.Client{ID: c.id, User: c.user, Name: name,
+			if err := v.Join(ctx, voice.Client{ID: c.id, User: c.user, Name: name, Picture: picture,
 				Offer: func(sdp string) { c.send(encode(VoiceOffer, map[string]string{"sdp": sdp})) },
 				Ended: ended,
 			}, d.ChannelID); err != nil {

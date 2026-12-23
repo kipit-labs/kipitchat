@@ -113,11 +113,11 @@ type PushRepository interface {
 	DeletePushEndpoint(ctx context.Context, endpoint string) error
 	// PushTargets are the browsers the message pushes to, read now: those, whose session still lasts (as for
 	// ListPushSubscriptions), of each member
-	// of its community but its author, not banned, whose level for its channel (else for the community) is all, or
+	// of its community but its author, not banned, who didn't block its author, whose level for its channel (else for the community) is all, or
 	// mentions and it mentions them. None for a deleted message.
 	PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]PushTarget, error)
 	// CallTargets are the browsers callerID's call in the private conversation pushes to, as PushTargets: the other
-	// person's, unless they silenced it.
+	// person's, unless they silenced it or either blocked the other.
 	CallTargets(ctx context.Context, channelID, callerID string, externalOnly bool) ([]PushTarget, error)
 }
 

@@ -31,6 +31,7 @@ type userRow struct {
 	// SessionsRevokedAt and KipitidBanned are kipitid's, for the sign-ins it made before them.
 	SessionsRevokedAt *time.Time
 	KipitidBanned     bool
+	Picture           string
 	MFA               bool       `bun:"mfa,scanonly"`
 	LastSignInAt      *time.Time `bun:"last_sign_in_at,scanonly"`
 	Groups            []groupRow `bun:"rel:has-many,join:id=user_id"`
@@ -46,7 +47,7 @@ type groupRow struct {
 func newUserRow(u domain.User) userRow {
 	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, Username: u.Username,
 		PasswordHash: u.PasswordHash, Language: u.Language, BannedAt: tsp(u.BannedAt), BanReason: u.BanReason, CreatedAt: u.CreatedAt,
-		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed, SessionsRevokedAt: tsp(u.SessionsRevokedAt), KipitidBanned: u.KipitidBanned}
+		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed, SessionsRevokedAt: tsp(u.SessionsRevokedAt), KipitidBanned: u.KipitidBanned, Picture: u.Picture}
 }
 
 // domain lists groups as an empty list rather than nil, for the JSON.
@@ -58,7 +59,7 @@ func (r userRow) domain() domain.User {
 	return domain.User{Account: accounts.Account{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name,
 		Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups, Language: r.Language, BannedAt: r.BannedAt,
 		BanReason: r.BanReason, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA, LastSignInAt: r.LastSignInAt,
-		LinkOwed: r.LinkOwed}, SessionsRevokedAt: r.SessionsRevokedAt, KipitidBanned: r.KipitidBanned}
+		LinkOwed: r.LinkOwed}, SessionsRevokedAt: r.SessionsRevokedAt, KipitidBanned: r.KipitidBanned, Picture: r.Picture}
 }
 
 type sessionRow struct {
@@ -205,12 +206,13 @@ type memberRow struct {
 	Role        string
 	JoinedAt    time.Time
 	// Notify is what the community pushes them; written alone (SetCommunityNotify), its default when they join.
-	Notify string `bun:"notify,scanonly"`
-	Name   string `bun:"name,scanonly"`
+	Notify  string `bun:"notify,scanonly"`
+	Name    string `bun:"name,scanonly"`
+	Picture string `bun:"picture,scanonly"`
 }
 
 func (r memberRow) domain() domain.Member {
-	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
+	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
 		Notify: domain.NotifyLevel(r.Notify)}
 }
 
@@ -223,10 +225,11 @@ type banRow struct {
 	Reason      string
 	CreatedAt   time.Time
 	Name        string `bun:"name,scanonly"`
+	Picture     string `bun:"picture,scanonly"`
 }
 
 func (r banRow) domain() domain.Ban {
-	return domain.Ban{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, By: r.BannedBy, Reason: r.Reason, CreatedAt: r.CreatedAt}
+	return domain.Ban{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, By: r.BannedBy, Reason: r.Reason, CreatedAt: r.CreatedAt}
 }
 
 type communityInviteRow struct {
@@ -276,20 +279,22 @@ type messageRow struct {
 	EditedAt  *time.Time
 	DeletedAt *time.Time
 	// From the channel, the authors and the message replied to.
-	CommunityID     string `bun:"community_id,scanonly"`
-	AuthorName      string `bun:"author_name,scanonly"`
-	ReplyAuthorID   string `bun:"reply_author_id,scanonly,nullzero"`
-	ReplyAuthorName string `bun:"reply_author_name,scanonly"`
-	ReplyBody       string `bun:"reply_body,scanonly"`
-	ReplyDeleted    bool   `bun:"reply_deleted,scanonly"`
-	ReplyGIF        bool   `bun:"reply_gif,scanonly"`
+	CommunityID        string `bun:"community_id,scanonly"`
+	AuthorName         string `bun:"author_name,scanonly"`
+	AuthorPicture      string `bun:"author_picture,scanonly"`
+	ReplyAuthorID      string `bun:"reply_author_id,scanonly,nullzero"`
+	ReplyAuthorName    string `bun:"reply_author_name,scanonly"`
+	ReplyAuthorPicture string `bun:"reply_author_picture,scanonly"`
+	ReplyBody          string `bun:"reply_body,scanonly"`
+	ReplyDeleted       bool   `bun:"reply_deleted,scanonly"`
+	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
 }
 
 func (r messageRow) domain() domain.Message {
 	m := domain.Message{ID: r.ID, ChannelID: r.ChannelID, CommunityID: r.CommunityID, AuthorID: r.AuthorID, AuthorName: r.AuthorName,
-		Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
+		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
-		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, Body: r.ReplyBody,
+		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, Body: r.ReplyBody,
 			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF}
 	}
 	if r.GIF != "" {

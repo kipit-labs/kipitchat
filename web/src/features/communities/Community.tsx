@@ -17,8 +17,9 @@ import {
 } from "@kipit-labs/kipitidy/responsive-sheet";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
-import { useFriendsOn, useMe } from "@/lib/auth";
+import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { pictureSrc } from "@/lib/picture";
 import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
@@ -260,10 +261,10 @@ function Channels({ title, community, kind }: { title: string; community: Commun
   );
 }
 
-/** Leads to befriending the member, when friends are on; not for you. */
+/** Leads to befriending or blocking the member; not for you. */
 function MemberLink({ id, children }: { id: string; children: ReactNode }) {
   const me = useMe().id;
-  if (!useFriendsOn() || id === me) return children;
+  if (id === me) return children;
   return (
     <Link to={friendPath(id)} className="block rounded-md outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50">
       {children}
@@ -284,6 +285,7 @@ export function MemberList({ id }: { id: string }) {
           <MemberLink id={m.user_id}>
             <PersonRow
               person={{ id: m.user_id, name: m.name }}
+              src={pictureSrc(m.user_id, m.picture)}
               action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
             />
           </MemberLink>

@@ -127,16 +127,16 @@ func (c *conn) write(ctx context.Context) {
 	}
 }
 
-// checkSession is the person's name, now, while the socket's session lasts; it closes the socket once the session
+// checkSession is the person's name and picture, now, while the socket's session lasts; it closes the socket once the session
 // ended. ok is false then, or when the session can't be told.
-func (c *conn) checkSession(ctx context.Context) (name string, ok bool) {
-	name, err := c.h.o.Authenticate(ctx, c.token)
+func (c *conn) checkSession(ctx context.Context) (name, picture string, ok bool) {
+	name, picture, err := c.h.o.Authenticate(ctx, c.token)
 	if domain.IsKind(err, domain.ErrUnauthorized) {
 		c.close(StatusSignedOut, "signed out")
 	} else if err != nil && ctx.Err() == nil {
 		c.h.o.Log.Warn("hub: session check", "err", err)
 	}
-	return name, err == nil
+	return name, picture, err == nil
 }
 
 func (c *conn) read(ctx context.Context) {
@@ -187,7 +187,7 @@ func (c *conn) typing(ctx context.Context, channelID string) {
 		return
 	}
 	c.typed = time.Now()
-	name, ok := c.checkSession(ctx) // a session that ended types nothing; a rename shows at once
+	name, _, ok := c.checkSession(ctx) // a session that ended types nothing; a rename shows at once
 	if !ok {
 		return
 	}

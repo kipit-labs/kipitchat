@@ -82,9 +82,9 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	ds := directs.NewService(st)
 	ms := messages.NewService(st, st, st, cs, ds, gs)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
-		Authenticate: func(ctx context.Context, token string) (string, error) {
+		Authenticate: func(ctx context.Context, token string) (string, string, error) {
 			u, _, err := acc.CheckSession(ctx, token)
-			return u.Name, err
+			return u.Name, u.Picture, err
 		},
 		Typing: ms.Typing})
 	a := New(Services{Accounts: acc, Users: users.NewService(st, false), Communities: cs, Channels: channels.NewService(st, cs),

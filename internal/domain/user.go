@@ -16,6 +16,8 @@ type User struct {
 	// more. Both come from kipitid's sync.
 	SessionsRevokedAt *time.Time `json:"-"`
 	KipitidBanned     bool       `json:"-"`
+	// Picture is the version of their picture at kipitid, which serves it; "" for none.
+	Picture string `json:"picture,omitempty"`
 }
 
 // UserRepository keeps what is kipitchat's own of the accounts; the rest is the accounts module's Repo.

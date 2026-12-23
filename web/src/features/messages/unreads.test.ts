@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import i18n from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
+import { socialKeys } from "@kipit-labs/social";
 
 import en from "@/locales/en.json";
 import fr from "@/locales/fr.json";
@@ -50,6 +51,16 @@ describe("unreads", () => {
     list = onMessage(list, msg("7", "me"), "me")!;
     expect(list[0]).toMatchObject({ unread: false, mentions: 0, last_read_id: "7" });
     expect(onMessage(list, msg("3", "bo"), "me")![0].unread).toBe(false); // older than the last read
+  });
+
+  it("marks nothing unread in a community from someone you blocked", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(socialKeys.blocks(), [{ id: "bo", name: "Bo" }]);
+    qc.setQueryData(unreadsKey, [u("c", "5")]);
+    applyUnread(qc, "me", { t: "message.new", d: msg("6", "bo") });
+    expect(qc.getQueryData<Unread[]>(unreadsKey)![0].unread).toBe(false);
+    applyUnread(qc, "me", { t: "message.new", d: msg("7", "cy") });
+    expect(qc.getQueryData<Unread[]>(unreadsKey)![0].unread).toBe(true);
   });
 
   it("counts each message of a private conversation, but yours and those read", () => {

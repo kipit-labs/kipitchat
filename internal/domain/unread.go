@@ -3,7 +3,7 @@ package domain
 import "context"
 
 // Unread is where a person is in a text channel: the last message they read, whether one came after it, and how
-// many of those after it mention them.
+// many of those after it mention them. Messages of someone they blocked are neither.
 type Unread struct {
 	CommunityID string `json:"community_id"`
 	ChannelID   string `json:"channel_id"`

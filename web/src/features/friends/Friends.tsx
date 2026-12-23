@@ -11,22 +11,33 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Section } from "@kipit-labs/kipitidy/section";
-import { ConnectionsList, FriendButton, useConnections, useProfile } from "@kipit-labs/social";
+import { BlockButton, ConnectionsList, FriendButton, useConnections, useProfile } from "@kipit-labs/social";
 
 import { ApiError } from "@/lib/api";
 import { useFriendsOn, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { pictureSrc } from "@/lib/picture";
 import { directWith } from "@/features/directs/api";
 import { Page } from "@/features/layout/Layout";
 
 import { friendPath, idIn } from "./link";
 
-/** Your friends and requests, your link to share and a friend's to paste; opened by a link, its person first. */
+/** Your friends and requests, your link to share and a friend's to paste; opened by a link, its person first. With
+ * friends off, only a member, to block or unblock. */
 export function Friends() {
   const { t } = useTranslation();
   const on = useFriendsOn();
   const { person = "" } = useParams();
-  if (!on) return <Navigate to="/" replace />;
+  if (!on && !person) return <Navigate to="/" replace />;
+  if (!on)
+    return (
+      <Page>
+        <PageHeader title={t("friends.member")} className="mb-6" />
+        <Section>
+          <Found id={idIn(person)} />
+        </Section>
+      </Page>
+    );
   return (
     <Page>
       <PageHeader title={t("friends.title")} className="mb-6" />
@@ -63,6 +74,7 @@ function AddFriend({ link }: { link: string }) {
 
 function Found({ id }: { id?: string }) {
   const { t } = useTranslation();
+  const on = useFriendsOn();
   const own = useMe().id === id;
   const q = useProfile(own ? undefined : id);
   const note = !id
@@ -79,19 +91,18 @@ function Found({ id }: { id?: string }) {
   if (!q.data) return <Loading />;
   const { user, relation } = q.data;
   return (
-    <PersonRow
-      person={user}
-      action={
-        <div className="flex gap-2">
-          {relation === "friends" && (
-            <Button asChild size="sm">
-              <Link to={directWith(user.id)}>{t("directs.write")}</Link>
-            </Button>
-          )}
-          <FriendButton person={user} relation={relation} />
-        </div>
-      }
-    />
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      <PersonRow person={user} src={pictureSrc(user.id, user.picture)} className="min-w-0 flex-[1_1_12rem]" />
+      <div className="flex flex-wrap justify-end gap-2">
+        {relation === "friends" && (
+          <Button asChild size="sm">
+            <Link to={directWith(user.id)}>{t("directs.write")}</Link>
+          </Button>
+        )}
+        {on && <FriendButton person={user} relation={relation} />}
+        <BlockButton person={user} relation={relation} />
+      </div>
+    </div>
   );
 }
 

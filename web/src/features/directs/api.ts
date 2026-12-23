@@ -9,6 +9,7 @@ export type Direct = {
   /** The other person: "" once their account is deleted. */
   user_id: string;
   name: string;
+  picture?: string;
   /** Whether they are a friend still: only friends write to each other. */
   friends: boolean;
   /** Whether they are on kipitchat, not only at kipitid. */

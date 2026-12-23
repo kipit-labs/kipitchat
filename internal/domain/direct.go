@@ -12,6 +12,8 @@ type Direct struct {
 	// UserID is the other person, "" once their account is deleted.
 	UserID string `json:"user_id"`
 	Name   string `json:"name"`
+	// Picture is as User.Picture.
+	Picture string `json:"picture,omitempty"`
 	// Friends is whether they are a friend still: only friends write to each other.
 	Friends bool `json:"friends"`
 	// Joined is whether they are on kipitchat, not only a person of kipitid's who never signed in here, or left.

@@ -11,6 +11,7 @@ import { Toggle } from "@kipit-labs/kipitidy/toggle";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { pictureSrc } from "@/lib/picture";
 import type { Channel, CommunityWithChannels } from "@/features/communities/api";
 
 import { useAnnouncer } from "./announcer";
@@ -31,7 +32,7 @@ function Avatar({ p, className, glow }: { p: Participant; className: string; glo
     <span
       className={`shrink-0 rounded-full ring-offset-2 ring-offset-background transition-shadow duration-150 ${p.talking ? `ring-2 ring-success ${glow}` : ""}`}
     >
-      <PersonAvatar person={{ id: p.user_id, name: p.name }} className={className} />
+      <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} className={className} />
     </span>
   );
 }

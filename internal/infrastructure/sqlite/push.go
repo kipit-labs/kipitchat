@@ -101,15 +101,16 @@ const pushMessage = `SELECT coalesce(c.id, '') AS community_id, coalesce(c.name,
 	LEFT JOIN users AS au ON au.id = msg.author_id
 	WHERE msg.id = ? AND msg.deleted_at IS NULL`
 
-// pushTargets reads, for channel ? and its message ?, the browsers it pushes to: membership, bans, sessions and levels as they are now.
-const pushTargets = `SELECT ps.*, u.language
+// pushTargets reads, for channel ? and its message ?, the browsers it pushes to: membership, bans, blocks of its author,
+// sessions and levels as they are now.
+var pushTargets = `SELECT ps.*, u.language
 	FROM messages AS msg
 	JOIN channel_members AS mb ON mb.channel_id = ? AND mb.user_id != msg.author_id
 	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
 	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
 	JOIN sessions AS se ON ` + liveSession + `
 	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = msg.channel_id
-	WHERE msg.id = ? AND msg.deleted_at IS NULL AND (coalesce(np.level, mb.notify) = 'all' OR coalesce(np.level, mb.notify) = 'mentions'
+	WHERE msg.id = ? AND msg.deleted_at IS NULL AND ` + notBlockedBy("mb.user_id", "msg.author_id") + ` AND (coalesce(np.level, mb.notify) = 'all' OR coalesce(np.level, mb.notify) = 'mentions'
 		AND EXISTS (SELECT 1 FROM mentions AS mn WHERE mn.message_id = msg.id AND mn.user_id = mb.user_id))
 	ORDER BY ps.user_id, ps.created_at, ps.id`
 
@@ -135,8 +136,8 @@ func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly 
 	return out, nil
 }
 
-// callTargets reads the browsers of the other person than its caller in a conversation, as pushTargets does.
-const callTargets = `SELECT ps.*, u.language, coalesce(au.name, '') AS author_name
+// callTargets reads the browsers of the other person than its caller in a conversation, as pushTargets does: none once either blocked the other.
+var callTargets = `SELECT ps.*, u.language, coalesce(au.name, '') AS author_name
 	FROM channel_members AS mb
 	JOIN users AS u ON u.id = mb.user_id AND u.banned_at IS NULL AND u.kipitid_banned = 0
 	JOIN push_subscriptions AS ps ON ps.user_id = mb.user_id
@@ -144,6 +145,7 @@ const callTargets = `SELECT ps.*, u.language, coalesce(au.name, '') AS author_na
 	LEFT JOIN users AS au ON au.id = ?
 	LEFT JOIN notify_prefs AS np ON np.user_id = mb.user_id AND np.channel_id = mb.channel_id
 	WHERE mb.channel_id = ? AND mb.user_id != ? AND coalesce(np.level, mb.notify) = 'all'
+		AND ` + notBlockedBy("mb.user_id", "au.id") + ` AND ` + notBlockedBy("au.id", "mb.user_id") + `
 	ORDER BY ps.created_at, ps.id`
 
 func (s *Store) CallTargets(ctx context.Context, channelID, callerID string, externalOnly bool) ([]domain.PushTarget, error) {

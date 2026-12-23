@@ -303,9 +303,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		Ring: func(p domain.Participant) { pushes.Call(p.ChannelID, p.UserID) },
 	})
 	hub = ws.New(ws.Options{
-		Authenticate: func(ctx context.Context, token string) (string, error) {
+		Authenticate: func(ctx context.Context, token string) (string, string, error) {
 			u, _, err := acc.CheckSession(ctx, token)
-			return u.Name, err
+			return u.Name, u.Picture, err
 		},
 		Audience: cs.Audience,
 		Typing:   ms.Typing,
@@ -316,7 +316,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	go pushes.Run(ctx)
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
 		Communities: cs, Channels: channels.NewService(st, cs), Directs: ds, Messages: ms, Hub: hub, Push: pushes,
-		Voice: calls, GIFs: gs, Web: web.Dist()}
+		Voice: calls, GIFs: gs, Web: web.Dist(), Social: fr}
 	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.
@@ -327,17 +327,16 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			return acc.FinishLinks(ctx)
 		}
 		services.Poke = puller.Poke
-		services.Friends = kipitid.Friends{Friends: puller.Friends(fr), People: st.People(cfg.OIDCIssuer)}
+		services.FriendsOn, services.Picture = true, puller.Picture
+		services.Social = kipitid.Friends{Friends: puller.Friends(fr), People: st.People(cfg.OIDCIssuer)}
 		go func() {
 			if err := app.sync(ctx); err != nil && ctx.Err() == nil {
 				log.Warn("kipitid's first sync", "err", err)
 			}
 			puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 		}()
-	} else if left, err := st.Left(ctx); err != nil {
+	} else if services.FriendsOn, err = st.Left(ctx); err != nil { // kipitid's until it left, kipitchat's own since
 		return wired{}, err
-	} else if left {
-		services.Friends = fr // kipitid's until then, kipitchat's own since
 	}
 	mux := http.NewServeMux()
 	api := httpdelivery.New(services, cfg, log)

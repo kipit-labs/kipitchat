@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MessagesSquare } from "lucide-react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
@@ -22,6 +22,7 @@ import { errorMessage } from "@/lib/errors";
 import { parse, plain } from "@/lib/markdown";
 
 import { flatten, messagesApi, messagesKey, messagesQuery, removeMessage, type Message, type Pages } from "./api";
+import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
 import { MessageItem, type Actions } from "./MessageItem";
@@ -52,7 +53,7 @@ export function TextChannel({
   mayDelete?: boolean;
   /** Whether the author's @everyone mentions everyone. */
   everyone?: (author: string) => boolean;
-  closed?: string;
+  closed?: ReactNode;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -62,6 +63,9 @@ export function TextChannel({
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [deleting, setDeleting] = useState<Message | null>(null);
+  const blockedIds = useBlocked();
+  // Folded in a community; a private conversation stays as it was.
+  const blocked = (m: Message) => !!m.community_id && blockedIds.has(m.author_id);
   const input = useRef<HTMLTextAreaElement>(null);
   // Where the focus goes once the actions menu has closed.
   const leaves = useRef<"composer" | "dialog" | null>(null);
@@ -73,7 +77,7 @@ export function TextChannel({
   useReading(channel, hasNextPage ? undefined : messages.at(-1)?.id);
   // The line over the first message that came, from someone else, since the channel was last read.
   const since = useNewSince(channel);
-  const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me)?.id : undefined;
+  const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me && !blocked(m))?.id : undefined;
   // Loads the next page at an end it is near; notes where it is, to stay there when pages come and go.
   const onScroll = useCallback(() => {
     const el = box.current;
@@ -178,6 +182,8 @@ export function TextChannel({
                 prev={messages[i - 1]}
                 fresh={m.id === firstNew}
                 mine={m.author_id === me}
+                blocked={blocked(m)}
+                quoteBlocked={!!m.community_id && !!m.reply_to && blockedIds.has(m.reply_to.author_id)}
                 mayWrite={!closed}
                 mayDelete={mayDelete}
                 everyone={everyone(m.author_id)}
@@ -193,9 +199,9 @@ export function TextChannel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {list}
-      <Live channel={channel} me={me} />
+      <Live channel={channel} me={me} blocked={blockedIds} />
       {closed ? (
-        <p className="shrink-0 border-t p-4 text-center text-sm text-muted-foreground">{closed}</p>
+        <div className="shrink-0 border-t p-4 text-center text-sm text-muted-foreground">{closed}</div>
       ) : (
         <Composer
           channel={channel}
@@ -251,10 +257,10 @@ function NewLine() {
 type Typist = { name: string; until: number };
 
 /**
- * Who is typing in the channel, and a polite live region reading out what the others say in it as it comes. Neither
- * holds more than the last message and the few typing.
+ * Who is typing in the channel, and a polite live region reading out what the others say in it as it comes, but for
+ * those you blocked. Neither holds more than the last message and the few typing.
  */
-function Live({ channel, me }: { channel: string; me: string }) {
+function Live({ channel, me, blocked }: { channel: string; me: string; blocked: Set<string> }) {
   const { t, i18n } = useTranslation();
   const socket = useSocket();
   // What was said last; n alternates a trailing space, so the same words said twice are read out twice.
@@ -264,7 +270,7 @@ function Live({ channel, me }: { channel: string; me: string }) {
     if (!socket) return;
     return socket.on((f) => {
       const d = f.d as { channel_id?: string; user_id?: string; name?: string } & Partial<Message>;
-      if (d.channel_id !== channel) return;
+      if (d.channel_id !== channel || blocked.has(d.author_id ?? d.user_id ?? "")) return;
       if (f.t === "typing" && d.user_id) {
         const { user_id: id, name = "" } = d;
         setTypists((m) => new Map(m).set(id, { name, until: Date.now() + typingFor }));
@@ -279,14 +285,14 @@ function Live({ channel, me }: { channel: string; me: string }) {
         });
       }
     });
-  }, [socket, channel, me, t]);
+  }, [socket, channel, me, blocked, t]);
   useEffect(() => {
     if (!typists.size) return;
     const next = Math.min(...[...typists.values()].map((x) => x.until));
     const timer = setTimeout(() => setTypists((m) => new Map([...m].filter(([, x]) => x.until > Date.now()))), next - Date.now());
     return () => clearTimeout(timer);
   }, [typists]);
-  const names = [...typists.values()].map((x) => x.name);
+  const names = [...typists].filter(([id]) => !blocked.has(id)).map(([, x]) => x.name);
   return (
     <>
       <p role="status" className="sr-only">

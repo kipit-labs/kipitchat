@@ -21,14 +21,16 @@ type unreadRow struct {
 
 // unreads selects the member ?'s unreads, one row per text channel of their communities and private conversation: one
 // query, each channel's answer an index range (messages_channel, the mentions' key). In a conversation every message of
-// the other's counts as a mention.
-const unreads = `SELECT coalesce(ch.community_id, '') AS community_id, ch.id AS channel_id, coalesce(rs.last_read_id, '') AS last_read_id,
+// the other's counts as a mention. Those of someone the member blocked count for nothing.
+var unreads = `SELECT coalesce(ch.community_id, '') AS community_id, ch.id AS channel_id, coalesce(rs.last_read_id, '') AS last_read_id,
 	EXISTS (SELECT 1 FROM messages AS m WHERE m.channel_id = ch.id AND m.id > coalesce(rs.last_read_id, '')
-		AND m.deleted_at IS NULL) AS unread,
+		AND m.deleted_at IS NULL AND ` + notBlockedBy("mb.user_id", "m.author_id") + `) AS unread,
 	CASE WHEN ch.community_id IS NULL THEN (SELECT count(*) FROM messages AS m WHERE m.channel_id = ch.id
-		AND m.id > coalesce(rs.last_read_id, '') AND m.deleted_at IS NULL AND m.author_id != mb.user_id)
-	ELSE (SELECT count(*) FROM mentions AS mn WHERE mn.user_id = mb.user_id AND mn.channel_id = ch.id
-		AND mn.message_id > coalesce(rs.last_read_id, '')) END AS mentions,
+		AND m.id > coalesce(rs.last_read_id, '') AND m.deleted_at IS NULL AND m.author_id != mb.user_id
+		AND ` + notBlockedBy("mb.user_id", "m.author_id") + `)
+	ELSE (SELECT count(*) FROM mentions AS mn JOIN messages AS m ON m.id = mn.message_id WHERE mn.user_id = mb.user_id AND mn.channel_id = ch.id
+		AND mn.message_id > coalesce(rs.last_read_id, '')
+		AND ` + notBlockedBy("mb.user_id", "m.author_id") + `) END AS mentions,
 	coalesce(np.level, '') AS notify
 	FROM channel_members AS mb JOIN channels AS ch ON ch.id = mb.channel_id AND ch.kind = 'text'
 	LEFT JOIN read_states AS rs ON rs.user_id = mb.user_id AND rs.channel_id = ch.id

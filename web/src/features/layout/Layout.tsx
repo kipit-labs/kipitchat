@@ -10,12 +10,14 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Separator } from "@kipit-labs/kipitidy/separator";
 
 import { isAdmin } from "@/lib/api";
-import { useMe } from "@/lib/auth";
+import { useFriendsOn, useMe } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
+import { pictureSrc } from "@/lib/picture";
 import { rebindPush } from "@/lib/push";
 import { usePageScroll } from "@/lib/scroll";
 import { CommunityRail, HomeLink, RailLink } from "@/features/communities/Rail";
 import { SocialProvider } from "@/features/friends/SocialProvider";
+import { KeepBlocked } from "@/features/messages/blocked";
 import { SocketProvider } from "@/features/messages/SocketProvider";
 import { useTitleBadge } from "@/features/messages/unreads";
 import { CallProvider } from "@/features/voice/CallProvider";
@@ -30,6 +32,7 @@ import { VoiceBar } from "@/features/voice/Voice";
 export function Layout() {
   const { t } = useTranslation();
   const me = useMe();
+  const friends = useFriendsOn();
   const online = useOnline();
   const { pathname } = useLocation();
   useTitleBadge();
@@ -47,7 +50,7 @@ export function Layout() {
     pathname.startsWith("/admin")
       ? t("nav.admin")
       : pathname.startsWith("/friends")
-        ? t("friends.title")
+        ? t(friends ? "friends.title" : "friends.member")
         : pathname === "/settings"
           ? t("nav.settings")
           : undefined;
@@ -68,7 +71,7 @@ export function Layout() {
           </RailLink>
         )}
         <RailLink to="/settings" label={t("nav.settings")}>
-          <PersonAvatar person={me} className="size-8" />
+          <PersonAvatar person={me} src={pictureSrc(me.id, me.picture)} className="size-8" />
         </RailLink>
         <span className="text-[10px] text-muted-foreground tabular-nums">v{__APP_VERSION__}</span>
       </nav>
@@ -80,6 +83,7 @@ export function Layout() {
         <SocketProvider>
           <CallProvider>
             <SocialProvider>
+              <KeepBlocked />
               <IncomingCall />
               <Outlet />
             </SocialProvider>
