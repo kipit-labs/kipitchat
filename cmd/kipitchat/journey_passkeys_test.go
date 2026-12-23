@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/passkeys/passkeystest"
+	"github.com/kipit-labs/kipitid/accounts/passkeys/passkeystest"
 )
 
 type passkeyPrompt struct {

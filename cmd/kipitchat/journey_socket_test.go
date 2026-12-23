@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/kipit-labs/kipitid/accounts"
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/client/clienttest"
 
@@ -314,5 +315,42 @@ func TestJourneySessionsEndedHereCloseSockets(t *testing.T) {
 	want(t, "Bo deletes his account", bo.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
 	if code := s.closedWith(); code != ws.StatusSignedOut {
 		t.Errorf("deleted: %v", code)
+	}
+}
+
+// An open socket alone isn't its person using kipitchat: checking its session neither keeps an idle one alive nor changes
+// the address it was last used from. Idle too long, the session ends, and the socket with it.
+func TestJourneyIdleSocketExpires(t *testing.T) {
+	app := newTestApp(t)
+	ana := app.join(t, app.setUp(t), "ana@kipitchat.test", "Ana")
+	id := userID(t, ana)
+	session := func() accounts.Session {
+		t.Helper()
+		list, err := app.st.ListSessions(t.Context(), id)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("sessions %+v, %v", list, err)
+		}
+		return list[0]
+	}
+	s, other := ana.socket(), ana.socket() // two tabs: each may type once a second
+	idleFor := func(d time.Duration) time.Time {
+		t.Helper()
+		at := time.Now().Add(-d).UTC().Truncate(time.Second)
+		if err := app.st.TouchSession(t.Context(), session().TokenHash, at, "192.0.2.7"); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	const typing = `{"t":"typing","d":{"channel_id":"none"}}` // the server checks the session first
+	at := idleFor(accounts.IdleTTL - time.Hour)
+	s.send(typing)
+	s.expect(ws.Error, nil)
+	if got := session(); !got.LastUsedAt.Equal(at) || got.IP != "192.0.2.7" {
+		t.Errorf("used at %v from %s, by its socket alone", got.LastUsedAt, got.IP)
+	}
+	idleFor(accounts.IdleTTL + time.Hour)
+	other.send(typing)
+	if code := other.closedWith(); code != ws.StatusSignedOut {
+		t.Errorf("idle too long: %v", code)
 	}
 }

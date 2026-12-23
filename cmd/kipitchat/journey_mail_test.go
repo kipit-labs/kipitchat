@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts/smtp/smtptest"
+
 	"github.com/kipit-labs/kipitchat/internal/config"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp/smtptest"
 )
 
 // text is the decoded body of a message the SMTP server received.
@@ -63,10 +64,13 @@ func TestJourneyMail(t *testing.T) {
 
 	// A sign-up waits for its email to be verified.
 	zoe := app.client(t)
-	want(t, "sign up", zoe.do("POST", "/api/auth/register", map[string]string{"email": "zoe@kipitchat.test", "name": "Zoé", "password": password}, nil),
-		http.StatusAccepted)
+	want(t, "sign up", zoe.do("POST", "/api/auth/register", map[string]string{"email": "zoe@kipitchat.test", "name": "Zoé", "password": password, "language": "fr"},
+		nil), http.StatusAccepted)
 	app.wait()
-	_, _, body = text(t, <-srv.Messages)
+	_, subject, body = text(t, <-srv.Messages)
+	if subject != "Confirmez votre e-mail pour kipitchat" {
+		t.Errorf("a sign-up in French, emailed %q", subject)
+	}
 	verify := linkIn(t, body)
 	if !strings.HasPrefix(verify, "http://kipitchat.test/verify-email#token=") {
 		t.Fatalf("sign-up email: %q", body)

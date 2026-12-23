@@ -1,4 +1,4 @@
-import { expect, home, mainNav, test } from "./fixtures";
+import { ADMIN, expect, home, mainNav, test } from "./fixtures";
 
 // From 1024px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
@@ -63,6 +63,26 @@ test("pages open at the top, and back restores the place", async ({ admin: page,
   await title("Account");
   await expect.poll(top).toBe(400);
 });
+
+// The audit log opens from the People page; its filters are in the address.
+for (const [lng, people, log, nothing] of [
+  ["en", "People", "Audit log", "Nothing matches these filters"],
+  ["fr", "Personnes", "Journal d'audit", "Rien ne correspond à ces filtres"],
+] as const)
+  test(`an admin reads the audit log (${lng})`, async ({ admin: page, baseURL }) => {
+    await page.context().addCookies([{ name: "lang", value: lng, url: baseURL! }]);
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: people, level: 1 })).toBeVisible();
+    await page.getByRole("main").getByRole("link", { name: log }).click();
+    await expect(page.getByRole("heading", { name: log, level: 1 })).toBeFocused();
+    await expect(page.getByRole("main").getByText(ADMIN).filter({ visible: true }).first()).toBeVisible();
+    for (const width of (page.viewportSize()!.width < 1024 ? [390] : [1024, 1280, 1440])) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}px`).toBeLessThanOrEqual(0);
+    }
+    await page.goto("/admin/audit?email=nobody@e2e.test");
+    await expect(page.getByText(nothing)).toBeVisible();
+  });
 
 // Nothing pushes a page wider than the screen: no sideways scrolling.
 test("pages fit the screen", async ({ page, account: _ }) => {

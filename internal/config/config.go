@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
 type Config struct {
@@ -42,6 +45,10 @@ type Config struct {
 	// SecretKey (KIPITCHAT_SECRET_KEY) seals the authenticator apps' keys in the database; without it, no one can turn
 	// an authenticator app on (passkeys still serve as a second factor).
 	SecretKey string
+	// AdminMFA (KIPITCHAT_ADMIN_MFA) has the admin pages ask for a second factor. Only "false" turns it off: a typo keeps it on.
+	AdminMFA bool
+	// AuditRetention is how long the audit log is kept (KIPITCHAT_AUDIT_RETENTION_DAYS); accounts.KeepAudit for ever.
+	AuditRetention time.Duration
 	// VoicePort is the UDP and TCP port all voice goes through (7881); 0 takes any free ones.
 	VoicePort int
 	// PublicIP is the IPv4 address clients reach the voice port at, announced in place of the host's own addresses
@@ -82,6 +89,7 @@ func Load() (Config, error) {
 		OIDCClientSecret: env("KIPITCHAT_OIDC_CLIENT_SECRET", ""),
 		LocalLoginOff:    env("KIPITCHAT_LOCAL_LOGIN", "true") == "false",
 		SecretKey:        env("KIPITCHAT_SECRET_KEY", ""),
+		AdminMFA:         env("KIPITCHAT_ADMIN_MFA", "true") != "false",
 		PublicIP:         strings.TrimSpace(env("KIPITCHAT_PUBLIC_IP", "")),
 		GIFAPIKey:        strings.TrimSpace(env("KIPITCHAT_GIF_API_KEY", "")),
 		GIFAPIURL:        strings.TrimSpace(env("KIPITCHAT_GIF_API_URL", "")),
@@ -92,6 +100,13 @@ func Load() (Config, error) {
 	}
 	if c.VoicePort, err = strconv.Atoi(env("KIPITCHAT_VOICE_PORT", "7881")); err != nil || c.VoicePort < 0 || c.VoicePort > 65535 {
 		return c, errors.New("KIPITCHAT_VOICE_PORT must be a port number")
+	}
+	days, err := strconv.Atoi(env("KIPITCHAT_AUDIT_RETENTION_DAYS", "365"))
+	if err != nil || days < 0 || days > 36500 { // a duration holds 292 years: past that it would turn negative
+		return c, errors.New("KIPITCHAT_AUDIT_RETENTION_DAYS must be a number of days, up to 36500, or 0 to keep the audit log for ever")
+	}
+	if c.AuditRetention = time.Duration(days) * 24 * time.Hour; days == 0 {
+		c.AuditRetention = accounts.KeepAudit
 	}
 	if ip, err := netip.ParseAddr(c.PublicIP); c.PublicIP != "" && (err != nil || !ip.Is4()) {
 		return c, errors.New("KIPITCHAT_PUBLIC_IP must be an IPv4 address")

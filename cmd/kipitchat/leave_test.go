@@ -3,12 +3,19 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"io"
+	"log/slog"
 	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
+
+	"github.com/kipit-labs/kipitchat/internal/config"
 )
 
 // The command says how it's used, and makes no database where there is none.
@@ -22,6 +29,27 @@ func TestLeaveCommand(t *testing.T) {
 	}
 	if fs, _ := filepath.Glob(dir + "/*"); len(fs) != 0 {
 		t.Errorf("made %v", fs)
+	}
+}
+
+// The command deletes from the audit log what the server's own setting says, no more.
+func TestLeaveKeepsTheAuditLog(t *testing.T) {
+	l := newLeaving(t)
+	if err := l.app.st.Record(t.Context(), accounts.AuditEvent{Kind: accounts.AuditBanned, Email: "old@kipitchat.test",
+		At: time.Now().AddDate(-2, 0, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		keep time.Duration
+		left int
+	}{{accounts.KeepAudit, 1}, {30 * 24 * time.Hour, 0}} {
+		cfg := config.Config{AppURL: appURL, OIDCIssuer: l.k.URL, AuditRetention: tc.keep}
+		if err := leaveKipitid(t.Context(), cfg, l.app.st, "sub-ana@kipitchat.test", io.Discard, slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatal(err)
+		}
+		if es, err := l.app.st.ListAudit(t.Context(), accounts.AuditFilter{Email: "old@kipitchat.test"}, "", 10); err != nil || len(es) != tc.left {
+			t.Errorf("kept %v: %+v, %v", tc.keep, es, err)
+		}
 	}
 }
 

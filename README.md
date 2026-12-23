@@ -67,7 +67,7 @@ docker compose logs kipitchat | grep setup_token
 ```
 
 Open http://localhost:8080, paste the setup token and create the admin account. Admin pages need a second factor:
-set `KIPITCHAT_SECRET_KEY` for authenticator apps, or use a passkey. Invite people from **Admin → Invites**: each
+set `KIPITCHAT_SECRET_KEY` for authenticator apps, or use a passkey (`KIPITCHAT_ADMIN_MFA=false` lifts it). Invite people from **Admin → Invites**: each
 invite is a link that works once, for 7 days. Set `KIPITCHAT_REGISTRATION_ENABLED=true` to let anyone sign up too.
 
 For development, run `make dev-api` and `make dev-web` side by side, then open http://localhost:5173 (Vite proxies
@@ -97,6 +97,8 @@ Environment variables, all optional:
 | `KIPITCHAT_REGISTRATION_ENABLED` | `false` | `true` lets anyone create an account once the admin exists; invites work either way. With email on, a sign-up confirms its address by a link first. |
 | `KIPITCHAT_SETUP_TOKEN` | random | Token required to create the first admin, instead of the one printed in the logs. |
 | `KIPITCHAT_SECRET_KEY` | none | Needed by admins: any long random string, sealing the authenticator apps' keys and the Web Push key in the database. Admin pages need a second factor; without this key only a passkey can be one, and passkeys need `KIPITCHAT_APP_URL` at a host name (HTTPS or localhost). With neither, kipitchat logs an error at start and no admin can open the admin pages. Keep it: changing it breaks the authenticator apps turned on, and pushes. |
+| `KIPITCHAT_ADMIN_MFA` | `true` | `false` lets admins without a second factor use the admin pages: the password of one is then all it takes. An admin who has a second factor still passes it. Only the exact word `false` turns it off. With kipitid, whose own setting says whether an admin without a second factor is an admin of its apps at all, the stricter of the two holds. |
+| `KIPITCHAT_AUDIT_RETENTION_DAYS` | `365` | How many days the audit log is kept. Older events are deleted for good, once a day, but each account's last sign-in. `0` keeps it for ever. |
 | `KIPITCHAT_REAL_IP_HEADER` | none | Header a reverse proxy puts the client IP in (`CF-Connecting-IP`, `X-Forwarded-For`). Needs `KIPITCHAT_TRUSTED_PROXIES`. |
 | `KIPITCHAT_TRUSTED_PROXIES` | none | Comma-separated CIDRs or IPs allowed to set that header. |
 | `KIPITCHAT_SMTP_HOST` | none | The SMTP server email goes through. Set, invites are emailed, "Forgot password?" mails a one-hour reset link, and a new email address is confirmed by a link sent to it; unset, no email at all: a new address is taken at once. |
@@ -136,13 +138,16 @@ filtering.
 **Accounts.** Sign-in, sign-up, invites, password resets, passkeys, authenticator apps with recovery codes, browsers
 signed in, members, bans and the audit log are the shared accounts module of kipitid
 (`github.com/kipit-labs/kipitid/accounts`, its routes `accountshttp`) and its pages (`@kipit-labs/accounts`), as in
-every kipit app. Admin pages need a second factor from the last 15 minutes. Over HTTPS the cookies are `__Host-` ones
-(`__Host-kipitchat_session`).
+every kipit app. Admin pages need a second factor from the last 15 minutes, unless `KIPITCHAT_ADMIN_MFA=false`. Over
+HTTPS the cookies are `__Host-` ones (`__Host-kipitchat_session`).
+
+**Audit log.** On the admin's **People** page, **Audit log** lists sign-ins, failed ones, bans and other security
+events of the last year, to filter; `KIPITCHAT_AUDIT_RETENTION_DAYS` keeps them longer, or less.
 
 **Signing in with kipitid.** The first sign-in makes the account and links it to the provider's issuer and subject.
 The `groups` claim makes the person admin or not, for that session only: `admin`, or `<client ID>:admin` (with the
 client ID `kipitchat`, `kipitchat:admin`). Admin pages need the provider's word that a second factor passed (`amr`
-holding `mfa`). Whoever a provider's `groups` claim puts in those groups is a kipitchat admin, so with another IdP make
+holding `mfa`), unless `KIPITCHAT_ADMIN_MFA=false`. Whoever a provider's `groups` claim puts in those groups is a kipitchat admin, so with another IdP make
 sure only your admins can be in them. Signing out of kipitchat signs out of the provider too. A first sign-in with
 the email of an account made here lands on "Link your existing account", which takes that account's password or a
 passkey, once.
@@ -181,6 +186,8 @@ messages and friends. It asks kipitid nothing, so it works once kipitid is gone.
    docker compose run --rm kipitchat leave-kipitid ana@example.com
    ```
 
+   It deletes old audit events too: run it with the server's `KIPITCHAT_AUDIT_RETENTION_DAYS`, if set.
+
 3. Remove `KIPITCHAT_OIDC_ISSUER`, `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` and `KIPITCHAT_LOCAL_LOGIN`
    from the settings, and start kipitchat. Started with them, it connects to kipitid again: run the command again.
 4. The admin opens the link the command printed, within 24 hours, and chooses a password. Run again, the command gives a
@@ -216,9 +223,6 @@ internal/
   usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
-    security/              bcrypt password hashing, the sealing of authenticator apps' keys
-    passkeys/              WebAuthn
-    smtp/                  the mailer
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read

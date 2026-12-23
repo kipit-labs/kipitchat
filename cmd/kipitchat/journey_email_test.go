@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts/smtp/smtptest"
+
 	"github.com/kipit-labs/kipitchat/internal/config"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/smtp/smtptest"
 )
 
 // Bo moves to another address: the link mailed there makes the change, only signed in to the account that asked; the

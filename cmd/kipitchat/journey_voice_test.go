@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/cookiejar"
+	"slices"
 	"testing"
 	"time"
 
@@ -242,6 +244,22 @@ func TestJourneyVoiceDrops(t *testing.T) {
 		}, ""},
 		{"signed out everywhere", func(t *testing.T, _, _, adm *client, _, boID string) {
 			want(t, "sign out", adm.do("DELETE", "/api/admin/users/"+boID+"/sessions", nil, nil), http.StatusNoContent)
+		}, ""},
+		{"signed out of this browser by another", func(t *testing.T, _, bo, _ *client, _, _ string) {
+			jar, _ := cookiejar.New(nil)
+			other := &client{t: t, base: bo.base, http: &http.Client{Jar: jar}}
+			var list []signedIn
+			want(t, "another browser", other.do("POST", "/api/auth/login", map[string]string{"email": "bo@kipitchat.test", "password": password},
+				nil), http.StatusOK)
+			want(t, "sessions", other.do("GET", "/api/me/sessions", nil, &list), http.StatusOK)
+			i := slices.IndexFunc(list, func(s signedIn) bool { return !s.Current })
+			want(t, "sign out", other.do("DELETE", "/api/me/sessions/"+list[i].ID, nil, nil), http.StatusNoContent)
+		}, ""},
+		{"signed out", func(t *testing.T, _, bo, _ *client, _, _ string) {
+			want(t, "sign out", bo.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
+		}, ""},
+		{"account deleted by an admin", func(t *testing.T, _, _, adm *client, _, boID string) {
+			want(t, "delete", adm.do("DELETE", "/api/admin/users/"+boID, nil, nil), http.StatusNoContent)
 		}, ""},
 		{"admin ban", func(t *testing.T, _, _, adm *client, _, boID string) {
 			want(t, "ban", adm.do("PUT", "/api/admin/users/"+boID+"/ban", map[string]string{"reason": "spam"}, nil), http.StatusNoContent)
