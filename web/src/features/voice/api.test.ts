@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyVoice, voiceKey, type Participant } from "./api";
+import { applyVoice, fetchVoice, voiceKey, type Participant } from "./api";
 
 const p = (user: string, channel = "v", talking = false): Participant => ({
   community_id: "k",
@@ -31,5 +31,30 @@ describe("applyVoice", () => {
     applyVoice(qc, { t: "voice.left", d: p("ana") });
     applyVoice(qc, { t: "message.new", d: p("bo") });
     expect(list()).toEqual(["bo@w"]);
+  });
+});
+
+describe("fetchVoice", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Answering a call opens its conversation, which fetches the list: read just before the answer, it comes after its frame.
+  it.each([
+    { fetch: "refetched", before: [{ ...p("ana", "d"), community_id: "", ringing: true }] },
+    { fetch: "fetched for the first time", before: undefined },
+  ])("keeps what the socket said while the list was $fetch", async ({ before }) => {
+    let reply!: (r: Response) => void;
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (reply = resolve)));
+    const qc = new QueryClient();
+    const ana = { ...p("ana", "d"), community_id: "" };
+    const bo = { ...p("bo", "d"), community_id: "" };
+    if (before) qc.setQueryData(voiceKey(""), before);
+    const fetched = qc.fetchQuery({ queryKey: voiceKey(""), queryFn: () => fetchVoice("") });
+    await Promise.resolve();
+    applyVoice(qc, { t: "voice.state", d: ana });
+    applyVoice(qc, { t: "voice.state", d: bo });
+    applyVoice(qc, { t: "voice.state", d: p("cy") }); // in a community: not this list's
+    reply(Response.json([{ ...ana, ringing: true }]));
+    await fetched;
+    expect(qc.getQueryData(voiceKey(""))).toEqual([ana, bo]);
   });
 });
