@@ -123,6 +123,31 @@ test.describe("voice", () => {
     await expect(bar(page)).toBeHidden();
   });
 
+  // Muted in one channel, Ana is muted in the next, and in the one joined after leaving, for her and for Bo.
+  test("mute goes with you to the next voice channel", async ({ page, account: _, bo }) => {
+    await lounge(page, bo);
+    const community = new URL(page.url()).pathname.split("/")[2];
+    const made = await page.request.post("/api/channels", { data: { community_id: community, kind: "voice", name: "studio" } });
+    expect(made.ok()).toBeTruthy();
+    await page.goto(`/c/${community}`);
+    await bo.reload();
+    const channels = page.getByRole("navigation", { name: "Channels" });
+    await channels.getByRole("button", { name: "Join lounge" }).click();
+    await expect(bar(page)).toContainText("Connected");
+    const muted = bar(page).getByRole("button", { name: "Mute" });
+    await muted.click();
+    const seen = (name: string) => bo.getByRole("list", { name: `In ${name}` }).getByRole("listitem", { name: "Ana, muted", exact: true });
+    await expect(seen("lounge")).toBeVisible();
+    await channels.getByRole("button", { name: "Join studio" }).click();
+    await expect(bar(page)).toContainText("Connected");
+    await expect(muted).toHaveAttribute("aria-pressed", "true");
+    await expect(seen("studio")).toBeVisible();
+    await bar(page).getByRole("button", { name: "Leave voice" }).click();
+    await channels.getByRole("button", { name: "Join lounge" }).click();
+    await expect(muted).toHaveAttribute("aria-pressed", "true");
+    await expect(seen("lounge")).toBeVisible();
+  });
+
   // The microphone is tested from the account page: the meter hears it, a microphone can be picked, Stop lets it go.
   test("tests the microphone", async ({ page, account: _ }) => {
     await openSettings(page);
