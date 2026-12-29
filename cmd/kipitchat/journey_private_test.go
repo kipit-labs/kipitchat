@@ -34,6 +34,8 @@ func TestJourneyPrivateChannelAccess(t *testing.T) {
 	var said pictureMessage
 	want(t, "a picture", sendForm(t, p.owner, den, &said, "message", draft("n1", "secret plan"), "picture", string(pngFile(t, 4))), http.StatusCreated)
 	msg := base + "/messages/" + said.ID
+	var held fileMessage
+	want(t, "a file", sendFile(t, p.owner, den, "plan.pdf", "secret", "", &held), http.StatusCreated)
 
 	kept := func(who string, c *client) {
 		t.Helper()
@@ -48,6 +50,7 @@ func TestJourneyPrivateChannelAccess(t *testing.T) {
 			{"PUT", msg + "/reactions/🎉", nil},
 			{"DELETE", msg + "/reactions/🎉", nil},
 			{"GET", base + "/pictures/" + said.ID, nil},
+			{"GET", base + "/files/" + held.ID, nil},
 			{"PUT", base + "/read", map[string]string{"last_read_id": said.ID}},
 			{"PUT", base + "/notify", map[string]string{"level": "all"}},
 			{"PATCH", base, map[string]string{"name": "x"}},
@@ -60,6 +63,7 @@ func TestJourneyPrivateChannelAccess(t *testing.T) {
 			want(t, who+": "+r.method+" "+r.path, c.do(r.method, r.path, r.body, nil), http.StatusNotFound, "not_found")
 		}
 		want(t, who+" sends a picture", sendForm(t, c, den, nil, "message", draft("n2", ""), "picture", string(pngFile(t, 4))), http.StatusNotFound, "not_found")
+		want(t, who+" sends a file", sendFile(t, c, den, "x", "x", "", nil), http.StatusNotFound, "not_found")
 		for _, path := range []string{"/api/communities", "/api/communities/" + p.id, "/api/communities/" + p.id + "/members", "/api/communities/" + p.id + "/voice",
 			"/api/unreads", "/api/directs", "/api/search?in=" + p.id + "&q=secret"} {
 			if r := c.do("GET", path, nil, nil); strings.Contains(r.String(), den) || strings.Contains(r.String(), "secret") {
@@ -74,7 +78,7 @@ func TestJourneyPrivateChannelAccess(t *testing.T) {
 
 	want(t, "add an outsider", p.owner.do("PUT", base+"/members/"+p.kickedID, nil, nil), http.StatusNotFound, "not_found")
 	want(t, "add", p.admin.do("PUT", base+"/members/"+p.memberID, nil, nil), http.StatusNoContent)
-	if ms := history(t, p.member, den, ""); len(ms) != 1 || ms[0].Body != "secret plan" {
+	if ms := history(t, p.member, den, ""); len(ms) != 2 || ms[0].Body != "secret plan" {
 		t.Errorf("added, the member reads %+v", ms)
 	}
 	var in []struct {

@@ -3,8 +3,10 @@ package http
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
@@ -13,40 +15,63 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 )
 
-// mountPictures serves the messages' pictures: sending a message with one, by send, and its file. Under /api, which the
-// service worker never caches.
+// formRoom is what a form holds beside its file: the message and the parts' heads.
+const formRoom = 1 << 17
+
+// mountPictures serves the messages' pictures and other files: sending a message with one, by send, and the file. Under
+// /api, which the service worker never caches.
 func (a *API) mountPictures(mux *http.ServeMux, m *messages.Service, send func(http.ResponseWriter, *http.Request, messages.Draft)) {
-	mux.HandleFunc("POST /api/channels/{id}/pictures", func(w http.ResponseWriter, r *http.Request) {
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(messages.PictureTime)) // not every writer has one
-		r.Body = http.MaxBytesReader(w, r.Body, domain.MaxPictureBytes+1<<17)
-		// A refusal is answered before the picture is read: the rest is, or the browser sees a cut connection instead.
-		defer func() { _, _ = io.Copy(io.Discard, r.Body) }()
-		in, err := pictureDraft(r)
-		if err != nil {
-			a.fail(w, err)
-			return
+	upload := func(name string, limit int64, last time.Duration) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(last)) // not every writer has one
+			r.Body = http.MaxBytesReader(w, r.Body, limit+formRoom)
+			// A refusal is answered before the file is read: the rest is, or the browser sees a cut connection instead.
+			defer func() { _, _ = io.Copy(io.Discard, r.Body) }()
+			in, err := fileDraft(r, name)
+			if err != nil {
+				a.fail(w, err)
+				return
+			}
+			send(w, r, in)
 		}
-		send(w, r, in)
-	})
+	}
+	mux.HandleFunc("POST /api/channels/{id}/pictures", upload("picture", domain.MaxPictureBytes, messages.PictureTime))
+	mux.HandleFunc("POST /api/channels/{id}/files", upload("file", m.MaxFile(), messages.FileTime))
+	serve := func(w http.ResponseWriter, r *http.Request, f io.ReadSeekCloser) {
+		defer f.Close()
+		h := w.Header()
+		h.Set("ETag", `"`+r.PathValue("msg")+`"`)
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		http.ServeContent(w, r, "", time.Time{}, f)
+	}
 	mux.HandleFunc("GET /api/channels/{id}/pictures/{msg}", func(w http.ResponseWriter, r *http.Request) {
 		p, f, err := m.Picture(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
-		defer f.Close()
-		h := w.Header()
-		h.Set("Content-Type", p.Type)
+		w.Header().Set("Content-Type", p.Type)
 		// Kept by the browser, but asked for each time: gone from the channel, or its reader, it shows no more.
-		h.Set("Cache-Control", "private, no-cache")
-		h.Set("ETag", `"`+r.PathValue("msg")+`"`)
-		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		http.ServeContent(w, r, "", time.Time{}, f)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		serve(w, r, f)
+	})
+	mux.HandleFunc("GET /api/channels/{id}/files/{msg}", func(w http.ResponseWriter, r *http.Request) {
+		file, f, err := m.File(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		// Whatever it is, it is saved, never opened in the app's origin: a page or an SVG would run there as the reader.
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+		w.Header().Set("Cache-Control", "private, no-store")
+		serve(w, r, f)
 	})
 }
 
-// pictureDraft reads a form of two parts, in order: message, its JSON, and picture, the file, left to be streamed.
-func pictureDraft(r *http.Request) (d messages.Draft, err error) {
+// fileDraft reads a form of two parts, in order: message, its JSON, and kind (picture or file), the file, left to be
+// streamed.
+func fileDraft(r *http.Request, kind string) (d messages.Draft, err error) {
 	form, err := r.MultipartReader()
 	if err != nil {
 		return d, accountshttp.ErrBody
@@ -67,10 +92,15 @@ func pictureDraft(r *http.Request) (d messages.Draft, err error) {
 	if err := dec.Decode(&d); err != nil {
 		return d, accountshttp.ErrBody
 	}
-	picture := part("picture")
-	if picture == nil {
+	file := part(kind)
+	switch {
+	case file == nil:
 		return d, accountshttp.ErrBody
+	case kind == "picture":
+		d.Picture = file
+	default:
+		// Browsers write a quote in a name as %22, and nothing else so.
+		d.File, d.FileName = file, strings.ReplaceAll(file.FileName(), "%22", `"`)
 	}
-	d.Picture = picture
 	return d, nil
 }

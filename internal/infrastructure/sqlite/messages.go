@@ -22,7 +22,7 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name, coalesce(u.picture, '') AS author_picture").
 		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
-		ColumnExpr("r.gif IS NOT NULL AS reply_gif, r.picture IS NOT NULL AS reply_has_picture").
+		ColumnExpr("r.gif IS NOT NULL AS reply_gif, r.picture IS NOT NULL AS reply_has_picture, coalesce(r.file ->> 'name', '') AS reply_file").
 		ColumnExpr(reactionsOf).
 		Join("JOIN channels AS ch ON ch.id = msg.channel_id").
 		Join("LEFT JOIN users AS u ON u.id = msg.author_id").
@@ -46,6 +46,13 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 		}
 		row.Picture = string(b)
 	}
+	if m.File != nil {
+		b, err := json.Marshal(m.File)
+		if err != nil {
+			return nil, err
+		}
+		row.File = string(b)
+	}
 	if m.ReplyTo != nil {
 		row.ReplyTo = m.ReplyTo.ID
 	}
@@ -53,13 +60,13 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 			return foreignKey(err)
 		}
-		var in bool // still: a picture may take minutes to come
+		var in bool // still: a file may take minutes to come
 		if err := tx.NewRaw("SELECT "+memberOf(""), m.AuthorID, m.ChannelID).Scan(ctx, &in); err != nil {
 			return mapErr(err)
 		} else if !in {
 			return domain.ErrNotFound
 		}
-		if m.Picture != nil {
+		if m.Picture != nil || m.File != nil {
 			if err := affected(tx.ExecContext(ctx, "DELETE FROM loose_pictures WHERE id = ?", m.ID)); err != nil {
 				return err
 			}
@@ -163,7 +170,7 @@ func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string,
 // go with it.
 func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, deleted_at = ?", now()).
+		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, file = NULL, deleted_at = ?", now()).
 			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
 			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by, channelID).Exec(ctx)); err != nil {
 			return err
@@ -177,7 +184,7 @@ func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (re
 // eraseMessagesOf empties the user's messages and forgets they wrote them, in the transaction deleting their account,
 // which messages.author_id refuses otherwise.
 func eraseMessagesOf(ctx context.Context, tx bun.Tx, userID string) error {
-	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
+	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, file = NULL, author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
 		Where("author_id = ?", userID).Exec(ctx)
 	return mapErr(err)
 }

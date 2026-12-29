@@ -23,6 +23,15 @@ func postPicture(t *testing.T, s *Store, channel, author, body string) string {
 	return m.ID
 }
 
+// postFile is postPicture with another file.
+func postFile(t *testing.T, s *Store, channel, author, body string) string {
+	t.Helper()
+	m := domain.Message{ID: ids.New(), ChannelID: channel, AuthorID: author, Nonce: ids.New(), Body: body, File: &domain.File{Name: "plan.pdf", Size: 7}}
+	isKind(t, "note the file", s.AddLoosePicture(context.Background(), m.ID, time.Now().Add(time.Hour)), nil)
+	isKind(t, "post", create(s, m), nil)
+	return m.ID
+}
+
 // loose are the files to remove now.
 func loose(t *testing.T, s *Store) []string {
 	t.Helper()
@@ -73,7 +82,27 @@ func TestPictureMessages(t *testing.T) {
 	}
 }
 
-// Whatever takes a message away gives its picture's file up: deleting it, its channel, its community, its author's
+func TestFileMessages(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana := newUser(t, s, "Ana")
+	gen := general(t, s, newCommunity(t, s, ana))
+	id := postFile(t, s, gen, ana, "")
+	if m, err := s.Message(ctx, ana, gen, id); err != nil || m.File == nil || *m.File != (domain.File{Name: "plan.pdf", Size: 7}) || m.Picture != nil {
+		t.Fatalf("message %+v, %v", m, err)
+	}
+	re := post(t, s, gen, ana, "thanks", id)
+	if m, err := s.Message(ctx, ana, gen, re); err != nil || m.ReplyTo.File != "plan.pdf" || m.File != nil {
+		t.Errorf("reply %+v, %v", m, err)
+	}
+	if n := count(t, s, "loose_pictures", "1 = ?", 1); n != 0 {
+		t.Errorf("%d notes left once the message holds its file", n)
+	}
+	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), File: &domain.File{Name: "x"}}
+	isKind(t, "a file swept", create(s, m), domain.ErrNotFound)
+}
+
+// Whatever takes a message away gives its picture or its file up: deleting it, its channel, its community, its author's
 // account by any way, and a conversation no one is left in.
 func TestPicturesGo(t *testing.T) {
 	ctx := context.Background()
@@ -96,10 +125,14 @@ func TestPicturesGo(t *testing.T) {
 			gen := general(t, s, club)
 			member(t, s, club, bo, ana)
 			id := postPicture(t, s, gen, ana, "")
+			file := postFile(t, s, gen, ana, "")
 			post(t, s, gen, ana, "text", "")
+			if name == "message" {
+				isKind(t, "the file's", del(s, club, gen, ana, bo, file), nil)
+			}
 			isKind(t, name, del(s, club, gen, ana, bo, id), nil)
-			if got := loose(t, s); !slices.Equal(got, []string{id}) {
-				t.Errorf("to remove: %v, want %s", got, id)
+			if got := loose(t, s); !slices.Equal(got, []string{id, file}) { // ids sort by when they were made
+				t.Errorf("to remove: %v, want %s and %s", got, id, file)
 			}
 		})
 	}

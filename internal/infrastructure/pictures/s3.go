@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	// answerTime is how long the bucket may take to start answering, callTime to take a file or remove one.
+	// answerTime is how long the bucket may take to start answering, callTime to take a picture or remove a file.
 	answerTime = 15 * time.Second
 	callTime   = 2 * time.Minute
+	// fileTime is callTime for a file, larger than any picture.
+	fileTime = 10 * time.Minute
 )
 
 // S3Config is where the bucket is.
@@ -60,10 +62,24 @@ func (s *s3) Save(ctx context.Context, id string, r io.Reader) (domain.Picture, 
 	if err != nil {
 		return p, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTime)
+	return p, s.move(ctx, id, p.Type, callTime)
+}
+
+func (s *s3) SaveFile(ctx context.Context, id string, r io.Reader, limit int64) (int64, error) {
+	size, err := s.disk.SaveFile(ctx, id, r, limit)
+	if err != nil {
+		return size, err
+	}
+	return size, s.move(ctx, id, "application/octet-stream", fileTime)
+}
+
+// move puts the file id in the bucket, taking limit at most, and off the disk whether it got there or not.
+func (s *s3) move(ctx context.Context, id, contentType string, limit time.Duration) error {
+	put, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	_, err = s.cl.FPutObject(ctx, s.bucket, key(id), s.disk.path(id), minio.PutObjectOptions{ContentType: p.Type})
-	return p, errors.Join(err, s.disk.Remove(ctx, id))
+	// In one request: in parts, a bucket keeps those of an upload cut short, out of kipitchat's sight.
+	_, err := s.cl.FPutObject(put, s.bucket, key(id), s.disk.path(id), minio.PutObjectOptions{ContentType: contentType, DisableMultipart: true})
+	return errors.Join(err, s.disk.Remove(ctx, id))
 }
 
 func (s *s3) Open(ctx context.Context, id string) (io.ReadSeekCloser, error) {

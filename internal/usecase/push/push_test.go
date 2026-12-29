@@ -248,6 +248,19 @@ func TestPicturePush(t *testing.T) {
 	}
 }
 
+// A message with a file says its name, before its text.
+func TestFilePush(t *testing.T) {
+	for body, want := range map[string][2]string{"": {"plan.pdf", "plan.pdf"}, "look": {"plan.pdf: look", "plan.pdf : look"}} {
+		for i, lang := range []string{"en", "fr"} {
+			tg := target("bo", "bo/1", lang)
+			tg.Body, tg.File = body, "plan.pdf"
+			if got := notice(tg).Body; got != want[i] {
+				t.Errorf("%s: %q, want %q", lang, got, want[i])
+			}
+		}
+	}
+}
+
 // A call pushes who calls, in the other's language, unless they are looking at the conversation.
 func TestCall(t *testing.T) {
 	s, subs, sender, _ := newService(func(user, _ string) bool { return user == "cy" })

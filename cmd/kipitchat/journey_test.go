@@ -104,7 +104,7 @@ func (a *testApp) restarted(t *testing.T, set func(*config.Config)) *testApp {
 
 func serveStore(t *testing.T, st *sqlite.Store, dataDir string, set func(*config.Config)) *testApp {
 	t.Helper()
-	cfg := config.Config{DataDir: dataDir, SetupToken: setupToken, AppURL: "http://kipitchat.test", SecretKey: "journey secret key", AdminMFA: true}
+	cfg := config.Config{DataDir: dataDir, SetupToken: setupToken, AppURL: "http://kipitchat.test", SecretKey: "journey secret key", MaxFile: 1 << 20, AdminMFA: true}
 	set(&cfg)
 	pushes := &fakePush{gone: map[string]bool{}}
 	w, err := wire(t.Context(), cfg, st, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))

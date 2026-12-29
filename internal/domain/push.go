@@ -98,6 +98,8 @@ type PushTarget struct {
 	Body          string
 	// Picture is whether the message has one.
 	Picture bool
+	// File is the name of its file, "" without one.
+	File string
 	// Call is a call from AuthorName rather than a message.
 	Call bool
 }

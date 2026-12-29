@@ -109,6 +109,9 @@ var ownRoutes = map[string]access{
 	// Pictures: as the messages they are in (journey_pictures_test.go).
 	"POST /api/channels/{id}/pictures":      member,
 	"GET /api/channels/{id}/pictures/{msg}": member,
+	// Files: likewise (journey_files_test.go).
+	"POST /api/channels/{id}/files":      member,
+	"GET /api/channels/{id}/files/{msg}": member,
 	// Unreads: yours, in the communities you are a member of; another's channel or message is not found
 	// (journey_unreads_test.go).
 	"GET /api/unreads":                 member,

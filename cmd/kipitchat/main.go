@@ -122,7 +122,7 @@ type wired struct {
 	wait func()
 	// sync pulls kipitid's changes now, nil when not connected to it.
 	sync func(context.Context) error
-	// sweep removes the files of the pictures gone now, rather than within a minute.
+	// sweep removes the pictures and files gone now, rather than within a minute.
 	sweep func(context.Context) error
 }
 
@@ -290,9 +290,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 			SecretKey: s.SecretAccessKey, Region: s.Region}, disk); err != nil {
 			return wired{}, err
 		}
-		log.Info("pictures in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
+		log.Info("pictures and files in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
 	}
-	ms := messages.NewService(st, st, st, cs, ds, gs, store, st)
+	ms := messages.NewService(st, st, st, cs, ds, gs, store, st, cfg.MaxFile)
 	go ms.Run(ctx, log)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {

@@ -127,6 +127,22 @@ func TestAuditRetention(t *testing.T) {
 	}
 }
 
+// Files are 25 MB at most unless told otherwise; 0 turns them off, and what can't be read stops the start.
+func TestMaxFile(t *testing.T) {
+	for set, want := range map[string]int64{"": 25 << 20, "100": 100 << 20, "0": 0} {
+		t.Setenv("KIPITCHAT_MAX_FILE_MB", set)
+		if c, err := Load(); err != nil || c.MaxFile != want {
+			t.Errorf("%q: %d, %v", set, c.MaxFile, err)
+		}
+	}
+	for _, bad := range []string{"-1", "25MB", "1025"} {
+		t.Setenv("KIPITCHAT_MAX_FILE_MB", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
 func TestLoadS3(t *testing.T) {
 	if c, err := Load(); err != nil || c.S3 != nil {
 		t.Errorf("no endpoint: %+v, %v", c.S3, err)

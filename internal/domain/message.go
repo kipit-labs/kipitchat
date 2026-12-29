@@ -18,10 +18,11 @@ type Message struct {
 	AuthorPicture string `json:"author_picture,omitempty"`
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
 	Nonce string `json:"-"`
-	// Body is "" for a GIF message, maybe for one with a picture, and once deleted.
+	// Body is "" for a GIF message, maybe for one with a picture or a file, and once deleted.
 	Body    string   `json:"body"`
 	GIF     *GIF     `json:"gif"`
 	Picture *Picture `json:"picture"`
+	File    *File    `json:"file"`
 	ReplyTo *Reply   `json:"reply_to"`
 	// Reactions are oldest first.
 	Reactions []Reaction `json:"reactions,omitempty"`
@@ -53,13 +54,15 @@ type Reply struct {
 	GIF bool `json:"gif"`
 	// Picture says the message replied to has a picture.
 	Picture bool `json:"picture"`
+	// File is the name of its file, "" without one.
+	File string `json:"file"`
 }
 
 // MessageRepository keeps the messages. Each call names the channel, and who asks: a message of another channel is not
 // found, nor is one of a channel they aren't in.
 type MessageRepository interface {
 	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members who didn't block its author, whom it
-	// returns, and read by its author; ErrConflict when its author already sent one with its nonce, ErrNotFound when they are no longer in the channel. The file of its picture
+	// returns, and read by its author; ErrConflict when its author already sent one with its nonce, ErrNotFound when they are no longer in the channel. The file it holds
 	// is its own from then on: ErrNotFound when it was to be removed already (PictureRepository).
 	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.

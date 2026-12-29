@@ -29,6 +29,15 @@ func (f *fakePictures) Save(_ context.Context, id string, r io.Reader) (domain.P
 	return domain.Picture{Type: "image/png", Width: 4, Height: 3}, nil
 }
 
+func (f *fakePictures) SaveFile(_ context.Context, id string, r io.Reader, limit int64) (int64, error) {
+	b, err := io.ReadAll(r)
+	if int64(len(b)) > limit {
+		return 0, domain.ErrFileTooBig
+	}
+	f.files[id] = string(b)
+	return int64(len(b)), err
+}
+
 func (f *fakePictures) Open(_ context.Context, id string) (io.ReadSeekCloser, error) {
 	b, ok := f.files[id]
 	if !ok {
