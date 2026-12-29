@@ -226,16 +226,17 @@ export function CallFailed({ className }: { className: string }) {
   );
 }
 
-/** The call, docked at the foot of the channel list or the page: where it is, and its controls; or why it failed. */
-export function VoiceBar() {
+/** The call, docked at the foot of the channel list or the page: where it is, and its controls; or why it failed. As a
+ * strip, on phones, over an open channel, which hides that list. Nothing on the call's own page, which has them. */
+export function VoiceBar({ strip }: { strip?: boolean }) {
   const { t } = useTranslation();
   const { channel: open } = useParams();
   const [s] = useCall();
-  if (s.error && s.at !== open) return <CallFailed className="m-2" />;
-  if (!s.channel) return null;
+  if (s.error && s.at !== open) return <CallFailed className={`m-2 ${strip ? "shrink-0 lg:hidden" : ""}`} />;
+  if (!s.channel || s.channel === open) return null;
   return (
-    <section aria-label={t("voice.bar")} className="shrink-0 space-y-2 border-t p-2">
-      <Link to={s.community ? `/c/${s.community}/${s.channel}` : `/d/${s.channel}`} className="block px-1 text-sm hover:underline">
+    <section aria-label={t("voice.bar")} className={`shrink-0 p-2 ${strip ? "flex items-center gap-2 border-b lg:hidden" : "space-y-2 border-t"}`}>
+      <Link to={s.community ? `/c/${s.community}/${s.channel}` : `/d/${s.channel}`} className="block min-w-0 flex-1 px-1 text-sm hover:underline">
         <span className="block truncate font-medium">{s.name}</span>
         <span className={`block text-xs ${s.status === "connected" ? "text-success" : "text-muted-foreground"}`}>{t(`voice.${s.status}`)}</span>
       </Link>

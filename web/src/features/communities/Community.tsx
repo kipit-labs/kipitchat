@@ -139,6 +139,7 @@ export function Community() {
         <VoiceBar />
       </section>
       <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+        <VoiceBar strip />
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
           <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
             <Link to={`/c/${c.id}`} aria-label={t("community.backToChannels")}>
