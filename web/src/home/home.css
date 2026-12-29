@@ -1,6 +1,7 @@
 /* Standalone stylesheet of the prerendered home page: it scans the home sources and the few app pieces they draw
    with, so it doesn't ship the app's utilities. */
 @import "tailwindcss" source(none);
+@import "@kipit-labs/kipitidy/critter.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/bricolage-grotesque";
 @source "./";
@@ -96,5 +97,15 @@
 @media (prefers-reduced-motion: reduce) {
   .arrive {
     animation: none;
+  }
+}
+
+/* The kit's critters turn dark with the `.dark` class; this page follows the system without one. */
+@media (prefers-color-scheme: dark) {
+  .critter {
+    --critter-skin: var(--critter);
+  }
+  .critter-tile {
+    fill: color-mix(in srgb, var(--critter) 17%, #101014);
   }
 }
