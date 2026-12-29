@@ -35,7 +35,7 @@ type PreviewRepository interface {
 	// SavePreview gives message m its preview until due, its picture's file no longer loose: ErrNotFound when the
 	// message is gone, or its body no longer m's.
 	SavePreview(ctx context.Context, m Message, p Preview, due time.Time) error
-	// RemovePreview has by, its author still in the channel, take the message's preview away: ErrNotFound when it has none.
+	// RemovePreview has by, its author, take the message's preview away, in the channel still or just taken out: ErrNotFound when it has none.
 	RemovePreview(ctx context.Context, channelID, id, by string) error
 	// DropPreviews removes the previews due by now.
 	DropPreviews(ctx context.Context) error

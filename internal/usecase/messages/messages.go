@@ -251,7 +251,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	link := Link(b)
 	if link == Link(m.Body) { // its preview stays, or stays away once removed
 		link = ""
-	} else if err := s.repo.RemovePreview(ctx, channelID, id, me); err != nil && !domain.IsKind(err, domain.ErrNotFound) {
+	} else if err := s.repo.RemovePreview(context.WithoutCancel(ctx), channelID, id, me); err != nil && !domain.IsKind(err, domain.ErrNotFound) {
 		return domain.Message{}, err
 	}
 	m, err = s.saved(ctx, channelID, id)

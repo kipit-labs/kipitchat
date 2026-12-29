@@ -161,6 +161,46 @@ func TestJourneySavedAsTakenOut(t *testing.T) {
 	}
 }
 
+// An edit takes its link away just as its author is taken out: the link's preview goes too.
+func TestJourneyPreviewEditedAsTakenOut(t *testing.T) {
+	p := newPeople(t)
+	den := privateChannel(t, p.owner, p.id, "text")
+	p.put(t, den, p.memberID, true)
+	m := say(t, p.member, den, "https://example.com/oops", "")
+	st := takingOut{p.app.st, t, p.ownerID}
+	if err := st.SavePreview(t.Context(), domain.Message{ID: m.ID, ChannelID: den, Body: m.Body}, domain.Preview{URL: m.Body, Title: "Oops"}, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	s := messages.NewService(st, st, st, communities.NewService(st), directs.NewService(st), gifs.NewService(nil, nil), nil, st, 0)
+	if out, err := s.Edit(t.Context(), p.memberID, den, m.ID, "never mind"); err != nil || out.Preview != nil {
+		t.Errorf("edited to %q, its preview: %+v, %v", out.Body, out.Preview, err)
+	}
+}
+
+// deleting deletes the author's account right after their message is saved, before it is read back.
+type deleting struct {
+	*sqlite.Store
+	t *testing.T
+}
+
+func (s deleting) CreateMessage(ctx context.Context, m domain.Message, to []string) ([]string, error) {
+	got, err := s.Store.CreateMessage(ctx, m, to)
+	if e := s.DeleteUser(ctx, m.AuthorID); e != nil {
+		s.t.Error(e)
+	}
+	return got, err
+}
+
+// A message deleted before it was told isn't told as new.
+func TestJourneySavedAsDeleted(t *testing.T) {
+	p := newPeople(t)
+	st := deleting{p.app.st, t}
+	s := messages.NewService(st, st, st, communities.NewService(st), directs.NewService(st), gifs.NewService(nil, nil), nil, st, 0)
+	if m, created, err := s.Send(t.Context(), p.memberID, general(t, p.owner, p.id), messages.Draft{Nonce: "n", Body: "bye"}); created || !domain.IsKind(err, domain.ErrNotFound) {
+		t.Errorf("told as new: %+v, %v", m, err)
+	}
+}
+
 // An admin who added themselves stays in once demoted: who is in the channel tells it beforehand.
 func TestJourneyPrivateChannelAdminAdded(t *testing.T) {
 	p := newPeople(t)

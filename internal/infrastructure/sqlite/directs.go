@@ -133,9 +133,11 @@ func moveDirects(ctx context.Context, tx bun.Tx, ds []directRow, from, to string
 }
 
 // mergeDirect moves conversation from's messages to to, and how far they were read, then deletes from: message ids are
-// in time order, so they fall in place.
+// in time order, so they fall in place. One whose nonce its author used in to as well gets another: nothing sends it again.
 func mergeDirect(ctx context.Context, tx bun.Tx, from, to string) error {
 	for _, q := range []*bun.RawQuery{
+		tx.NewRaw(`UPDATE messages SET nonce = hex(randomblob(40)) WHERE channel_id = ? AND EXISTS (SELECT 1 FROM messages AS o
+			WHERE o.author_id = messages.author_id AND o.channel_id = ? AND o.nonce = messages.nonce)`, from, to),
 		tx.NewRaw("UPDATE messages SET channel_id = ? WHERE channel_id = ?", to, from),
 		tx.NewRaw("UPDATE mentions SET channel_id = ? WHERE channel_id = ?", to, from),
 		tx.NewRaw(`INSERT INTO read_states (user_id, channel_id, last_read_id) SELECT user_id, ?, last_read_id FROM read_states WHERE channel_id = ?

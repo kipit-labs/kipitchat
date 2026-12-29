@@ -116,7 +116,7 @@ func (s *Store) Message(ctx context.Context, me, channelID, id string) (domain.M
 
 func (s *Store) SavedMessage(ctx context.Context, channelID, id string) (domain.Message, error) {
 	var r messageRow
-	err := s.messages(&r).Where("msg.id = ? AND msg.channel_id = ?", id, channelID).Scan(ctx)
+	err := s.messages(&r).Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).Scan(ctx)
 	return r.domain(), mapErr(err)
 }
 
