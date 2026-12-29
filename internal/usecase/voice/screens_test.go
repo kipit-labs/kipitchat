@@ -122,9 +122,9 @@ func TestScreenLimits(t *testing.T) {
 		}
 	}
 	watched.Ended(domain.ErrScreenSlow)
-	shared.Ended(domain.ErrICEFailed)
-	shared.Ended(domain.ErrICEFailed) // late: nothing
-	if got := ana.told(); got != "2 end: "+domain.ErrScreenSlow.Error()+", 1 end: "+domain.ErrICEFailed.Error() {
+	shared.Ended(domain.ErrScreenFailed)
+	shared.Ended(domain.ErrScreenFailed) // late: nothing
+	if got := ana.told(); got != "2 end: "+domain.ErrScreenSlow.Error()+", 1 end: "+domain.ErrScreenFailed.Error() {
 		t.Errorf("told %q", got)
 	}
 	f.screens(t, "ended", 1, 0)

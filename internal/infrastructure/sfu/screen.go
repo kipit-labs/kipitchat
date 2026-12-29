@@ -163,7 +163,7 @@ func (s *SFU) openScreen(c *screen) error {
 	s.screens.open[c.id] = c
 	c.timer = time.AfterFunc(s.o.ConnectTimeout, func() {
 		if !c.connected.Load() {
-			s.endScreen(c, domain.ErrICEFailed)
+			s.endScreen(c, domain.ErrScreenFailed)
 		}
 	})
 	s.screens.mu.Unlock()
@@ -175,7 +175,7 @@ func (s *SFU) openScreen(c *screen) error {
 				s.watching(c)
 			}
 		case webrtc.PeerConnectionStateFailed:
-			s.endScreen(c, domain.ErrICEFailed)
+			s.endScreen(c, domain.ErrScreenFailed)
 		default:
 		}
 	})

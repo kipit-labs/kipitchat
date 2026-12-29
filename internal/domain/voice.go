@@ -23,6 +23,8 @@ type Participant struct {
 var (
 	ErrICEFailed = Coded(ErrInvalid, "voice_ice_failed", "the call couldn't connect, or lost its connection")
 	ErrNoMedia   = Coded(ErrInvalid, "voice_no_media", "no sound came from your microphone for too long")
+	// ErrScreenFailed ends a screen, shared or watched, whose own connection failed: the call goes on.
+	ErrScreenFailed = Coded(ErrInvalid, "screen_failed", "the screen couldn't connect, or lost its connection")
 	// ErrScreenSlow ends the watching of a screen on a link too poor for it: the voices go on.
 	ErrScreenSlow = Coded(ErrInvalid, "screen_slow", "your connection is too slow to watch this screen")
 )
@@ -49,7 +51,7 @@ type PeerEvents struct {
 type ScreenEvents struct {
 	// Offer is the SDP offer for its client to answer, the only one.
 	Offer func(sdp string)
-	// Ended is the SFU closing it on its own (ErrICEFailed, ErrScreenSlow), called on a goroutine of its own.
+	// Ended is the SFU closing it on its own (ErrScreenFailed, ErrScreenSlow), called on a goroutine of its own.
 	Ended func(err error)
 }
 

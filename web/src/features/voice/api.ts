@@ -17,6 +17,8 @@ export type Participant = {
   talking: boolean;
   /** Calling the other person of the conversation, who hasn't answered yet. */
   ringing: boolean;
+  /** Sharing their screen, which the others of the call may watch. */
+  sharing: boolean;
 };
 
 /** Under the community's key, so leaving it or a drop refetches it with the rest. */

@@ -190,6 +190,58 @@ test.describe("voice", () => {
   });
 
   // At phone size the call's controls fit, push-to-talk a wide button to hold.
+  // Ana shares her screen: Bo, on a phone, in French, is told and chooses to watch it; it plays, and ends for him when he
+  // stops, then when she does. Someone who hasn't chosen to watch asks for nothing.
+  test("a screen shared in a call", async ({ page, account: _, bo }) => {
+    await bo.setViewportSize({ width: 390, height: 844 });
+    await bo.addInitScript(() => Reflect.deleteProperty(MediaDevices.prototype, "getDisplayMedia")); // as on a phone
+    const frames: string[] = [];
+    bo.on("websocket", (ws) => ws.on("framereceived", (f) => frames.push(String(f.payload))));
+    expect((await bo.request.patch("/api/me", { data: { language: "fr" } })).ok(), "French").toBeTruthy();
+    await lounge(page, bo);
+    const share = controls(page).getByRole("button", { name: "Share your screen" });
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await expect(share).toBeEnabled();
+    await bo.getByRole("button", { name: "Rejoindre le vocal" }).click();
+    const boControls = bo.getByRole("group", { name: "Commandes de l'appel" });
+    await expect(boControls.getByRole("button", { name: "Quitter le vocal" })).toBeVisible();
+    await expect(boControls.getByRole("button", { name: "Partager votre écran" })).toHaveCount(0);
+
+    await share.click();
+    await expect(share).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("You're sharing your screen.")).toBeVisible();
+    await expect(bo.getByRole("status").filter({ hasText: "Ana partage son écran" })).toBeAttached();
+    const watch = bo.getByRole("button", { name: "Regarder l'écran de Ana" });
+    await expect(watch).toBeEnabled();
+    expect(frames.filter((f) => f.includes("screen.offer")), "offered before asking").toHaveLength(0);
+
+    await watch.click();
+    const screen = bo.getByRole("figure", { name: "Écran de Ana" });
+    await expect.poll(() => screen.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 15_000 }).toBeGreaterThan(300);
+    await expect(screen.getByText("En attente de l'image…")).toBeHidden();
+    expect(await bo.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll").toBe(true);
+    await screen.getByRole("button", { name: "Plein écran" }).click();
+    await expect.poll(() => bo.evaluate(() => document.fullscreenElement?.tagName)).toBe("VIDEO");
+    await bo.evaluate(() => document.exitFullscreen());
+    await screen.getByRole("button", { name: "Ne plus regarder" }).click();
+    await expect(screen).toHaveCount(0);
+
+    await watch.click();
+    await expect.poll(() => screen.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 15_000 }).toBeGreaterThan(300);
+    await page.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(screen).toHaveCount(0);
+    await expect(watch).toHaveCount(0);
+    await expect(share).toHaveAttribute("aria-pressed", "false");
+
+    // Leaving the call ends her screen too.
+    await share.click();
+    await expect(watch).toBeEnabled();
+    await controls(page).getByRole("button", { name: "Leave voice" }).click();
+    await expect(watch).toHaveCount(0);
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await expect(share).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("a call at phone size", async ({ page, account: _, bo }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await lounge(page, bo);

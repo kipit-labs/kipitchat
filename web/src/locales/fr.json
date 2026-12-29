@@ -101,6 +101,7 @@
     "joined": "{{name}} est arrivé·e",
     "left": "{{name}} est parti·e",
     "isTalking": "{{name}} parle",
+    "isSharing": "{{name}} partage son écran",
     "dismiss": "Fermer",
     "errors": {
       "permission": "L'accès au micro a été refusé. Autorisez-le dans les réglages du site du navigateur, puis rejoignez à nouveau.",
@@ -108,6 +109,19 @@
       "device_lost": "Le micro a été débranché : vous avez quitté l'appel.",
       "unsupported": "Ce navigateur ne peut pas passer d'appels vocaux."
     }
+  },
+  "screen": {
+    "share": "Partager votre écran",
+    "sharing": "partage son écran",
+    "yours": "Vous partagez votre écran. Les personnes de l'appel peuvent choisir de le regarder.",
+    "stop": "Arrêter le partage",
+    "watch": "Regarder l'écran",
+    "watchOf": "Regarder l'écran de {{name}}",
+    "of": "Écran de {{name}}",
+    "loading": "En attente de l'image…",
+    "fullScreen": "Plein écran",
+    "close": "Ne plus regarder",
+    "noScreen": "Le navigateur ou le système n'a pas permis de partager l'écran. Vérifiez leurs réglages, puis réessayez."
   },
   "calls": {
     "call": "Appeler {{name}}",
@@ -280,6 +294,7 @@
     "gifs_unavailable": "Les GIF sont injoignables pour le moment. Réessayez plus tard.",
     "friend_not_linked": "Les amis sont gérés par kipitid, et l'un de vous ne s'est pas encore connecté avec.",
     "not_friends": "Vous ne pouvez vous écrire que tant que vous êtes amis.",
+    "screen_failed": "L'écran n'a pas pu se connecter, ou a perdu sa connexion. L'appel continue.",
     "screen_slow": "Votre connexion est trop lente pour cet écran : vous ne le regardez plus. L'appel continue.",
     "screens_off": "On ne peut pas partager d'écran sur ce serveur.",
     "screens_full": "Trop d'écrans sont partagés sur ce serveur. Réessayez quand l'un d'eux s'arrête.",

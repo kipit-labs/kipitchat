@@ -1,4 +1,4 @@
-import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, ScreenShare, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
@@ -18,11 +18,12 @@ import { useAnnouncer } from "./announcer";
 import { useVoice, type Participant } from "./api";
 import { callError } from "./errors";
 import { MicrophoneButton } from "./MicrophonePanel";
+import { ShareToggle, Stage, WatchButton } from "./Screen";
 import { useCall } from "./useCall";
 
-/** A person in voice as a screen reader says it: their name, then whether they talk, are muted or deafened. */
+/** A person in voice as a screen reader says it: their name, then whether they talk, share their screen, are muted or deafened. */
 function describe(t: TFunction, p: Participant) {
-  const state = [p.talking && t("voice.talking"), p.deafened ? t("voice.deafened") : p.muted && t("voice.muted")];
+  const state = [p.talking && t("voice.talking"), p.sharing && t("screen.sharing"), p.deafened ? t("voice.deafened") : p.muted && t("voice.muted")];
   return [p.name, ...state.filter(Boolean)].join(", ");
 }
 
@@ -75,6 +76,7 @@ export function VoicePeople({ community, channel }: { community: string; channel
         <li key={p.user_id} aria-label={describe(t, p)} className={`flex items-center gap-2.5 text-sm ${p.talking ? "text-foreground" : "text-muted-foreground"}`}>
           <Avatar p={p} className="size-5" glow="shadow-[0_0_6px_2px_var(--success)]" />
           <span className="flex-1 truncate">{p.name}</span>
+          {p.sharing && <ScreenShare className="size-3.5 text-success" aria-hidden />}
           <StateIcon p={p} className="size-3.5" />
         </li>
       ))}
@@ -94,6 +96,7 @@ export function People({ people, label, className }: { people: Participant[]; la
             <span className="truncate">{p.name}</span>
             <StateIcon p={p} className="size-4 shrink-0 text-muted-foreground" />
           </span>
+          <WatchButton p={p} />
         </li>
       ))}
     </ul>
@@ -135,6 +138,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
           <Loading />
         ) : people.length ? (
           <>
+            {here && <Stage people={people} />}
             <p className="mb-4 text-sm text-muted-foreground">{t("voice.inChannel", { count: people.length })}</p>
             <People people={people} label={t("voice.people")} className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-4" />
           </>
@@ -159,7 +163,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
   );
 }
 
-/** Mute, deafen, the microphone's panel and leave: in the channel's page and in the bar. */
+/** Mute, deafen, share a screen, the microphone's panel and leave: in the channel's page and in the bar. */
 function Controls({ size }: { size?: "sm" }) {
   const { t } = useTranslation();
   const [s, call] = useCall();
@@ -171,6 +175,7 @@ function Controls({ size }: { size?: "sm" }) {
       <Toggle variant="outline" size={size} aria-label={t("voice.deafen")} pressed={s.deafened} onPressedChange={(v) => call.deafen(v)}>
         {s.deafened ? <HeadphoneOff /> : <Headphones />}
       </Toggle>
+      <ShareToggle size={size} />
       <MicrophoneButton size={size} />
       <Button variant="destructive" size={size === "sm" ? "icon-sm" : "icon"} aria-label={t("voice.leave")} onClick={() => call.leave()}>
         <PhoneOff />
