@@ -38,8 +38,8 @@ func (r errReader) Read([]byte) (int, error) { return 0, r.err }
 
 // A disk that fills up while a file comes, or was full before it, refuses it, a picture too, and keeps nothing of it.
 func TestFullDisk(t *testing.T) {
-	real, free := freeSpace, uint64(keepFree+3<<20)
-	t.Cleanup(func() { freeSpace = real })
+	was, free := freeSpace, uint64(keepFree+3<<20)
+	t.Cleanup(func() { freeSpace = was })
 	freeSpace = func(string) (uint64, error) { free -= checkEvery; return free, nil }
 	d := Dir(t.TempDir())
 	if _, err := d.SaveFile(t.Context(), "a", bytes.NewReader(make([]byte, 1<<20)), 10<<20); err != nil {

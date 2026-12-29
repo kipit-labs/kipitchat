@@ -18,7 +18,7 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 
 **Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels, private ones too),
-messages (send, with a picture or not, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
+messages (send, with a picture, a file or neither, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
 small markdown, history and search), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
@@ -90,8 +90,9 @@ Environment variables, all optional:
 | Variable | Default | What |
 |---|---|---|
 | `KIPITCHAT_ADDR` | `:8080` | Listen address for the app and API. |
-| `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db` and `pictures/`, the pictures people send. Local disk only, never NFS/SMB. [Back up](#backups) both. |
-| `KIPITCHAT_S3_ENDPOINT` | none | An S3-compatible server (Garage, RustFS, MinIO, R2, AWS…), e.g. `http://garage:3900`: the pictures people send are then kept there, not in the data directory. See **Pictures in S3** below. |
+| `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db` and `pictures/`, the pictures and files people send. Local disk only, never NFS/SMB. [Back up](#backups) both. |
+| `KIPITCHAT_MAX_FILE_MB` | `25` | How large a file other than a picture may be, `1024` at most; `0` takes no files but pictures (10 MB at most, whatever this says). A proxy in front must let as much through. See **Files and the disk** below. |
+| `KIPITCHAT_S3_ENDPOINT` | none | An S3-compatible server (Garage, RustFS, MinIO, R2, AWS…), e.g. `http://garage:3900`: the pictures and files people send are then kept there, not in the data directory. See **Pictures and files in S3** below. |
 | `KIPITCHAT_S3_BUCKET`, `KIPITCHAT_S3_REGION` | `kipitchat`, `us-east-1` | The bucket, which kipitchat doesn't create: keep it private. The region must be the server's own (`garage` for a default Garage). |
 | `KIPITCHAT_S3_ACCESS_KEY_ID`, `KIPITCHAT_S3_SECRET_ACCESS_KEY` | none | Required with an endpoint; they need to put, get and delete objects under `pictures/`, nothing else. |
 | `KIPITCHAT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -123,9 +124,13 @@ HTTPS; at an http one (localhost) they get a placeholder `mailto:` address, as A
 push over HTTPS (or localhost); on iPhone, in the app added to the home screen. Only the push services of Apple,
 Google, Mozilla and Microsoft are accepted.
 
-**Pictures in S3**: browsers never reach the bucket, kipitchat checks who may see a picture and passes it on. Each one
-is checked and cleaned in the data directory, then moved to the bucket: when that fails, so does the send. Turned on
-later, the pictures already in the data directory stay there and still show. Turned off again, those in the bucket no
+**Files and the disk**: files are kept as they are sent, with whatever they say of their author, and never expire: they
+go with their message. Each person sends 30 pictures and files per 10 minutes at most. Once less than 256 MB is left
+free on the data directory's disk, new ones are refused and the rest goes on: messages need little room.
+
+**Pictures and files in S3**: browsers never reach the bucket, kipitchat checks who may see a picture or a file and
+passes it on. Each one is made in the data directory first (a picture is checked and cleaned there), then moved to the bucket: when that fails, so does the send. Turned on
+later, those already in the data directory stay there and still show. Turned off again, those in the bucket no
 longer show, nor are they removed with their messages; copied from `pictures/` in the bucket to `pictures/` in the data
 directory, they show again.
 
@@ -221,10 +226,10 @@ comes back if kipitid still has it. A ban taken over when leaving stays until an
 
 ## Backups
 
-Everything is in `KIPITCHAT_DATA_DIR`: the database, `kipitchat.db`, and `pictures/`, the pictures people send, which
+Everything is in `KIPITCHAT_DATA_DIR`: the database, `kipitchat.db`, and `pictures/`, the pictures and files people send, which
 no copy of the database holds. Back up both, the database first (`sqlite3 kipitchat.db "VACUUM INTO 'copy.db'"` while
 it runs), then `pictures/`; its files never change, so new ones are enough. Without its file, a message says its
-picture is unavailable. With [S3](#configuration), the bucket is what to back up, and `pictures/` only if it holds some from before. The `kipitchat.db.pre-migrate-*` copies made before an upgrade hold no pictures either.
+picture is unavailable, or its file can't be downloaded. With [S3](#configuration), the bucket is what to back up, and `pictures/` only if it holds some from before. The `kipitchat.db.pre-migrate-*` copies made before an upgrade hold no pictures either.
 
 ## Architecture
 
@@ -246,7 +251,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
-    pictures/              the pictures' files on the local disk or in S3, without their metadata
+    pictures/              the pictures, without their metadata, and other files, on the local disk or in S3
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
@@ -267,7 +272,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 |---|---|---|---|
 | GET | `/` | none | The home page, or the app for the signed-in; `?lang=en` or `fr` keeps that language and comes back. |
 | GET | `/api/health` | none | 204 when up. |
-| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on. |
+| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, `max_file?` (bytes), true when the GIF picker is on. |
 | | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, changing the email, second factors, passkeys, sessions, invites, members, bans, the audit log. |
 | POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
 | GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |
@@ -302,7 +307,9 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | POST | `/api/channels/{id}/pictures` | member | Sends a message with a picture: a `multipart/form-data` of `message`, the JSON above without `gif` and whose `body` may be empty, then `picture`, the file. JPEG, PNG, WebP or GIF (`invalid_picture`), 10 MB (`picture_too_big`), 50 megapixels and 12 000 pixels a side (`picture_too_large`) at most; 30 per 10 minutes besides the messages' limits. Answers as above. |
 | GET | `/api/channels/{id}/pictures/{msg}` | member | The picture of a message, without the metadata it was sent with. |
-| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`, which may be empty beside a picture; a GIF can't be edited. |
+| POST | `/api/channels/{id}/files` | member | Sends a message with another file: as with a picture, the second part being `file`, with its name. `KIPITCHAT_MAX_FILE_MB` at most (`file_too_big` with `max_mb`; `files_off` at 0), counted with the pictures. Either is refused with `503` `disk_full` when the disk has no room left. The message has `file`: `{name, size}`. |
+| GET | `/api/channels/{id}/files/{msg}` | member | The file of a message, always as an attachment of type `application/octet-stream`. |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`, which may be empty beside a picture or a file; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
