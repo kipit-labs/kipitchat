@@ -15,11 +15,20 @@ import (
 // general is the id of the community's first channel.
 func general(t *testing.T, s *Store, community string) string {
 	t.Helper()
-	chs, err := s.Channels(context.Background(), community)
+	chs, err := s.Channels(context.Background(), ownerOf(t, s, community), community)
 	if err != nil || len(chs) == 0 {
 		t.Fatalf("channels = %v, %v", chs, err)
 	}
 	return chs[0].ID
+}
+
+func ownerOf(t *testing.T, s *Store, community string) string {
+	t.Helper()
+	c, err := s.Community(context.Background(), community)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.OwnerID
 }
 
 // post saves a message of author's in channel, replying to reply ("" for none), and returns its id.
@@ -49,11 +58,11 @@ func TestMessages(t *testing.T) {
 	member(t, s, club, ana, bo)
 
 	first := post(t, s, gen, ana, "hello", "")
-	m, err := s.Message(ctx, gen, first)
+	m, err := s.Message(ctx, ana, gen, first)
 	if err != nil || m.Body != "hello" || m.AuthorName != "Ana" || m.CommunityID != club || m.ReplyTo != nil || m.CreatedAt.IsZero() {
 		t.Fatalf("message = %+v, %v", m, err)
 	}
-	_, err = s.Message(ctx, elsewhere, first)
+	_, err = s.Message(ctx, ana, elsewhere, first)
 	isKind(t, "under another channel", err, domain.ErrNotFound)
 
 	// The nonce is the author's key: once only, and it finds the message again.
@@ -70,7 +79,7 @@ func TestMessages(t *testing.T) {
 		Body: "x", ReplyTo: &domain.Reply{ID: "nope"}}), domain.ErrNotFound)
 
 	reply := post(t, s, gen, bo, "hi Ana", first)
-	if m, _ := s.Message(ctx, gen, reply); m.ReplyTo == nil || m.ReplyTo.ID != first || m.ReplyTo.Body != "hello" ||
+	if m, _ := s.Message(ctx, ana, gen, reply); m.ReplyTo == nil || m.ReplyTo.ID != first || m.ReplyTo.Body != "hello" ||
 		m.ReplyTo.AuthorName != "Ana" || m.ReplyTo.AuthorID != ana || m.ReplyTo.Deleted {
 		t.Errorf("reply = %+v", m.ReplyTo)
 	}
@@ -78,7 +87,7 @@ func TestMessages(t *testing.T) {
 	post(t, s, elsewhere, cy, "not here", "")
 
 	page := func(before, after string, limit int) []string {
-		ms, err := s.Messages(ctx, gen, before, after, limit)
+		ms, err := s.Messages(ctx, ana, gen, before, after, limit)
 		isKind(t, "messages", err, nil)
 		var out []string
 		for _, m := range ms {
@@ -105,14 +114,14 @@ func TestMessages(t *testing.T) {
 	isKind(t, "edit, not the author", edit(s, gen, first, bo, "x"), domain.ErrNotFound)
 	isKind(t, "edit under another channel", edit(s, elsewhere, first, ana, "x"), domain.ErrNotFound)
 	isKind(t, "edit", edit(s, gen, first, ana, "hello all"), nil)
-	if m, _ := s.Message(ctx, gen, first); m.Body != "hello all" || m.EditedAt == nil {
+	if m, _ := s.Message(ctx, ana, gen, first); m.Body != "hello all" || m.EditedAt == nil {
 		t.Errorf("edited = %+v", m)
 	}
 	boSays := post(t, s, gen, bo, "bo's", "")
 	isKind(t, "kick bo", s.RemoveMember(ctx, club, bo, ana), nil)
 	isKind(t, "edit, kicked", edit(s, gen, boSays, bo, "x"), domain.ErrNotFound)
 	isKind(t, "delete, kicked", del(s, gen, boSays, bo), domain.ErrNotFound)
-	if m, _ := s.Message(ctx, gen, boSays); m.Body != "bo's" || m.AuthorName != "Bo" {
+	if m, _ := s.Message(ctx, ana, gen, boSays); m.Body != "bo's" || m.AuthorName != "Bo" {
 		t.Errorf("a kicked member's message stays: %+v", m)
 	}
 
@@ -132,7 +141,7 @@ func TestMessages(t *testing.T) {
 	}
 	// A reply to a deleted message says so.
 	late := post(t, s, gen, bo, "about third", third)
-	if m, _ := s.Message(ctx, gen, late); m.ReplyTo == nil || !m.ReplyTo.Deleted || m.ReplyTo.Body != "" {
+	if m, _ := s.Message(ctx, ana, gen, late); m.ReplyTo == nil || !m.ReplyTo.Deleted || m.ReplyTo.Body != "" {
 		t.Errorf("reply to deleted = %+v", m.ReplyTo)
 	}
 
@@ -141,7 +150,7 @@ func TestMessages(t *testing.T) {
 	}
 	// Deleting the channel takes its messages, replies included.
 	isKind(t, "delete channel", s.DeleteChannel(ctx, gen), nil)
-	_, err = s.Message(ctx, gen, first)
+	_, err = s.Message(ctx, ana, gen, first)
 	isKind(t, "after the channel", err, domain.ErrNotFound)
 }
 
@@ -180,9 +189,9 @@ func TestMessagesOfGoneAccounts(t *testing.T) {
 			answer := post(t, s, gen, bo, "yours", said)
 
 			isKind(t, "gone", del(s, ana), nil)
-			m, err := s.Message(ctx, gen, said)
+			m, err := s.Message(ctx, bo, gen, said)
 			isKind(t, "her message", err, nil)
-			r, _ := s.Message(ctx, gen, answer)
+			r, _ := s.Message(ctx, bo, gen, answer)
 			if m.AuthorID != "" || m.AuthorName != "" || m.Body != "" || m.DeletedAt == nil || !r.ReplyTo.Deleted || r.Body != "yours" {
 				t.Errorf("deleted, her message = %+v, the reply = %+v", m, r)
 			}
@@ -198,7 +207,7 @@ func TestMessagesOfGoneAccounts(t *testing.T) {
 		t.Error("a deletion that forgets her messages went through")
 	}
 	isKind(t, "leave the community", s.RemoveMember(ctx, club, ana, ana), nil)
-	if ms, _ := s.Messages(ctx, general(t, s, club), "", "", 50); len(ms) != 1 || ms[0].AuthorName != "Ana" {
+	if ms, _ := s.Messages(ctx, bo, general(t, s, club), "", "", 50); len(ms) != 1 || ms[0].AuthorName != "Ana" {
 		t.Errorf("after leaving the community: %+v", ms)
 	}
 }
@@ -214,10 +223,11 @@ func TestHandOverMessages(t *testing.T) {
 	isKind(t, "person", err, nil)
 	bo := newUser(t, s, "Bo")
 	club := newCommunity(t, s, bo)
+	member(t, s, club, bo, person.ID)
 	said := post(t, s, general(t, s, club), person.ID, "from before", "")
 	ana := newUser(t, s, "Ana")
 	isKind(t, "hand over", s.HandOver(ctx, accounts.ExternalIdentity{UserID: ana, Issuer: idp, Subject: "sub-ana"}), nil)
-	if m, _ := s.Message(ctx, general(t, s, club), said); m.AuthorID != ana || m.Body != "from before" {
+	if m, _ := s.Message(ctx, bo, general(t, s, club), said); m.AuthorID != ana || m.Body != "from before" {
 		t.Errorf("message = %+v", m)
 	}
 }
@@ -250,12 +260,12 @@ func TestGIFMessages(t *testing.T) {
 	cat := domain.GIF{Slug: "cat-dance", Width: 498, Height: 280, Title: "Cat"}
 	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), GIF: &cat}
 	isKind(t, "post a GIF", create(s, m), nil)
-	got, err := s.Message(ctx, gen, m.ID)
+	got, err := s.Message(ctx, ana, gen, m.ID)
 	if err != nil || got.GIF == nil || *got.GIF != cat || got.Body != "" {
 		t.Fatalf("GIF message = %+v, %v", got, err)
 	}
 	reply := post(t, s, gen, bo, "nice", m.ID)
-	if r, _ := s.Message(ctx, gen, reply); r.ReplyTo == nil || !r.ReplyTo.GIF || r.GIF != nil {
+	if r, _ := s.Message(ctx, ana, gen, reply); r.ReplyTo == nil || !r.ReplyTo.GIF || r.GIF != nil {
 		t.Errorf("reply = %+v", r)
 	}
 	session(t, s, "sess-bo", bo, "", time.Now())
@@ -266,7 +276,7 @@ func TestGIFMessages(t *testing.T) {
 	}
 	_, err = s.DeleteMessage(ctx, gen, m.ID, ana)
 	isKind(t, "delete", err, nil)
-	if got, _ := s.Message(ctx, gen, m.ID); got.GIF != nil || got.DeletedAt == nil {
+	if got, _ := s.Message(ctx, ana, gen, m.ID); got.GIF != nil || got.DeletedAt == nil {
 		t.Errorf("deleted = %+v", got)
 	}
 }

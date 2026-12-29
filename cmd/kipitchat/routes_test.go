@@ -90,6 +90,10 @@ var ownRoutes = map[string]access{
 	"POST /api/channels":                          member,
 	"PATCH /api/channels/{id}":                    member,
 	"DELETE /api/channels/{id}":                   member,
+	// Who is in a channel, for those in it; adding and removing, its admins (journey_private_test.go).
+	"GET /api/channels/{id}/members":           member,
+	"PUT /api/channels/{id}/members/{user}":    member,
+	"DELETE /api/channels/{id}/members/{user}": member,
 	// Messages and the socket: members of the channel's community, the others get not found
 	// (journey_messages_test.go, journey_socket_test.go).
 	"GET /api/channels/{id}/messages":          member,

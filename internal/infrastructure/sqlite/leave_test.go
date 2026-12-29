@@ -138,16 +138,16 @@ func TestConversationsBesideMerge(t *testing.T) {
 			t.Errorf("conversations = %+v, %v", ds, err)
 		}
 	}
-	if ms, err := s.Messages(ctx, first, "", "", 50); err != nil || len(ms) != 4 || ms[0].ID != old && ms[3].ID != old {
+	if ms, err := s.Messages(ctx, ana, first, "", "", 50); err != nil || len(ms) != 4 || ms[0].ID != old && ms[3].ID != old {
 		t.Errorf("messages = %+v, %v", ms, err)
 	}
-	if m, err := s.Message(ctx, first, since); err != nil || len(m.Reactions) != 1 || m.Reactions[0].UserID != bo {
+	if m, err := s.Message(ctx, ana, first, since); err != nil || len(m.Reactions) != 1 || m.Reactions[0].UserID != bo {
 		t.Errorf("the reaction made there: %+v, %v", m.Reactions, err)
 	}
 	if a, b := finds(t, s, bo, first, "theirs"), finds(t, s, ana, second, "theirs"); len(a) != 1 || len(b) != 0 {
 		t.Errorf("finds %q in the conversation, %q in the one merged", a, b)
 	}
-	if m, err := s.Message(ctx, first, shown); err != nil || m.Picture == nil || len(loose(t, s)) != 0 {
+	if m, err := s.Message(ctx, ana, first, shown); err != nil || m.Picture == nil || len(loose(t, s)) != 0 {
 		t.Errorf("the picture sent there: %+v, %v", m, err)
 	}
 	if u := unreadOf(t, s, ana, first); u.Unread {

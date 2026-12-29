@@ -55,19 +55,20 @@ type Reply struct {
 	Picture bool `json:"picture"`
 }
 
-// MessageRepository keeps the messages. Each call names the channel: a message of another channel is not found.
+// MessageRepository keeps the messages. Each call names the channel, and who asks: a message of another channel is not
+// found, nor is one of a channel they aren't in.
 type MessageRepository interface {
 	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members who didn't block its author, whom it
-	// returns, and read by its author; ErrConflict when its author already sent one with its nonce. The file of its picture
+	// returns, and read by its author; ErrConflict when its author already sent one with its nonce, ErrNotFound when they are no longer in the channel. The file of its picture
 	// is its own from then on: ErrNotFound when it was to be removed already (PictureRepository).
 	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.
-	Message(ctx context.Context, channelID, id string) (Message, error)
+	Message(ctx context.Context, me, channelID, id string) (Message, error)
 	// MessageByNonce is the message the author sent with nonce.
 	MessageByNonce(ctx context.Context, authorID, nonce string) (Message, error)
 	// Messages are the channel's that aren't deleted, oldest first: the limit newest before before ("" for the
 	// newest), or with after the limit oldest after it.
-	Messages(ctx context.Context, channelID, before, after string, limit int) ([]Message, error)
+	Messages(ctx context.Context, me, channelID, before, after string, limit int) ([]Message, error)
 	// SearchMessages are the messages of room (Room) whose text has every word of q, the last one maybe only begun,
 	// whatever their case and accents, newest first: limit of them, those sent before message before ("" for the newest).
 	// None when me isn't in room.

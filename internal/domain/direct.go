@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"cmp"
-	"context"
-)
+import "context"
 
 // Direct is a private conversation with someone: a text channel with no community.
 type Direct struct {
@@ -32,7 +29,3 @@ type DirectRepository interface {
 	// unless they are friends.
 	OpenDirect(ctx context.Context, id, userID, other string) (Direct, error)
 }
-
-// Room is who gets an event: the people of a community, by its id, or those of a private conversation, by its
-// channel's.
-func Room(communityID, channelID string) string { return cmp.Or(communityID, channelID) }

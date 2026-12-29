@@ -307,10 +307,10 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	var pushes *push.Service
 	calls = voice.NewService(room, st, cs, ds, voice.Events{
 		State: func(p domain.Participant) {
-			hub.Publish(context.WithoutCancel(ctx), domain.Room(p.CommunityID, p.ChannelID), ws.VoiceState, p, "")
+			hub.Publish(context.WithoutCancel(ctx), p.ChannelID, ws.VoiceState, p, "")
 		},
 		Left: func(community, channel, user string) {
-			hub.Publish(context.WithoutCancel(ctx), domain.Room(community, channel), ws.VoiceLeft,
+			hub.Publish(context.WithoutCancel(ctx), channel, ws.VoiceLeft,
 				map[string]string{"community_id": community, "channel_id": channel, "user_id": user}, "")
 		},
 		Ring: func(p domain.Participant) { pushes.Call(p.ChannelID, p.UserID) },

@@ -122,7 +122,7 @@ func (s *Store) RemoveMember(ctx context.Context, communityID, userID, by string
 }
 
 // SetRole has by give admin or member to a member they outrank (so never above their own role: "owner" is HandOn's).
-// A member no longer an admin loses their invites.
+// A member no longer an admin loses their invites, and the private channels they weren't added to.
 func (s *Store) SetRole(ctx context.Context, communityID, userID string, role domain.Role, by string) error {
 	if role == domain.RoleOwner {
 		return domain.ErrInvalid
@@ -131,6 +131,9 @@ func (s *Store) SetRole(ctx context.Context, communityID, userID string, role do
 		if err := affected(tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", role).
 			Where("m.community_id = ? AND m.user_id = ?", communityID, userID).Where(outrankedBy, by).
 			Exec(ctx)); err != nil || role != domain.RoleMember {
+			return err
+		}
+		if err := forgetBarred(ctx, tx, userID); err != nil { // admins are in every private channel
 			return err
 		}
 		return revokeInvitesOf(ctx, tx, communityID, userID)

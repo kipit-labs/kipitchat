@@ -26,8 +26,8 @@ func matching(q string) string {
 	return strings.Join(words, " ")
 }
 
-// SearchMessages walks the index from the newest and stops at limit. Who may read is checked in the same query: me is a
-// member of the community room, or one of the two of the conversation room.
+// SearchMessages walks the index from the newest and stops at limit. Who may read is checked in the same query: only the
+// channels me is in, of the community room or the conversation room itself.
 func (s *Store) SearchMessages(ctx context.Context, me, room, q, before string, limit int) ([]domain.Message, error) {
 	match := matching(q)
 	if match == "" {
@@ -35,9 +35,9 @@ func (s *Store) SearchMessages(ctx context.Context, me, room, q, before string, 
 	}
 	// CROSS JOIN keeps the index first: SQLite doesn't reorder it.
 	found := `SELECT f.rowid FROM messages_fts AS f CROSS JOIN messages AS m ON m.seq = f.rowid JOIN channels AS c ON c.id = m.channel_id
-		WHERE messages_fts MATCH ? AND (c.community_id = ? AND EXISTS (SELECT 1 FROM members WHERE community_id = ? AND user_id = ?)
-			OR c.id = ? AND EXISTS (SELECT 1 FROM directs WHERE channel_id = ? AND ? IN (user_a, user_b)))`
-	args := []any{match, room, room, me, room, room, me}
+		WHERE messages_fts MATCH ? AND ? IN (c.community_id, c.id)
+			AND c.id IN (SELECT channel_id FROM channel_members WHERE user_id = ?)`
+	args := []any{match, room, me}
 	if before != "" {
 		found += " AND f.rowid < (SELECT seq FROM messages WHERE id = ?)"
 		args = append(args, before)

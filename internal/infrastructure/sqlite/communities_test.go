@@ -120,8 +120,8 @@ func TestCommunities(t *testing.T) {
 
 	// Deleting the community deletes all of it; deleting an owner's account deletes theirs.
 	isKind(t, "delete", s.DeleteCommunity(ctx, club), nil)
-	if chs, _ := s.Channels(ctx, club); len(chs) != 0 {
-		t.Errorf("channels left: %+v", chs)
+	if n, err := s.db.NewSelect().Model((*channelRow)(nil)).Where("community_id = ?", club).Count(ctx); err != nil || n != 0 {
+		t.Errorf("channels left: %d, %v", n, err)
 	}
 	isKind(t, "delete again", s.DeleteCommunity(ctx, club), domain.ErrNotFound)
 	isKind(t, "delete bo", s.DeleteUser(ctx, bo), nil)
@@ -226,7 +226,8 @@ func TestCommunityInvites(t *testing.T) {
 func TestChannels(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)
-	club := newCommunity(t, s, newUser(t, s, "Ana"))
+	ana := newUser(t, s, "Ana")
+	club := newCommunity(t, s, ana)
 	add := func(kind domain.ChannelKind, name string) domain.Channel {
 		c, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: kind, Name: name})
 		isKind(t, "create "+name, err, nil)
@@ -239,31 +240,32 @@ func TestChannels(t *testing.T) {
 	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: "nope", Kind: domain.ChannelText, Name: "x"})
 	isKind(t, "create in no community", err, domain.ErrNotFound)
 
-	chs, _ := s.Channels(ctx, club)
+	chs, _ := s.Channels(ctx, ana, club)
 	general := chs[0]
 	if len(chs) != 3 || general.Name != "general" || general.Kind != domain.ChannelText || chs[1].ID != voice.ID {
 		t.Fatalf("channels = %+v", chs)
 	}
 	isKind(t, "order", s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID}), nil)
-	if chs, _ := s.Channels(ctx, club); chs[0].ID != news.ID || chs[2].ID != voice.ID {
+	if chs, _ := s.Channels(ctx, ana, club); chs[0].ID != news.ID || chs[2].ID != voice.ID {
 		t.Fatalf("ordered = %+v", chs)
 	}
 	for _, order := range [][]string{{news.ID, general.ID}, {news.ID, news.ID, voice.ID}, nil} {
 		isKind(t, "bad order", s.OrderChannels(ctx, club, order), domain.ErrInvalid)
 	}
-	otherChs, _ := s.Channels(ctx, newCommunity(t, s, newUser(t, s, "Bo")))
+	bo := newUser(t, s, "Bo")
+	otherChs, _ := s.Channels(ctx, bo, newCommunity(t, s, bo))
 	for _, foreign := range []string{"x", otherChs[0].ID} {
 		isKind(t, "order with "+foreign, s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID, foreign}), domain.ErrNotFound)
 	}
 
 	isKind(t, "rename", s.RenameChannel(ctx, news.ID, "announcements"), nil)
-	if c, err := s.Channel(ctx, news.ID); err != nil || c.Name != "announcements" || c.CommunityID != club {
+	if c, err := s.Channel(ctx, ana, news.ID); err != nil || c.Name != "announcements" || c.CommunityID != club {
 		t.Fatalf("channel = %+v, %v", c, err)
 	}
 	isKind(t, "delete", s.DeleteChannel(ctx, news.ID), nil)
 	isKind(t, "delete again", s.DeleteChannel(ctx, news.ID), domain.ErrNotFound)
 	isKind(t, "rename gone", s.RenameChannel(ctx, news.ID, "x"), domain.ErrNotFound)
-	isKind(t, "read gone", func() error { _, err := s.Channel(ctx, news.ID); return err }(), domain.ErrNotFound)
+	isKind(t, "read gone", func() error { _, err := s.Channel(ctx, ana, news.ID); return err }(), domain.ErrNotFound)
 }
 
 // Deleting an owner, whichever way, passes their communities to the oldest admin, else the oldest member, and deletes

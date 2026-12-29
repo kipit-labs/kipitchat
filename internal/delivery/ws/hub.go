@@ -31,7 +31,9 @@ const (
 	Mention = "mention"
 	// Friends tells both people of a friendship that it changed: asked, accepted or gone.
 	Friends = "friends"
-	Error   = "error"
+	// Channels tells a person that the channels they are in changed: fetch them again.
+	Channels = "channels"
+	Error    = "error"
 
 	// Voice frames from a client, for the call of its socket.
 	VoiceJoin      = "voice.join"
@@ -44,7 +46,7 @@ const (
 	// VoiceOffer and VoiceEnd go to the socket of a call: the SFU's offer, and the call ending without it asking.
 	VoiceOffer = "voice.offer"
 	VoiceEnd   = "voice.end"
-	// VoiceState and VoiceLeft go to a community's members, or a conversation's two: someone joining or changing, someone leaving.
+	// VoiceState and VoiceLeft go to those in the channel, or a conversation's two: someone joining or changing, someone leaving.
 	VoiceState = "voice.state"
 	VoiceLeft  = "voice.left"
 )
@@ -66,7 +68,7 @@ type Options struct {
 	// Authenticate is the name and picture of the person a session token still signs in, now; an error of kind
 	// domain.ErrUnauthorized when it no longer does. It must not count as the person using the session.
 	Authenticate func(ctx context.Context, token string) (name, picture string, err error)
-	// Audience are the people of a domain.Room: only they get its events.
+	// Audience are the people of a room, a community or a channel by its id: only they get its events.
 	Audience func(ctx context.Context, room string) ([]string, error)
 	// Typing is the channel me types in, an error when me may not.
 	Typing func(ctx context.Context, me, channelID string) (domain.Channel, error)
@@ -176,7 +178,7 @@ func (h *Hub) Count() int {
 	return n
 }
 
-// Publish sends the event to the people of the domain.Room online but except: who they are is read now, so someone who
+// Publish sends the event to the people of the room (Options.Audience) online but except: who they are is read now, so someone who
 // left, was kicked or banned gets nothing more of it.
 func (h *Hub) Publish(ctx context.Context, room, t string, d any, except string) {
 	h.order.Lock()

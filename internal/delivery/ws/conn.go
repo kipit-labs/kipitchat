@@ -196,7 +196,7 @@ func (c *conn) typing(ctx context.Context, channelID string) {
 		c.fail(err)
 		return
 	}
-	c.h.Publish(ctx, domain.Room(ch.CommunityID, channelID), Typing, map[string]string{"community_id": ch.CommunityID, "channel_id": channelID, "user_id": c.user,
+	c.h.Publish(ctx, channelID, Typing, map[string]string{"community_id": ch.CommunityID, "channel_id": channelID, "user_id": c.user,
 		"name": name}, c.user)
 }
 

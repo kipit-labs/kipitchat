@@ -112,16 +112,35 @@ type store struct {
 	mu       sync.Mutex
 	channels map[string]domain.Channel
 	members  map[string]bool // community/user
+	barred   map[string]bool // channel/user
 }
 
-func (s *store) Channel(_ context.Context, id string) (domain.Channel, error) {
+// Channel is found by those in it: the members of its community, but those barred from it, or the two of a conversation.
+func (s *store) Channel(_ context.Context, me, id string) (domain.Channel, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.channels[id]
-	if !ok {
-		return c, domain.ErrNotFound
+	two := s.directs[id]
+	if !ok || !s.members[c.CommunityID+"/"+me] && !slices.Contains(two[:], me) || s.barred[id+"/"+me] {
+		return domain.Channel{}, domain.ErrNotFound
 	}
 	return c, nil
+}
+
+func (s *store) Channels(ctx context.Context, me, community string) (out []domain.Channel, err error) {
+	for id := range s.channels {
+		if c, err := s.Channel(ctx, me, id); err == nil && c.CommunityID == community {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// bar keeps the user out of a channel, private to them from now on.
+func (s *store) bar(channel, user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.barred = map[string]bool{channel + "/" + user: true}
 }
 
 func (s *store) Member(_ context.Context, community, user string) (domain.Member, error) {

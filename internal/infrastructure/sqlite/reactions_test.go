@@ -25,7 +25,7 @@ func TestReactions(t *testing.T) {
 	gen := general(t, s, club)
 	member(t, s, club, ana, bo)
 	id := post(t, s, gen, ana, "hi", "")
-	if m, _ := s.Message(ctx, gen, id); len(m.Reactions) != 0 {
+	if m, _ := s.Message(ctx, ana, gen, id); len(m.Reactions) != 0 {
 		t.Errorf("none yet: %+v", m.Reactions)
 	}
 	react(t, s, gen, id, bo)
@@ -34,7 +34,7 @@ func TestReactions(t *testing.T) {
 	}
 	react(t, s, gen, id, ana)
 	want := []domain.Reaction{{Emoji: "👍", UserID: bo, Name: "Bo"}, {Emoji: "👍", UserID: ana, Name: "Ana"}}
-	ms, err := s.Messages(ctx, gen, "", "", 50)
+	ms, err := s.Messages(ctx, ana, gen, "", "", 50)
 	if err != nil || len(ms) != 1 || len(ms[0].Reactions) != 2 || ms[0].Reactions[0] != want[0] || ms[0].Reactions[1] != want[1] {
 		t.Errorf("reactions = %+v, %v", ms, err)
 	}
