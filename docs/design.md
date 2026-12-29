@@ -51,7 +51,7 @@ Two layouts from one app, chosen by width.
   talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by
   its link. Screen readers hear who joins, leaves and
   starts talking, politely and at most every 10 s a person.
-- **Community settings** — name, icon, channels (add, rename, reorder, delete), members and roles, invite links.
+- **Community settings** — name, icon, channels (add, rename, reorder, delete, who is in the private ones), members and roles, invite links.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
   what the server takes as talking, and hearing yourself. The switch of the app's sounds is there too.
@@ -64,7 +64,11 @@ Two layouts from one app, chosen by width.
 - Anyone signed in creates a community and becomes its owner. Roles: owner, admin, member. Admins manage channels,
   invites and members (kick, ban); only the owner deletes the community or hands ownership on.
 - Joining is by invite link (`/i/{code}`): optional expiry and use limit, revocable. A banned account can't rejoin.
-- Channels are `text` or `voice`, ordered, all visible to every member in v1 (no private channels yet).
+- Channels are `text` or `voice`, ordered, seen by every member but the private ones.
+- **Private channels (decided with #67):** seen by the owner and the admins, always (they manage the community and could
+  add themselves), and by the members an admin adds. Made private from the start: none turns public later, which would
+  show its past to everyone. To anyone else, an instance admin included, it is `not_found`, and nothing they read, hear
+  or are pushed names it. Taken out of it, or no longer an admin, someone is out at once, their call too.
 
 ### Messages
 - Send, edit (author), delete (author, or an admin), reply to a message. Body up to 4000 characters.
@@ -234,7 +238,7 @@ A message holds one picture, with a text or without; not other files, nor severa
 - Group conversations, and private messages to people who aren't friends.
 - Other files than pictures, several pictures a message, a still
   first frame of an uploaded GIF for reduced motion.
-- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; other emoji to react with; threads;
+- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; per-channel permissions, and a channel turned private or public; other emoji to react with; threads;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
@@ -264,8 +268,8 @@ web/                 React app, go:embed web/dist
 ```
 
 - **The hub** (`delivery/ws`) lives in memory: it knows which connections belong to which user. A handler that changed
-  something (`messages.Send`) publishes the event to a room (`domain.Room`): a community, or a private conversation
-  by its channel; the hub reads its people from the store at each event (`communities.Audience`), so someone kicked, banned or gone stops getting events at once, with no
+  something (`messages.Send`) publishes the event to a room, by its id: the channel for what happens in one, or the
+  community; the hub reads its people from the store at each event (`communities.Audience`), so someone kicked, banned or gone stops getting events at once, with no
   membership cache to fall behind. One replica, so no broker; the published voice port and the SQLite file force one
   replica anyway.
 - **Reconnects don't replay.** The socket sends `hello` after every connect; the client then refetches the open
@@ -349,9 +353,10 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `blocks` | blocker_id, blocked_id, created_at | one way; kipitid's when both are linked to it, else kipitchat's own; kept when someone leaves kipitchat, gone with either person |
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
-| `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
+| `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position, private | |
+| `channel_people` | channel_id, community_id, user_id | the members added to a private channel; a foreign key to `members`, so whoever leaves the community leaves them; its owner and admins aren't written there |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
-| `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
+| `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, only the owner, the admins and `channel_people` for a private one, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
 | `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `loose_pictures` | id, due_at | files of pictures to remove from due_at on: written by triggers on `messages`, and before a picture is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
@@ -369,19 +374,20 @@ JSON, session cookie, as kipitfit.
 | Method | Path | Does |
 |---|---|---|
 | GET POST | `/api/communities` | yours; create one |
-| GET PATCH DELETE | `/api/communities/{id}` | with its channels; owner deletes |
+| GET PATCH DELETE | `/api/communities/{id}` | with the channels you are in; owner deletes |
 | GET DELETE | `/api/communities/{id}/members[/{user}]` | list; kick (admin) or leave (yourself) |
 | PATCH | `/api/communities/{id}/members/{user}` | `{role}`: admin, to someone below your own role and never above your own role; the owner giving `owner` hands it on |
 | GET PUT DELETE | `/api/communities/{id}/bans[/{user}]` | admin |
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
 | GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
-| POST PATCH DELETE | `/api/channels[/{id}]` | admin; `PUT /api/communities/{id}/channels/order` reorders |
+| POST PATCH DELETE | `/api/channels[/{id}]` | admin; `private` on making one; `PUT /api/communities/{id}/channels/order` reorders |
+| GET PUT DELETE | `/api/channels/{id}/members[/{user}]` | those in it list who is; an admin adds a member to a private channel, or takes them out |
 | GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in: `kipitid/social`'s routes, connections and friends only when connected to kipitid or since leaving it; connected, asking, accepting and unfriending go to kipitid, then pull. Everyone's profile reads as private, or it would differ for someone who blocked you |
 | GET | `/api/social/people/{id}/picture` | signed in: the picture, fetched from kipitid |
 | GET PUT DELETE | `/api/social/blocks[/{id}]` | signed in: whom you blocked; block, unblock, at kipitid when both are linked to it |
 | GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
 | PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
-| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
+| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, those they are in, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
 | GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | PUT, DELETE | `/api/channels/{id}/messages/{msg}/reactions/{emoji}` | who may write there, taking theirs back even when they no longer may; `invalid_reaction` for another emoji than the six, `too_many_reactions` past 100 on the message; 20 per 10 s a person |
@@ -402,20 +408,21 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/ws` | signed in: the WebSocket, same origin only, signed in by the session cookie |
 
 Socket frames are JSON `{"t": "<type>", "d": {…}}`. Sending messages stays on HTTP, so it has status codes, retries and
-the same tests as every other write. Every event goes to the community's members online, read at the event; a private
-conversation's, with `community_id` `""`, to its two people.
+the same tests as every other write. Every event of a channel goes to its members online, those in it, read at the event:
+the community's, fewer for a private channel, or the two people of a private conversation (`community_id` `""`).
 
 | Frame | Way | Who gets it, or may send it | Data |
 |---|---|---|---|
 | `hello` | to you | each socket once connected | `{user_id}` |
-| `message.new` | to members | the community's members, the sender's other tabs included | the message |
+| `message.new` | to members | those in the channel, the sender's other tabs included | the message |
 | `message.edit` | to members | the same | the message |
 | `message.delete` | to members | the same | `{id, channel_id, community_id}` |
 | `message.react` | to members | the same | `{id, channel_id, community_id, emoji, user_id, name, on}`: a reaction added (on), or taken back |
-| `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
+| `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the others in it | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
 | `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, or you block or unblock someone, here or in another app: fetch them again. The one blocked gets it only when a friendship or request of theirs ends, as when unfriended | `{}` |
+| `channels` | to you | your sockets, when you are added to a private channel or taken out, your role changes, or a channel of yours is deleted: fetch your communities' channels again | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `voice.join` | to the server | a member, for a voice channel of theirs, or one of two friends, for their conversation (calling the other when no one is in it): the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
@@ -426,14 +433,14 @@ conversation's, with `community_id` `""`, to its two people.
 | `voice.leave` | to the server | the socket in the call | `{}` |
 | `voice.decline` | to the server | one of a conversation's two, called by the other: ends that call if it rings still | `{channel_id}` |
 | `voice.end` | to you | the socket whose call ended without its asking, or whose `voice.join` was refused | `{code, params?}`: `not_found` (not a member any more, the channel gone, friends no more), `not_friends`, `voice_declined`, `voice_no_answer`, `voice_moved`, `voice_channel_full`, `voice_ice_failed`, `voice_no_media`, `rate_limited` |
-| `voice.state` | to members | the community's members: someone joined, muted, deafened, started or stopped talking, or their call was answered | `{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}` |
-| `voice.left` | to members | the community's members: someone left a voice channel | `{community_id, channel_id, user_id}` |
+| `voice.state` | to members | those in the channel: someone joined, muted, deafened, started or stopped talking, or their call was answered | `{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}` |
+| `voice.left` | to members | those in the channel: someone left a voice channel | `{community_id, channel_id, user_id}` |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
 No voice frame names a peer: the socket is the call, so a socket can't answer, mute or leave for another. Voice
 frames count 50 a second per socket, past that dropped (`voice.leave` never is).
 
-Coming: `channel.*` and `community.*`. A socket
+Coming: `community.*`, and channels made, renamed or moved. A socket
 closes with `4001` when its session ends (signed out, banned, deleted), `1001` when it misses a heartbeat, `1009` on a
 frame over 4 KiB (a `voice.answer` over 32 KiB); one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
 except after `4001`, and catches up over HTTP on `hello`.
@@ -507,7 +514,11 @@ except after `4001`, and catches up over HTTP on `hello`.
   oldest admin, else its oldest member (by `joined_at`), in the deletion's transaction; a community with nobody else
   in it is deleted. An owner banned at kipitid stays the owner: their communities run on under their admins until an
   instance admin override comes.
-- **Voice:** only a member joins, and only a voice channel of the community: anyone else, a text channel or another
+- **Channels:** who is in one is said once, by the `channel_members` view. Every read of a channel or its messages
+  takes who asks and goes through it, and so does every write, in its own `WHERE`: a new path starts from
+  `Channel(me, id)`, which finds nothing for someone kept out. The list numbers the channels one sees, as a gap would
+  tell. Taken out, someone's unreads, mentions and notify level there are forgotten, as when leaving a community.
+- **Voice:** only those in a voice channel join it: anyone else, a text channel or another
   community's id is `not_found`. 25 people a channel (`voice_channel_full`), one call a person (a join elsewhere,
   from any tab, ends the other with `voice_moved`; the same socket joining again moves quietly, and a move refused ends
   the call it was leaving), 10 joins a minute a
@@ -539,7 +550,7 @@ except after `4001`, and catches up over HTTP on `hello`.
 - **Leaving voice** happens on `voice.leave`, on socket close, when the peer isn't connected 15 s after joining or
   its ICE fails (`voice_ice_failed`: 5 s without a word, then 10 s), and after 30 s without audio
   (`voice_no_media`). Losing access ends the call at once, tracks and subscriptions both, before anything else is
-  forwarded: a kick, a ban, leaving the community, the channel or community deleted (`not_found`), and every way a
+  forwarded: a kick, a ban, leaving the community, taken out of a private channel or no longer an admin, the channel or community deleted (`not_found`), and every way a
   session or account ends (sign-out everywhere, a session signed out, deletion, leaving kipitchat, a kipitid ban or
   deletion), which close the sockets and so the calls. The client joins again by itself when its connection fails,
   its socket comes back or the network does, three times before it gives up.
