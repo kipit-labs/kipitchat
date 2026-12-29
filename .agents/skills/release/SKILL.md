@@ -44,8 +44,8 @@ tag. Tags are bare semver, no `v` prefix.
    --exit-status`; on failure stop and show `gh run view <id> --log-failed`). Check the image is pullable:
    `docker manifest inspect ghcr.io/kipit-labs/kipitchat:X.Y.Z`.
 
-6. **Deploy.** Prod runs on the homelab k3s cluster: ArgoCD auto-syncs `main` of `~/work/homelab/ops` (origin
-   `git.mathieuhoyer.fr/homelab/ops`), so the push is the deploy.
+6. **Deploy.** Prod runs on the homelab k3s cluster: ArgoCD auto-syncs `main` of `~/work/homelab/ops`, so
+   the push is the deploy.
 
    The manifests are in `clusters/homelab/infrastructure/kipitchat/` (ArgoCD application `kipitchat`): the pod runs
    on tank (the offsite node) with `hostPort` 7881 UDP+TCP, and CronJob `kipitchat-backup` copies the database to
