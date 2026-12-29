@@ -359,6 +359,14 @@
     "from": "Image de {{name}}",
     "unavailable": "Image indisponible"
   },
+  "files": {
+    "file": "Fichier {{name}}",
+    "withText": "Fichier {{name}} : {{text}}",
+    "add": "Ajouter un fichier",
+    "chosen": "Fichier à envoyer :",
+    "remove": "Retirer le fichier",
+    "download": "Télécharger {{name}}, {{size}}"
+  },
   "gifs": {
     "gif": "GIF",
     "open": "Envoyer un GIF",

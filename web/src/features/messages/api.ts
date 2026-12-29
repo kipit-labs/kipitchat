@@ -3,10 +3,12 @@ import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 import { request } from "@/lib/api";
 
 import type { Gif } from "./gifs";
-import type { Picture } from "./pictures";
+import type { Attached, Picture } from "./pictures";
 
-/** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one. */
-export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean };
+/** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one, file the name of its file. */
+export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean; file: string };
+/** A message's file other than a picture; its name is cleaned by the server. */
+export type FileData = { name: string; size: number };
 /** A person's emoji on a message. */
 export type Reaction = { emoji: string; user_id: string; name: string };
 export type Message = {
@@ -18,10 +20,11 @@ export type Message = {
   author_name: string;
   /** The version of their picture (lib/picture), as every picture field. */
   author_picture?: string;
-  /** "" for a GIF message, maybe for one with a picture. */
+  /** "" for a GIF message, maybe for one with a picture or a file. */
   body: string;
   gif: Gif | null;
   picture: Picture | null;
+  file: FileData | null;
   reply_to: Reply | null;
   /** Oldest first; none is left out. */
   reactions?: Reaction[];
@@ -52,12 +55,12 @@ export const messagesApi = {
     return { messages, older: p.after ? true : full, newer: p.after ? full : !!p.before };
   },
   send: (channel: string, m: { nonce: string; body: string; gif?: string; reply_to?: string }) => request<Message>(path(channel), json("POST", m)),
-  /** Sends m with a picture: in this order, the server reads m before it takes the file. */
-  sendPicture: (channel: string, m: { nonce: string; body: string; reply_to?: string }, picture: Blob) => {
+  /** Sends m with a picture or a file: in this order, the server reads m before it takes the file. */
+  sendWith: (channel: string, m: { nonce: string; body: string; reply_to?: string }, a: Attached) => {
     const body = new FormData();
     body.append("message", JSON.stringify(m));
-    body.append("picture", picture);
-    return request<Message>(`/channels/${encodeURIComponent(channel)}/pictures`, { method: "POST", body });
+    body.append(a.kind, a.blob);
+    return request<Message>(`/channels/${encodeURIComponent(channel)}/${a.kind}s`, { method: "POST", body });
   },
   edit: (channel: string, id: string, body: string) => request<Message>(`${path(channel)}/${id}`, json("PATCH", { body })),
   react: (channel: string, id: string, emoji: string, on: boolean) =>
@@ -102,10 +105,10 @@ const has = (data: Pages, id: string) => data.pages.some((p) => p.messages.some(
  * data with m added at the end, if the window reaches the newest messages (else it comes when scrolled down to), and
  * not there already. Pages hold PAGE at most, a new one starting past it, and there are CAP / PAGE at most (as
  * maxPages keeps them when scrolling): the oldest page goes, so the window never holds more than CAP. A message with
- * no body, GIF nor picture is a deleted one (a resend's answer): it isn't added.
+ * no body, GIF, picture nor file is a deleted one (a resend's answer): it isn't added.
  */
 export function addMessage(data: Pages | undefined, m: Message): Pages | undefined {
-  if (!data?.pages.length || (!m.body && !m.gif && !m.picture) || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
+  if (!data?.pages.length || (!m.body && !m.gif && !m.picture && !m.file) || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
   const pages = [...data.pages];
   const pageParams = [...data.pageParams];
   const last = pages[pages.length - 1];

@@ -5,6 +5,9 @@ import type { Message } from "./api";
 /** A message's picture, as the server read it from its file: its size keeps its aspect ratio. */
 export type Picture = { type: string; width: number; height: number };
 
+/** What goes with a message being written: a picture, or a file as it is. */
+export type Attached = { kind: "picture"; blob: Blob } | { kind: "file"; blob: File };
+
 /** What the server takes (internal/domain/picture.go), told before a picture is sent for nothing. */
 export const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 export const MAX_BYTES = 10 << 20;
@@ -13,14 +16,20 @@ const MAX_SIDE = 2560;
 
 export const pictureURL = (m: Message) => `/api/channels/${encodeURIComponent(m.channel_id)}/pictures/${m.id}`;
 
-/** What a message with a picture or not says in one line, text being its body's: "Picture: look", or "Picture" alone. */
-export const inWords = (t: TFunction, picture: boolean, text: string) =>
-  !picture ? text : text ? t("pictures.withText", { text }) : t("pictures.picture");
+/**
+ * What a message with a picture, a file (its name) or neither says in one line, text being its body's: "Picture: look",
+ * or "Picture" alone.
+ */
+export const inWords = (t: TFunction, picture: boolean, file: string | undefined, text: string) => {
+  if (file) return text ? t("files.withText", { name: file, text }) : t("files.file", { name: file });
+  return !picture ? text : text ? t("pictures.withText", { text }) : t("pictures.picture");
+};
 
-/** The first picture among files; nothing for a paste of text too, as from a spreadsheet, which gives a picture of it beside. */
-export function pictureIn(data: DataTransfer): File | undefined {
+/** The file of a paste, a picture first; nothing for a paste of text too, as from a spreadsheet, which gives a picture of it beside. */
+export function fileIn(data: DataTransfer): File | undefined {
   if (data.types.includes("text/plain")) return undefined;
-  return [...data.files].find((f) => f.type.startsWith("image/"));
+  const files = [...data.files];
+  return files.find((f) => f.type.startsWith("image/")) ?? files[0];
 }
 
 /**

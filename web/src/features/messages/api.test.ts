@@ -13,6 +13,7 @@ const msg = (body = "m", over: Partial<Message> = {}): Message => ({
   body,
   gif: null,
   picture: null,
+  file: null,
   reply_to: null,
   created_at: "",
   edited_at: null,
@@ -74,7 +75,7 @@ describe("the window", () => {
 describe("updateMessage and removeMessage", () => {
   it("change the message and what replies show of it", () => {
     const first = msg("hello");
-    const reply = msg("hi", { reply_to: { id: first.id, author_id: "a", author_name: "Ana", body: "hello", deleted: false, gif: false, picture: false } });
+    const reply = msg("hi", { reply_to: { id: first.id, author_id: "a", author_name: "Ana", body: "hello", deleted: false, gif: false, picture: false, file: "" } });
     const data = pages({ messages: [first, reply], older: false, newer: false });
     const edited = flatten(updateMessage(data, { ...first, body: "hello all", edited_at: "now" }));
     expect(edited[0].body).toBe("hello all");

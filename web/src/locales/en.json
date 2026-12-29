@@ -350,6 +350,14 @@
     "from": "Picture from {{name}}",
     "unavailable": "Picture unavailable"
   },
+  "files": {
+    "file": "File {{name}}",
+    "withText": "File {{name}}: {{text}}",
+    "add": "Add a file",
+    "chosen": "File to send:",
+    "remove": "Remove the file",
+    "download": "Download {{name}}, {{size}}"
+  },
   "gifs": {
     "gif": "GIF",
     "open": "Send a GIF",
