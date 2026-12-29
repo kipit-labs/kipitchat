@@ -16,8 +16,8 @@ import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { Page } from "@/features/layout/Layout";
 
-import { communitiesApi, keys, manages, useCommunity, type CommunityWithChannels } from "../api";
-import { CommunityGone } from "../Community";
+import { communitiesApi, isGone, keys, manages, useCommunity, type CommunityWithChannels } from "../api";
+import { CommunityFailed } from "../Community";
 import { ChannelSettings } from "./Channels";
 import { InviteSettings } from "./Invites";
 import { BanSettings, MemberSettings } from "./Members";
@@ -32,7 +32,7 @@ export function CommunitySettings() {
   const q = useCommunity(id);
   usePageTitle(q.data && `${t("community.settings")} · ${q.data.name}`);
   if (q.isPending) return <Loading className="flex-1 items-center" />;
-  if (q.isError) return <CommunityGone />;
+  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} retry={() => void q.refetch()} />;
   const c = q.data;
   return (
     <Page back={`/c/${c.id}`}>

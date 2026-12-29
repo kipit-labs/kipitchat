@@ -55,6 +55,7 @@
   "community": {
     "notFound": "Community not found",
     "notFoundDescription": "It doesn't exist, or you're not in it.",
+    "failed": "Couldn't open the community",
     "settings": "Community settings",
     "channels": "Channels",
     "textChannels": "Text channels",

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
 import { expect, home, mainNav, PASSWORD, test } from "./fixtures";
 
@@ -190,4 +190,57 @@ test("an invite link opened signed out comes back after signing in", async ({ pa
   await expect(page.getByText("1 member")).toBeVisible();
   await page.getByRole("button", { name: "Join community" }).click();
   await expect(page.getByRole("navigation", { name: "Channels" })).toBeVisible();
+});
+
+test.describe("the server failing", () => {
+  // No service worker: it would answer the requests page.route changes.
+  test.use({ serviceWorkers: "block" });
+
+  // As during a restart: the socket closes, the tab gets the focus back, and what they refresh fails.
+  test("keeps the open community and what is being written", async ({ page, account: _ }) => {
+    let up = true;
+    const sockets: WebSocketRoute[] = [];
+    await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+      if (!up) return; // no answer: each close would start the sign-in check over
+      ws.connectToServer();
+      sockets.push(ws);
+    });
+    await page.reload(); // its socket goes through the route from here
+    await createCommunity(page, "Book club");
+    await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general" }).click();
+    const composer = page.getByRole("textbox", { name: "Message #general" });
+    await composer.fill("first");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Messages in #general" }).getByText("first")).toBeVisible();
+    await expect(composer).toHaveValue("");
+    await composer.fill("half a thought");
+
+    const fails = (route: Route) => route.fulfill({ status: 503, body: "" });
+    await page.route("**/api/**", fails);
+    // Each request is tried three times before it counts as failed.
+    const failed = (path: RegExp) => {
+      let n = 0;
+      return page.waitForResponse((r) => path.test(new URL(r.url()).pathname) && r.status() === 503 && ++n === 3);
+    };
+    const all = Promise.all([/^\/api\/auth\/state$/, /^\/api\/communities\/[^/]+$/].map(failed));
+    up = false;
+    for (const ws of sockets) await ws.close();
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await all;
+    // A failure shows once its answer is handled: the page still answers after it.
+    await composer.press("End");
+    await composer.pressSequentially(", finished");
+    await expect(composer).toHaveValue("half a thought, finished");
+    await expect(page.getByRole("list", { name: "Messages in #general" }).getByText("first")).toBeVisible();
+
+    up = true;
+    // Opened meanwhile, it says the server failed, not that the community is gone, and Retry brings it back.
+    await page.unroute("**/api/**", fails);
+    await page.route("**/api/communities/*", fails);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Couldn't open the community" })).toBeAttached();
+    await page.unroute("**/api/communities/*", fails);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(composer).toBeVisible();
+  });
 });

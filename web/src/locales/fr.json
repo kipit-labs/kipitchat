@@ -55,6 +55,7 @@
   "community": {
     "notFound": "Communauté introuvable",
     "notFoundDescription": "Elle n'existe pas, ou vous n'en faites pas partie.",
+    "failed": "Impossible d'ouvrir la communauté",
     "settings": "Réglages de la communauté",
     "channels": "Salons",
     "textChannels": "Salons textuels",

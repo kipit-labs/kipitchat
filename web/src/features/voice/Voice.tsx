@@ -129,7 +129,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={region} role="status" aria-live="polite" className="sr-only" />
       <div className="flex-1 overflow-y-auto p-4">
-        {q.isError ? (
+        {q.isLoadingError ? (
           <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>
         ) : !people ? (
           <Loading />

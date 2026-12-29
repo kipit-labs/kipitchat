@@ -206,7 +206,7 @@ export function TextChannel({
 
   let list;
   if (q.isPending) list = <Loading className="flex-1 items-center" />;
-  else if (q.isError) list = <p className="flex-1 p-6 text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
+  else if (q.isLoadingError) list = <p className="flex-1 p-6 text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
   else if (!messages.length)
     list = (
       <div className="flex flex-1 items-center justify-center p-6">
