@@ -25,10 +25,12 @@ Two layouts from one app, chosen by width.
 
 - **Desktop (≥ 1024 px)** — four columns: community rail (icons), channel list (text channels, then voice channels
   with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list,
-  and of every other page, while connected (mute, deafen, the microphone's panel, leave).
+  and of every other page, while connected (mute, deafen, the microphone's panel, leave); not on the call's own page,
+  which has them.
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
-  screen, members behind a button. The voice bar sits at the foot of the channel list while connected; the voice
-  channel's own page has the controls, push-to-talk a wide button to hold.
+  screen, members behind a button. The voice bar sits at the foot of the channel list and of every other page
+  while connected, and in a strip at the top of an open channel or conversation; the voice channel's own page has the
+  controls, push-to-talk a wide button to hold.
 - **Home (`/`)** — your private messages, the communities staying on the rail: the way to the friends page, then the
   conversations, the latest first, with how many messages wait (on the rail too), then the friends without one. From
   1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it

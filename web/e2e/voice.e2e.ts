@@ -200,7 +200,43 @@ test.describe("voice", () => {
     await expect(hold).toBeInViewport();
     expect((await hold.boundingBox())?.width).toBeGreaterThan(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expect(bar(page), "the page has the controls").toHaveCount(0);
     await page.getByRole("link", { name: "Back to channels" }).click();
     await expect(page.getByRole("list", { name: "In lounge" }).getByRole("listitem", { name: /^Ana/ })).toBeVisible();
+
+    // In a text channel, over the messages: muting, the way back and leaving, or why the call ended.
+    const channels = page.getByRole("navigation", { name: "Channels" });
+    await expect(bar(page)).toHaveCount(1);
+    await channels.getByRole("link", { name: "general" }).click();
+    await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+    await expect(bar(page)).toHaveCount(1);
+    await expect(bar(page)).toContainText("Connected");
+    await bar(page).getByRole("button", { name: "Mute" }).click();
+    await expect(bar(page).getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("textbox", { name: "Message #general" })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await bar(page).getByRole("link", { name: /^lounge/ }).click();
+    await expect(person(page, "Ana")).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await page.goBack();
+    await bar(page).getByRole("button", { name: "Leave voice" }).click();
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  // A call that ends while a text channel is open on a phone says why there.
+  test("a call that ends says why over a text channel on a phone", async ({ page, account: _, bo }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await lounge(page, bo);
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await page.getByRole("link", { name: "Back to channels" }).click();
+    await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general" }).click();
+    await expect(bar(page)).toContainText("Connected");
+    const tab = await page.context().newPage();
+    const lounges = await (await page.request.get(`/api/communities/${new URL(page.url()).pathname.split("/")[2]}`)).json();
+    await tab.goto(`/c/${lounges.id}/${lounges.channels.find((c: { kind: string }) => c.kind === "voice").id}`);
+    await tab.getByRole("button", { name: "Join voice" }).click();
+    await expect(page.getByRole("alert")).toContainText("You joined voice in another tab");
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 });

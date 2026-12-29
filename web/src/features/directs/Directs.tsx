@@ -73,6 +73,7 @@ export function Directs() {
         <VoiceBar />
       </section>
       <section aria-labelledby="channel-title" className={`${aside ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+        <VoiceBar strip />
         {person ? (
           <Open key={person} person={person} />
         ) : open ? (
