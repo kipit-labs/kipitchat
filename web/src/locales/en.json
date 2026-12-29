@@ -358,6 +358,11 @@
     "remove": "Remove the file",
     "download": "Download {{name}}, {{size}}"
   },
+  "previews": {
+    "of": "Preview of {{site}}",
+    "remove": "Remove the preview",
+    "removeFailed": "Couldn't remove the preview"
+  },
   "gifs": {
     "gif": "GIF",
     "open": "Send a GIF",

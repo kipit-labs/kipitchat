@@ -7,7 +7,7 @@ import { keys } from "@/features/communities/api";
 import { directsKey } from "@/features/directs/api";
 import { applyVoice } from "@/features/voice/api";
 
-import { addMessage, messagesKey, react, removeAuthor, removeMessage, updateMessage, type Message, type Pages, type Reaction } from "./api";
+import { addMessage, messagesKey, react, removeAuthor, removeMessage, setPreview, updateMessage, type Message, type Pages, type Preview, type Reaction } from "./api";
 import { applyUnread } from "./unreads";
 
 export const SocketContext = createContext<Socket | null>(null);
@@ -63,6 +63,11 @@ export function apply(qc: QueryClient, me: string, f: Frame) {
     case "message.react": {
       const { id, channel_id, on, ...r } = f.d as { id: string; channel_id: string; on: boolean } & Reaction;
       qc.setQueryData<Pages>(messagesKey(channel_id), (d) => react(d, id, { emoji: r.emoji, user_id: r.user_id, name: r.name }, on));
+      break;
+    }
+    case "message.preview": {
+      const { id, channel_id, preview } = f.d as { id: string; channel_id: string; preview: Preview | null };
+      qc.setQueryData<Pages>(messagesKey(channel_id), (d) => setPreview(d, id, preview));
       break;
     }
     case "message.delete": {

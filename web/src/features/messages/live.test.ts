@@ -14,7 +14,7 @@ const msg = (id: string, body = "hi"): Message => ({
   author_id: "a",
   author_name: "Ana",
   body,
-  gif: null, picture: null, file: null,
+  gif: null, picture: null, file: null, preview: null,
   reply_to: null,
   created_at: "",
   edited_at: null,
@@ -49,6 +49,21 @@ describe("apply", () => {
     apply(qc, "me", { t: "member.remove", d: { community_id: "k", user_id: "me" } });
     expect(qc.getQueryState(keys.community("k"))?.isInvalidated).toBe(true);
     expect(qc.getQueryState(keys.communities)?.isInvalidated).toBe(true);
+  });
+
+  it("shows a link's preview, keeps it through an answer read before it came, and takes it away", () => {
+    const qc = client();
+    const preview = { url: "https://a.example", site: "a.example", title: "A", text: "", picture: null, picture_id: "" };
+    const shown = () => flatten(qc.getQueryData<Pages>(messagesKey("c")))[0].preview;
+    apply(qc, "me", { t: "message.preview", d: { id: "1", channel_id: "c", preview } });
+    expect(shown()).toEqual(preview);
+    apply(qc, "me", { t: "message.edit", d: msg("1") });
+    expect(shown()).toEqual(preview);
+    apply(qc, "me", { t: "message.edit", d: msg("1", "no link") });
+    expect(shown()).toBeNull();
+    apply(qc, "me", { t: "message.preview", d: { id: "1", channel_id: "c", preview } });
+    apply(qc, "me", { t: "message.preview", d: { id: "1", channel_id: "c", preview: null } });
+    expect(shown()).toBeNull();
   });
 
   it("refreshes the communities when my channels change, and forgets the messages of those not open", () => {

@@ -18,6 +18,7 @@ import type { Message, Reply } from "./api";
 import { File } from "./File";
 import { Gif } from "./Gif";
 import { opens } from "./group";
+import { LinkPreview } from "./LinkPreview";
 import { Picture } from "./Picture";
 import { inWords } from "./pictures";
 import { ReactItems, Reactions } from "./Reactions";
@@ -145,6 +146,7 @@ export function MessageItem({
               {m.file && <File m={m} file={m.file} />}
               {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
+              {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
             </div>
             <Reactions tallies={tallies} me={me} mayReact={mayWrite} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />
             {/* As tall as the first line, the name's or the text's, so the button centres on it. */}

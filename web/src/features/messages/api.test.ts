@@ -14,6 +14,7 @@ const msg = (body = "m", over: Partial<Message> = {}): Message => ({
   gif: null,
   picture: null,
   file: null,
+  preview: null,
   reply_to: null,
   created_at: "",
   edited_at: null,
