@@ -406,6 +406,11 @@
   },
   "unreads": {
     "new": "Nouveaux messages",
+    "newest": "Revenir aux derniers messages (nouveaux)",
+    "newestMore": "Revenir aux derniers messages ({{n}}+ nouveaux)",
+    "newestCount_one": "Revenir aux derniers messages ({{count}} nouveau)",
+    "newestCount_many": "Revenir aux derniers messages ({{count}} nouveaux)",
+    "newestCount_other": "Revenir aux derniers messages ({{count}} nouveaux)",
     "unread": "non lu",
     "mentions_one": "{{count}} mention",
     "mentions_many": "{{count}} de mentions",

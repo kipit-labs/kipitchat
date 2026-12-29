@@ -51,10 +51,25 @@ export function useReading(channel: string, newest: string | undefined) {
   }, [qc, channel, visible, newest, last]);
 }
 
-/** Where the channel's new messages started when it opened: its last read message then, "" when none is known. */
-export function useNewSince(channel: string) {
-  const last = useUnreads().data?.find((u) => u.channel_id === channel)?.last_read_id;
-  const [since, setSince] = useState(last);
-  if (since === undefined && last !== undefined) setSince(last); // the unreads came after the channel opened
-  return since ?? "";
+/**
+ * What the line of new messages comes after: the last message read when some were missed, "" for no line. It is drawn for
+ * those there when the channel opens (since undefined), and those that come while the end isn't on screen; it then stays,
+ * read or not, until you write (own, your last message) or miss more with the tab hidden: it never moves in sight.
+ */
+export function nextSince(since: string | undefined, u: { last_read_id: string; unread: boolean }, own: string, seen: { visible: boolean; atEnd: boolean }) {
+  if (since === undefined) return u.unread ? u.last_read_id : "";
+  const kept = own > since ? "" : since;
+  const missed = u.unread && own <= u.last_read_id && !(seen.visible && seen.atEnd);
+  return missed && (!kept || (!seen.visible && u.last_read_id > kept)) ? u.last_read_id : kept;
+}
+
+/** Where you are in the channel, and what the line of new messages comes after (nextSince), once the unreads are known. */
+export function useNewSince(channel: string, own: string, atEnd: boolean) {
+  const { data, isPending } = useUnreads();
+  const visible = useVisible();
+  const [since, setSince] = useState<string>();
+  const { last_read_id = "", unread = false } = data?.find((u) => u.channel_id === channel) ?? {};
+  const next = isPending ? undefined : nextSince(since, { last_read_id, unread }, own, { visible, atEnd });
+  if (next !== since) setSince(next);
+  return { since: next ?? "", last: last_read_id, unread };
 }

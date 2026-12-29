@@ -40,12 +40,14 @@ Two layouts from one app, chosen by width.
   leads to adding one; without kipitid, it says why there is none and leads to making a community. A conversation's
   header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
   calling you shows at the top of whatever page or dialog is open, ringing, with Decline and Answer.
-- **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
-  the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
+- **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators. It opens at the first
+  message not read, under a "new messages" line, or at the end without any. The line is also drawn for what comes while
+  the end isn't on screen or the tab is hidden, never for what you watch come, and goes when you write. A button leads
+  back to the newest and says how many are new. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
   a critter drawn from the user id until there are pictures) in a left column, then the name and time; the next ones line up
   under its text, their time in that column on hover or focus. A reply has a one-line quote above it (a curved line
-  from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, when
-  loaded, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
+  from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, loading
+  it when it isn't, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
   a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
   in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it.

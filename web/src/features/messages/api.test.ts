@@ -1,7 +1,7 @@
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addMessage, CAP, flatten, messagesKey, messagesQuery, PAGE, removeMessage, updateMessage, type Message, type Page, type Pages, type Param } from "./api";
+import { addMessage, CAP, flatten, messagesApi, messagesKey, messagesQuery, PAGE, removeMessage, updateMessage, type Message, type Page, type Pages, type Param } from "./api";
 
 let n = 0;
 const msg = (body = "m", over: Partial<Message> = {}): Message => ({
@@ -84,5 +84,31 @@ describe("updateMessage and removeMessage", () => {
     const removed = flatten(removeMessage(data, first.id));
     expect(removed).toHaveLength(1);
     expect(removed[0].reply_to).toMatchObject({ deleted: true, body: "" });
+  });
+});
+
+describe("a page around a message", () => {
+  const all = Array.from({ length: 200 }, (_, i) => msg("m", { id: String(i).padStart(26, "0") }));
+  const id = (i: number) => all[i]!.id;
+  afterEach(() => vi.unstubAllGlobals());
+  // The server's: 50 before a message, or after it.
+  const serve = () =>
+    vi.stubGlobal("fetch", async (url: string) => {
+      const q = new URLSearchParams(url.split("?")[1]);
+      const [before, after] = [q.get("before"), q.get("after")];
+      return Response.json(before ? all.filter((m) => m.id < before).slice(-PAGE) : all.filter((m) => m.id > after!).slice(0, PAGE));
+    });
+
+  it("has it in its middle, and as many messages as any page", async () => {
+    serve();
+    const p = await messagesApi.around("c", id(100));
+    expect([p.messages.length, p.messages[24]!.id, p.older, p.newer]).toEqual([PAGE, id(100), true, true]);
+  });
+
+  it("says when it reaches an end", async () => {
+    serve();
+    expect(await messagesApi.around("c", id(197))).toMatchObject({ older: true, newer: false });
+    const first = await messagesApi.around("c", id(3));
+    expect([first.messages[0]!.id, first.older, first.newer]).toEqual([id(0), false, true]);
   });
 });
