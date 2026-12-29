@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { unlockSounds } from "@/lib/sounds";
 import { useSocket } from "@/features/messages/live";
 
 import { Call, pttKey } from "./call";
+import { Company, useCues } from "./callSounds";
 import { microphone } from "./microphone";
 import { CallContext } from "./useCall";
 
@@ -16,6 +18,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // No STUN nor TURN server: the SFU's address is a host candidate (docs/design.md, Voice).
     () => new Call({ send: (t, d) => socket?.send(t, d), microphone, peer: () => new RTCPeerConnection() }),
   );
+  useCues(call);
+  useEffect(unlockSounds, []);
   useEffect(() => {
     const off = socket?.on(call.receive);
     const offDown = socket?.onDown(call.down);
@@ -53,18 +57,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The others' audio, silent while deafened. */
+/** The others' audio, silent while deafened, and the sounds of their coming and going. */
 function CallAudio({ call }: { call: Call }) {
   const s = useSyncExternalStore(call.subscribe, call.get);
   if (!s.channel) return null;
-  return [...s.remotes].map(([user, stream]) => (
-    <audio
-      key={user}
-      autoPlay
-      muted={s.deafened}
-      ref={(a) => {
-        if (a && a.srcObject !== stream) a.srcObject = stream;
-      }}
-    />
-  ));
+  return (
+    <>
+      <Company key={s.channel} s={s} channel={s.channel} />
+      {[...s.remotes].map(([user, stream]) => (
+        <audio
+          key={user}
+          autoPlay
+          muted={s.deafened}
+          ref={(a) => {
+            if (a && a.srcObject !== stream) a.srcObject = stream;
+          }}
+        />
+      ))}
+    </>
+  );
 }

@@ -372,6 +372,10 @@
     "default": "Community default ({{level}})",
     "failed": "Couldn't save the notification setting"
   },
+  "sounds": {
+    "title": "Sounds",
+    "hint": "When people join and leave, when you mute, for private messages and mentions. An incoming call rings either way."
+  },
   "push": {
     "title": "Notifications",
     "description": "Get notified on this device of what your communities' and channels' bells ask for: mentions by default.",

@@ -6,12 +6,13 @@ import { useMe } from "@/lib/auth";
 import { Socket } from "@/lib/socket";
 import { directsKey } from "@/features/directs/api";
 
+import { chime } from "./chime";
 import { live, SocketContext } from "./live";
 import { unreadsKey } from "./unreads";
 
 /**
  * Holds the socket open while signed in and keeps the cache live from it: messages in, out and changed, unreads, who
- * is in voice, and a community one is put out of leaving at once. Back after a drop, the open channels start over from
+ * is in voice, and a community one is put out of leaving at once. Sounds private messages and mentions. Back after a drop, the open channels start over from
  * their newest messages and the unreads, conversations, friends and voice channels are fetched again, which catches up on what was
  * missed (the socket doesn't replay). A close checks the session.
  */
@@ -35,9 +36,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cache = live(qc, me);
     const off = socket.on(cache.receive);
+    const quiet = socket.on((f) => void chime(qc, me, f).catch(() => {})); // the page is going
     socket.start();
     return () => {
       off();
+      quiet();
       cache.stop();
       socket.stop();
     };
