@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, MessagesSquare } from "lucide-react";
-import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { focusHeading } from "@kipit-labs/kipitidy/page-focus";
 import { Spinner } from "@kipit-labs/kipitidy/spinner";
 
+import { CallContext } from "@/features/voice/useCall";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { parse, plain } from "@/lib/markdown";
@@ -29,7 +30,7 @@ import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
 import { MessageItem, type Actions } from "./MessageItem";
-import { inWords } from "./pictures";
+import { says } from "./pictures";
 import { WhoReacted } from "./Reactions";
 import { tally } from "./tally";
 import { useNewSince, useReading } from "./reading";
@@ -127,6 +128,17 @@ export function TextChannel({
     }
     onScroll(); // a short list doesn't scroll: it may need more at once
   }, [messages, firstNew, onScroll]);
+  // The end stays in view when the list gets shorter, as under a composer that grows.
+  const listed = messages.length > 0 && !q.isPending;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const sized = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, [listed]);
   // Scrolls to a message, takes the focus there (screen readers read it) and flashes it; false when it isn't loaded.
   const jump = (id: string, atOnce = false) => {
     const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`);
@@ -177,6 +189,14 @@ export function TextChannel({
       toast.error(t("search.gone"));
     }
   }, [visit, named, known, since, messages, isSuccess, isFetching, qc, channel, t, onScroll]);
+  // On a desktop, what you type goes in the channel you open, not in the one a community opens on: its heading has the
+  // focus. On a touch screen it would open the keyboard.
+  const call = use(CallContext);
+  const start = useEffectEvent(() => {
+    const busy = document.activeElement?.closest("input, textarea, [role=dialog], [role=menu]") || call?.get().ptt; // V talks
+    if (pathname.endsWith(`/${channel}`) && !named && !busy && !matchMedia("(pointer: coarse)").matches) input.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => start(), []);
 
   const remove = useMutation({
     mutationFn: (m: Message) => messagesApi.remove(channel, m.id),
@@ -303,6 +323,7 @@ export function TextChannel({
           channel={channel}
           label={labels.composer}
           reply={reply}
+          replyBlocked={!!reply && blocked(reply)}
           editing={editing}
           input={input}
           onEditLast={editLast}
@@ -380,7 +401,7 @@ function Live({ channel, me, blocked }: { channel: string; me: string; blocked: 
         const { user_id: id, name = "" } = d;
         setTypists((m) => new Map(m).set(id, { name, until: Date.now() + typingFor }));
       } else if (f.t === "message.new" && d.author_id !== me) {
-        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: d.gif ? d.gif.title || t("gifs.gif") : inWords(t, !!d.picture, d.file?.name, plain(parse(d.body ?? "")).slice(0, 300)) });
+        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: says(t, d, plain(parse(d.body ?? "")).slice(0, 300)) });
         setSaid((s) => ({ text, n: s.n + 1 }));
         setTypists((m) => {
           if (!m.has(d.author_id!)) return m;

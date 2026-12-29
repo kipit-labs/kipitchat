@@ -60,7 +60,7 @@ export function GifPicker({ onPick, disabled }: { onPick: (g: Gif) => void; disa
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={t("gifs.open")} className="text-xs font-bold">
+        <Button type="button" size="icon-lg" variant="ghost" disabled={disabled} aria-label={t("gifs.open")} className="text-xs font-bold">
           GIF
         </Button>
       </PopoverTrigger>

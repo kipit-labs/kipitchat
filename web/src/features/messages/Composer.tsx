@@ -10,12 +10,14 @@ import { Textarea } from "@kipit-labs/kipitidy/textarea";
 
 import { ApiError } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
+import { parse, plain } from "@/lib/markdown";
+import { useOnline } from "@/lib/online";
 
 import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, type Message, type Pages } from "./api";
 import { failed, sending, sent, useDraft, write } from "./drafts";
 import { GifPicker } from "./GifPicker";
 import { useSocket } from "./live";
-import { fileIn, MAX_BYTES, shrink, TYPES, type Attached } from "./pictures";
+import { fileIn, MAX_BYTES, says, shrink, TYPES, type Attached } from "./pictures";
 
 /** How often typing is told to the others, at most. */
 const typingEvery = 3000;
@@ -25,7 +27,7 @@ const thresholds = [200, 100, 50, 20, 10, 0];
 /**
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
- * it, with a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
+ * it, with the start of the message and a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
  * A picture or, when the server takes them, a file, picked, pasted or dropped anywhere on the page, shows above it
  * until sent, with the text or alone.
  * What is written waits in drafts.ts: under an edit, on another page, and for the message before it to go.
@@ -34,6 +36,7 @@ export function Composer({
   channel,
   label,
   reply,
+  replyBlocked,
   editing,
   input,
   onEditLast,
@@ -44,6 +47,8 @@ export function Composer({
   /** Names the composer. */
   label: string;
   reply: Message | null;
+  /** You blocked the author of what you reply to: it isn't shown, as in the quote. */
+  replyBlocked: boolean;
   editing: Message | null;
   input: RefObject<HTMLTextAreaElement | null>;
   onEditLast: () => void;
@@ -59,6 +64,17 @@ export function Composer({
   const { attached } = draft;
   const pictures = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // On a phone, where toasts come at the bottom, they come over the composer, however tall (kipitidy's Toaster).
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const sized = new ResizeObserver(() => root.setProperty("--tab-bar-height", `calc(${form.current?.offsetHeight ?? 0}px + env(safe-area-inset-bottom))`));
+    sized.observe(form.current!);
+    return () => {
+      sized.disconnect();
+      root.removeProperty("--tab-bar-height");
+    };
+  }, []);
   const typed = useRef(0);
   // Editing starts from the message's text, over the draft.
   const [edited, setEdited] = useState(editing?.body ?? "");
@@ -109,6 +125,7 @@ export function Composer({
     },
   });
   const busy = editing ? edit.isPending : !!draft.sending;
+  const waits = !useOnline() && (busy || sendGif.isPending);
   // Counted in characters (code points), as the server does, not UTF-16 units.
   const left = MAX_BODY - [...text].length;
   const empty = !text.trim() && !(editing ? editing.picture || editing.file : attached);
@@ -158,6 +175,8 @@ export function Composer({
     if (empty || busy || left < 0) return;
     if (editing) edit.mutate({ id: editing.id, body, text });
     else send.mutate({ nonce: sending(channel).nonce, body, reply_to: reply?.id, attached });
+    // from the button, by keyboard: it goes disabled
+    if (form.current?.contains(document.activeElement)) input.current?.focus();
   };
   // Read out once at each threshold, not at every key.
   const step = left < 0 ? thresholds.length : thresholds.filter((n) => left <= n).length - 1;
@@ -176,18 +195,29 @@ export function Composer({
       onDone();
     }
   };
+  const about = reply ?? editing;
   return (
     <form
+      ref={form}
       className="shrink-0 border-t p-2 lg:px-4 lg:py-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      {(reply || editing) && (
+      {about && (
         <div className="flex items-center gap-2 pb-1 pl-1 text-xs text-muted-foreground">
           <span className="flex-1 truncate">
-            {reply ? t("messages.replyingTo", { name: reply.author_name || t("messages.deletedUser") }) : t("messages.editing")}
+            {reply && replyBlocked ? (
+              t("messages.replyingToBlocked")
+            ) : (
+              <>
+                <span className="font-medium text-foreground">
+                  {reply ? t("messages.replyingTo", { name: reply.author_name || t("messages.deletedUser") }) : t("messages.editing")}
+                </span>{" "}
+                {says(t, about, plain(parse(about.body.slice(0, 200))))}
+              </>
+            )}
           </span>
           <Button type="button" size="icon-xs" variant="ghost" aria-label={t(reply ? "messages.cancelReply" : "messages.cancelEdit")} onClick={onDone}>
             <X />
@@ -195,15 +225,18 @@ export function Composer({
         </div>
       )}
       {attached && !editing && <Chosen attached={attached} disabled={busy} onRemove={() => attach(null)} />}
-      <div className="flex items-end gap-2">
+      <p role="status" className="pl-1 text-xs text-muted-foreground">
+        {waits && <span className="block pb-1">{t("messages.waits")}</span>}
+      </p>
+      <div className="flex items-end gap-1 lg:gap-2">
         <Textarea
           ref={input}
           rows={1}
           value={text}
           aria-invalid={left < 0 || undefined}
           aria-label={label}
-          placeholder={draft.sending && !editing ? t("messages.sending") : label}
-          className="max-h-40 min-h-10 resize-none"
+          placeholder={draft.sending && !editing && !waits ? t("messages.sending") : label}
+          className="max-h-40 min-h-10 resize-none py-[7px] md:py-[9px]" // one line as tall as the buttons
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onChange={(e) => {
@@ -228,7 +261,7 @@ export function Composer({
                 e.target.value = ""; // the same file again is another choice
               }}
             />
-            <Button type="button" size="icon" variant="ghost" aria-label={t("pictures.add")} disabled={busy} onClick={() => pictures.current?.click()}>
+            <Button type="button" size="icon-lg" variant="ghost" aria-label={t("pictures.add")} disabled={busy} onClick={() => pictures.current?.click()}>
               <ImagePlus />
             </Button>
             {!!maxFile && (
@@ -242,7 +275,7 @@ export function Composer({
                     e.target.value = "";
                   }}
                 />
-                <Button type="button" size="icon" variant="ghost" aria-label={t("files.add")} disabled={busy} onClick={() => files.current?.click()}>
+                <Button type="button" size="icon-lg" variant="ghost" aria-label={t("files.add")} disabled={busy} onClick={() => files.current?.click()}>
                   <Paperclip />
                 </Button>
               </>
@@ -250,7 +283,14 @@ export function Composer({
           </>
         )}
         {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate({ slug: g.slug, reply_to: reply?.id })} disabled={sendGif.isPending} />}
-        <Button type="submit" size="icon" loading={busy} disabled={empty || left < 0} aria-label={t(editing ? "common.save" : "messages.send")}>
+        <Button
+          type="submit"
+          size="icon-lg"
+          loading={busy}
+          disabled={empty || left < 0}
+          onMouseDown={(e) => e.preventDefault()} // the focus, and a phone's keyboard, stay in the composer
+          aria-label={t(editing ? "common.save" : "messages.send")}
+        >
           <SendHorizontal />
         </Button>
       </div>
