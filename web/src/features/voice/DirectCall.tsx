@@ -9,12 +9,12 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { useMe } from "@/lib/auth";
 import { pictureSrc } from "@/lib/picture";
+import { ring } from "@/lib/sounds";
 import { useSocket } from "@/features/messages/live";
 
 import { useAnnouncer } from "./announcer";
 import { useVoice } from "./api";
 import { overDialogs } from "./overDialogs";
-import { ring } from "./ring";
 import { useCall } from "./useCall";
 import { CallFailed, InCall, People } from "./Voice";
 

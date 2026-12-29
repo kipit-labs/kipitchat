@@ -12,7 +12,7 @@ import {
 } from "@kipit-labs/kipitidy/dropdown-menu";
 import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
-import { communitiesApi, keys, type Channel, type CommunityWithChannels } from "@/features/communities/api";
+import { communitiesApi, keys, type Channel, type Community, type CommunityWithChannels } from "@/features/communities/api";
 
 import { unreadsApi, unreadsKey, useUnreads, type NotifyLevel, type Unread } from "./unreads";
 
@@ -67,7 +67,11 @@ export function CommunityNotify({ community }: { community: CommunityWithChannel
   const set = useMutation({
     meta: { error: t("notify.failed") },
     mutationFn: (l: NotifyLevel) => communitiesApi.notify(community.id, l),
-    onSuccess: (_, l) => qc.setQueryData<CommunityWithChannels>(keys.community(community.id), (c) => c && { ...c, notify: l }),
+    onSuccess: (_, l) => {
+      qc.setQueryData<CommunityWithChannels>(keys.community(community.id), (c) => c && { ...c, notify: l });
+      // The list too, which the sounds go by.
+      qc.setQueryData<Community[]>(keys.communities, (list) => list?.map((c) => (c.id === community.id ? { ...c, notify: l } : c)));
+    },
   });
   return (
     <NotifyMenu

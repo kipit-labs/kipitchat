@@ -12,6 +12,8 @@ import {
   ResponsiveSheetTrigger,
 } from "@kipit-labs/kipitidy/responsive-sheet";
 
+import { setSoundsOn, useSoundsOn } from "@/lib/sounds";
+
 import { mediaError, type CallError } from "./call";
 import { callError } from "./errors";
 import { amongst, loudness, microphone, microphones, pickedMicrophone, pickMicrophone, stop, TALKING, type Microphone } from "./microphone";
@@ -21,10 +23,11 @@ import { useCall } from "./useCall";
 const DEFAULT = "default";
 
 /** Picks this device's microphone and tests it: how loud it is, and how one sounds. A call under way takes the one
- * picked at once. */
+ * picked at once. And the switch of the app's sounds on this device. */
 export function MicrophonePanel() {
   const { t } = useTranslation();
   const [, call] = useCall();
+  const sounds = useSoundsOn();
   const [picked, setPicked] = useState(pickedMicrophone);
   const [devices, setDevices] = useState<Microphone[]>([]);
   const [testing, setTesting] = useState(false);
@@ -109,6 +112,7 @@ export function MicrophonePanel() {
           {callError(t, error)}
         </p>
       )}
+      <CheckboxField label={t("sounds.title")} description={t("sounds.hint")} checked={sounds} onCheckedChange={setSoundsOn} />
     </div>
   );
 }

@@ -383,6 +383,10 @@
     "default": "Réglage de la communauté ({{level}})",
     "failed": "Impossible d'enregistrer le réglage des notifications"
   },
+  "sounds": {
+    "title": "Sons",
+    "hint": "Quand quelqu'un arrive ou part, quand vous coupez le micro, pour les messages privés et les mentions. Un appel entrant sonne toujours."
+  },
   "push": {
     "title": "Notifications",
     "description": "Soyez prévenu sur cet appareil de ce que demandent les cloches de vos communautés et salons : les mentions par défaut.",

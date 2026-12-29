@@ -54,7 +54,7 @@ Two layouts from one app, chosen by width.
 - **Community settings** — name, icon, channels (add, rename, reorder, delete), members and roles, invite links.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
-  what the server takes as talking, and hearing yourself.
+  what the server takes as talking, and hearing yourself. The switch of the app's sounds is there too.
 - **Me** — profile, notifications on this device (what pushes is set from each community's and channel's bell), sessions,
   passkeys, language, theme, delete account. Shared with kipitfit where kipitidy has the pieces.
 
@@ -82,6 +82,17 @@ Two layouts from one app, chosen by width.
   button on a phone.
 - Up to 25 people per voice channel in v1.
 - A call says it reconnects as soon as its connection, the socket or the network is down, and joins again by itself.
+
+### Sounds
+- You hear yourself join, leave, mute, unmute, deafen and undeafen, the connection lost, the call ending on you, and it
+  ringing at who you call; the others joining and leaving your call, unless deafened, once for several; a private
+  message or a mention. Coming back after a drop is silent, and so is who was there already.
+- A message sounds where a push would come of it, by the same levels: not while a visible tab shows its channel, at
+  most every 2 s, in one tab of the browser (Web Locks, so with https only, as voice and push), and never on a
+  browser that gets the push.
+- Made with Web Audio on one context (`web/src/lib/sounds.ts`), no file. One that can't play at once is dropped, never
+  played late: before the page is touched, or a message over 30 s old when a tab wakes up.
+- One switch a device (localStorage) turns them off, but for an incoming call, which always rings.
 
 ### Friends
 - Friends are kipitid's, the same in every app: kipitchat copies them and sends it what you do. A server never
@@ -582,6 +593,8 @@ plus:
   journeys, and voice on an iPhone is tested by hand (the PR's checklist).
 - **Calls:** `usecase/voice` tests the ringing on a fake clock, `journey_calls_test.go` the calls through `wire()`. In
   the browser, a call ringing and declined runs on both engines (the caller a bare socket), an answered one on Chromium.
+- **Sounds:** vitest has which sound each change plays, on a fake AudioContext and fake locks; the browser journeys
+  note every note two people's pages start. An iPhone is tried by hand.
 - Two-browser journeys for live messages: one page sends, the other sees it without reloading.
 
 ## Build order
