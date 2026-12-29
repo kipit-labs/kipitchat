@@ -18,6 +18,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
   useEffect(() => {
     const off = socket?.on(call.receive);
+    const offDown = socket?.onDown(call.down);
     const online = () => call.online();
     const key = (e: KeyboardEvent) => {
       const held = pttKey(e);
@@ -27,13 +28,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const blur = () => call.hold(false);
     const hidden = () => document.hidden && call.hold(false);
     addEventListener("online", online);
+    addEventListener("offline", call.offline);
     addEventListener("keydown", key);
     addEventListener("keyup", key);
     addEventListener("blur", blur);
     document.addEventListener("visibilitychange", hidden);
     return () => {
       off?.();
+      offDown?.();
       removeEventListener("online", online);
+      removeEventListener("offline", call.offline);
       removeEventListener("keydown", key);
       removeEventListener("keyup", key);
       removeEventListener("blur", blur);

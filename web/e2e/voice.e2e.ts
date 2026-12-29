@@ -223,6 +223,38 @@ test.describe("voice", () => {
     await expect(bar(page)).toHaveCount(0);
   });
 
+  // The network or the socket down shows at once, not once the call has given up on it, and goes when it is back.
+  test("a call whose connection drops says so until it is back", async ({ page, context, account: _, bo }) => {
+    let drop = () => Promise.resolve();
+    await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+      const server = ws.connectToServer();
+      drop = async () => {
+        await server.close();
+        await ws.close({ code: 4000 });
+      };
+    });
+    await lounge(page, bo);
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await expect(person(page, "Ana")).toBeVisible();
+    await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general" }).click();
+    await expect(bar(page)).toContainText("Connected");
+    await context.setOffline(true);
+    await expect(bar(page)).toContainText("Reconnecting", { timeout: 2000 });
+    await context.setOffline(false);
+    await expect(bar(page)).toContainText("Connected");
+    const seen = page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const o = new MutationObserver(() => document.body.innerText.includes("Reconnecting") && resolve());
+          o.observe(document.body, { subtree: true, childList: true, characterData: true });
+        }),
+    );
+    await drop();
+    await seen;
+    await expect(bar(page)).toContainText("Connected");
+    await expect(bo.getByRole("list", { name: "In the channel" }).getByRole("listitem", { name: /^Ana/ })).toBeVisible();
+  });
+
   // A call that ends while a text channel is open on a phone says why there.
   test("a call that ends says why over a text channel on a phone", async ({ page, account: _, bo }) => {
     await page.setViewportSize({ width: 390, height: 844 });

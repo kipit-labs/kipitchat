@@ -88,6 +88,22 @@ describe("Socket", () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
+  it("tells when it goes down, not when it is stopped", () => {
+    const s = new Socket({ onHello: () => {}, onClose: () => {} }, "ws://x/api/ws");
+    const down = vi.fn();
+    const off = s.onDown(down);
+    s.start();
+    FakeSocket.all[0].onclose?.({ code: 1006 });
+    expect(down).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    off();
+    FakeSocket.all[1].onclose?.({ code: 1006 });
+    vi.advanceTimersByTime(2000);
+    s.onDown(down);
+    s.stop();
+    expect(down).toHaveBeenCalledTimes(1);
+  });
+
   it("reconnects at once when the connection comes back", () => {
     const window = new EventTarget();
     vi.stubGlobal("addEventListener", window.addEventListener.bind(window));

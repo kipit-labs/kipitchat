@@ -223,6 +223,54 @@ describe("Call", () => {
     await vi.waitFor(() => expect(s.peers).toHaveLength(3));
   });
 
+  it("says it reconnects as soon as the connection, the socket or the network is down, until it is back", async () => {
+    const { call, peers, last, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.down();
+    expect(call.get().status, "not connected yet").toBe("joining");
+    call.receive({ t: "hello", d: {} });
+    last().state("connected");
+    last().ontrack?.({ streams: [new FakeStream("bo")] });
+    const status = () => call.get().status;
+    const joins = sent.length;
+
+    last().state("disconnected");
+    expect(status()).toBe("reconnecting");
+    expect(call.get().remotes.size, "it may come back by itself").toBe(1);
+    last().state("connected");
+    expect(status()).toBe("connected");
+
+    call.offline();
+    expect(status()).toBe("reconnecting");
+    call.online();
+    expect(status(), "the connection held").toBe("connected");
+    expect(sent, "no new join").toHaveLength(joins);
+
+    // The server ends the call with the socket, whose return alone can join again.
+    call.down();
+    expect(status()).toBe("reconnecting");
+    last().state("connected");
+    last().state("failed");
+    call.online();
+    expect(status()).toBe("reconnecting");
+    expect(sent, "no one to ask").toHaveLength(joins);
+    const before = peers.length;
+    call.receive({ t: "hello", d: {} });
+    expect(peers).toHaveLength(before + 1);
+    last().state("connected");
+    expect(status()).toBe("connected");
+
+    // Out of any call, the next one starts as ever.
+    call.leave();
+    call.down();
+    call.offline();
+    expect(status()).toBe("idle");
+    call.receive({ t: "hello", d: {} });
+    await call.join("k", "v", "lounge");
+    last().state("connected");
+    expect(status()).toBe("connected");
+  });
+
   it("forgets a microphone that came after the call was left", async () => {
     let grant: (m: MediaStream) => void = () => {};
     const track = new FakeTrack();

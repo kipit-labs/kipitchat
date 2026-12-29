@@ -11,7 +11,7 @@ export type CallState = {
   channel?: string;
   name?: string;
   community?: string;
-  /** joining until the audio flows; reconnecting after the network dropped it. */
+  /** joining until the audio flows; reconnecting while the connection or the socket is down. */
   status: "idle" | "joining" | "connected" | "reconnecting";
   muted: boolean;
   deafened: boolean;
@@ -85,6 +85,8 @@ export class Call {
   private pc?: RTCPeerConnection;
   private mic?: MediaStream;
   private retries = 0;
+  /** The socket is down, and the call on the server with it. */
+  private cut = false;
   /** Counts the microphones picked during the call: the last one wins. */
   private picks = 0;
 
@@ -171,19 +173,34 @@ export class Call {
     };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
-      if (pc.connectionState === "connected") {
+      if (pc.connectionState === "connected" && !this.cut) {
         this.retries = 0;
         this.set({ status: "connected" });
-      } else if (pc.connectionState === "failed") this.again();
+      } else if (pc.connectionState === "disconnected") this.lost(); // it may come back by itself
+      else if (pc.connectionState === "failed") this.again();
     };
     this.deps.send("voice.join", { channel_id: this.state.channel });
     // The server starts each call unmuted: tell it, before the answer that lets any audio flow.
     if (this.state.muted || this.state.deafened) this.tell();
   }
 
+  /** The connection dropped: says so at once. */
+  private lost() {
+    if (this.state.status === "connected") this.set({ status: "reconnecting" });
+  }
+
+  /** The socket went down: its next hello joins again. */
+  down = () => {
+    this.cut = true;
+    this.lost();
+  };
+
+  /** The browser lost the network, which the connection finds out later. */
+  offline = () => this.lost();
+
   /** Joins again after the connection dropped, unless it already tried RETRIES times. */
   private again() {
-    if (!this.state.channel) return;
+    if (!this.state.channel || this.cut) return;
     if (this.retries++ >= RETRIES) {
       this.end("voice_ice_failed");
       return;
@@ -194,6 +211,7 @@ export class Call {
 
   /** Takes the socket's frames: the server's offers, the end of the call, and its return after a drop. */
   receive = (f: Frame) => {
+    if (f.t === "hello") this.cut = false;
     if (!this.state.channel) return;
     if (f.t === "voice.offer") void this.answer((f.d as { sdp: string }).sdp);
     else if (f.t === "voice.end") {
@@ -225,9 +243,11 @@ export class Call {
     this.set({ remotes });
   }
 
-  /** The network came back (or changed): a call not connected joins again. */
+  /** The network came back (or changed): a call whose connection didn't hold joins again. */
   online = () => {
-    if (this.state.channel && this.state.status !== "connected") this.again();
+    if (!this.pc || this.state.status === "connected" || this.cut) return;
+    if (this.pc.connectionState === "connected") this.set({ status: "connected" });
+    else this.again();
   };
 
   /** Leaves the call. */
