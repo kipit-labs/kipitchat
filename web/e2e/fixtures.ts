@@ -29,6 +29,11 @@ export async function adminAPI(baseURL: string | undefined): Promise<APIRequestC
   return api;
 }
 
+/** Where setup.e2e.ts says what it seeded: the community, an invite to it, and its channels by name. */
+export const ARCHIVE = "e2e-auth/archive.json";
+export type Archive = { id: string; code: string; general: string; plums: string; apples: string };
+export const ARCHIVED = 10_000;
+
 /** An invite link, the way the admin shares it: its token is in the hash. */
 export async function inviteLink(baseURL: string | undefined, email: string): Promise<string> {
   const api = await adminAPI(baseURL);
@@ -158,6 +163,14 @@ export async function orchard(page: Page, other: Page, server = ""): Promise<{ i
 export async function say(who: Page, channel: string, body: string) {
   const res = await who.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body } });
   expect(res.ok(), "send").toBeTruthy();
+}
+
+/** The community setup.e2e.ts made, with more messages of the admin's than a test could send: page's account joins it.
+ * Every test shares it: they add to it, and change nothing. */
+export async function joinArchive(...pages: Page[]): Promise<Archive> {
+  const archive = JSON.parse(readFileSync(ARCHIVE, "utf8")) as Archive;
+  for (const p of pages) expect((await p.request.post(`/api/invites/${archive.code}`)).ok(), "join").toBeTruthy();
+  return archive;
 }
 
 /** What / is to the signed out. */

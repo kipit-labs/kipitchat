@@ -1,40 +1,12 @@
-import { DatabaseSync } from "node:sqlite";
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { ARCHIVED as total, expect, joinArchive, test } from "./fixtures";
 
 // docs/design.md, Memory budgets: a channel of 10 000 messages, scrolled to the top and back, keeps the JS heap under
 // 60 MB. Chromium only: the heap performance.memory reports, read exactly through the DevTools protocol after a GC.
 test.skip(({ browserName }) => browserName !== "chromium", "the heap is read through Chromium's DevTools protocol");
 
-const total = 10_000;
 const budget = 60 * 1024 * 1024;
-const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-/** A ULID of time ms, ordered like the server's (internal/ids), random part from i. */
-function ulid(ms: number, i: number): string {
-  let time = "";
-  for (let n = ms, k = 0; k < 10; k++, n = Math.floor(n / 32)) time = crockford[n % 32] + time;
-  let rand = "";
-  for (let n = i, k = 0; k < 16; k++, n = Math.floor(n / 32)) rand = crockford[n % 32] + rand;
-  return time + rand;
-}
-
-/** Writes count messages of author's into channel, straight into the running server's database, older than now. */
-function seed(channel: string, author: string, count: number) {
-  const db = new DatabaseSync("e2e-data/kipitchat.db", { timeout: 10_000 });
-  const insert = db.prepare("INSERT INTO messages (id, channel_id, author_id, nonce, body, created_at) VALUES (?, ?, ?, ?, ?, ?)");
-  const start = Date.now() - count * 60_000;
-  db.exec("BEGIN");
-  for (let i = 0; i < count; i++) {
-    const at = start + i * 60_000;
-    const body = `seed ${String(i).padStart(5, "0")}: what a **lovely** day for the _garden_, see https://example.com/${i} and \`code\``;
-    insert.run(ulid(at, i), channel, author, `seed-${i}`, body, new Date(at).toISOString().replace("T", " ").replace("Z", "+00:00"));
-  }
-  db.exec("COMMIT");
-  db.close();
-}
-
 const usedHeap = async (page: Page) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("HeapProfiler.collectGarbage");
@@ -45,12 +17,9 @@ const usedHeap = async (page: Page) => {
 
 test("a channel of 10 000 messages stays under the client's memory budget", async ({ page, account: _ }) => {
   test.setTimeout(180_000);
-  const c = await (await page.request.post("/api/communities", { data: { name: "Archive" } })).json();
-  const { channels } = await (await page.request.get(`/api/communities/${c.id}`)).json();
-  const { user } = await (await page.request.get("/api/auth/state")).json();
-  seed(channels[0].id, user.id, total);
+  const { id, general } = await joinArchive(page);
 
-  await page.goto(`/c/${c.id}/${channels[0].id}`);
+  await page.goto(`/c/${id}/${general}`);
   // The list scrolls: it is where the messages are.
   const list = page.getByRole("list", { name: "Messages in #general" });
   const seen = (i: number) => list.getByText(`seed ${String(i).padStart(5, "0")}:`);

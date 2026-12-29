@@ -140,6 +140,9 @@ func TestConversationsBesideMerge(t *testing.T) {
 	if ms, err := s.Messages(ctx, first, "", "", 50); err != nil || len(ms) != 4 || ms[0].ID != old && ms[3].ID != old {
 		t.Errorf("messages = %+v, %v", ms, err)
 	}
+	if a, b := finds(t, s, bo, first, "theirs"), finds(t, s, ana, second, "theirs"); len(a) != 1 || len(b) != 0 {
+		t.Errorf("finds %q in the conversation, %q in the one merged", a, b)
+	}
 	if m, err := s.Message(ctx, first, shown); err != nil || m.Picture == nil || len(loose(t, s)) != 0 {
 		t.Errorf("the picture sent there: %+v, %v", m, err)
 	}

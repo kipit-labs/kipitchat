@@ -147,7 +147,7 @@
     "text": "Textuel",
     "voice": "Vocal",
     "move": "Déplacer {{name}}",
-        "rename": "Renommer {{name}}",
+    "rename": "Renommer {{name}}",
     "renameTitle": "Renommer {{name}}",
     "delete": "Supprimer {{name}}",
     "deleteTitle": "Supprimer {{name}} ?",
@@ -271,7 +271,8 @@
     "friend_not_linked": "Les amis sont gérés par kipitid, et l'un de vous ne s'est pas encore connecté avec.",
     "not_friends": "Vous ne pouvez vous écrire que tant que vous êtes amis.",
     "voice_declined": "L'appel a été refusé.",
-    "voice_no_answer": "Personne n'a répondu."
+    "voice_no_answer": "Personne n'a répondu.",
+    "invalid_search": "Une recherche fait un mot ou plus, 100 caractères au maximum."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
@@ -307,6 +308,21 @@
     "over_one": "{{count}} caractère de trop",
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
+  },
+  "search": {
+    "open": "Chercher dans les messages",
+    "title": "Chercher dans {{name}}",
+    "words": "Mots à trouver",
+    "go": "Chercher",
+    "found_one": "{{count}} message trouvé",
+    "found_many": "{{count}} messages trouvés",
+    "found_other": "{{count}} messages trouvés",
+    "foundMore": "Les {{count}} derniers messages trouvés",
+    "none": "Aucun message n'a ces mots",
+    "results": "Messages trouvés",
+    "more": "Voir les plus anciens",
+    "gone": "Ce message a été supprimé",
+    "newest": "Revenir aux derniers messages"
   },
   "pictures": {
     "picture": "Image",

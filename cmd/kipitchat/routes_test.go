@@ -97,6 +97,8 @@ var ownRoutes = map[string]access{
 	"PATCH /api/channels/{id}/messages/{msg}":  member,
 	"DELETE /api/channels/{id}/messages/{msg}": member,
 	"GET /api/ws": member,
+	// Search: as the messages it finds (journey_search_test.go).
+	"GET /api/search": member,
 	// Pictures: as the messages they are in (journey_pictures_test.go).
 	"POST /api/channels/{id}/pictures":      member,
 	"GET /api/channels/{id}/pictures/{msg}": member,

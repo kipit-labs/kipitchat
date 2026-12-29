@@ -146,7 +146,7 @@
     "text": "Text",
     "voice": "Voice",
     "move": "Move {{name}}",
-        "rename": "Rename {{name}}",
+    "rename": "Rename {{name}}",
     "renameTitle": "Rename {{name}}",
     "delete": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
@@ -267,7 +267,8 @@
     "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet.",
     "not_friends": "You can only write to each other while you are friends.",
     "voice_declined": "They declined the call.",
-    "voice_no_answer": "No one answered."
+    "voice_no_answer": "No one answered.",
+    "invalid_search": "A search is one word or more, 100 characters at most."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
@@ -300,6 +301,20 @@
     "deleteFailed": "Couldn't delete the message",
     "over_one": "{{count}} character too many",
     "over_other": "{{count}} characters too many"
+  },
+  "search": {
+    "open": "Search messages",
+    "title": "Search in {{name}}",
+    "words": "Words to find",
+    "go": "Search",
+    "found_one": "{{count}} message found",
+    "found_other": "{{count}} messages found",
+    "foundMore": "The {{count}} newest messages found",
+    "none": "No message has these words",
+    "results": "Messages found",
+    "more": "Show older ones",
+    "gone": "This message was deleted",
+    "newest": "Back to the newest"
   },
   "pictures": {
     "picture": "Picture",

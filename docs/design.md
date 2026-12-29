@@ -183,11 +183,26 @@ A message holds one picture, with a text or without; not other files, nor severa
   takes it: one cut midway goes too. Nothing ever lists the directory to delete what it doesn't know, so a wrong or older
   database can't take the pictures with it.
 
+### Search
+- **What:** the messages of the community or the private conversation you are in, by the button in a channel's top bar;
+  newest first, 25 at a time. Every word has to be there, whatever its case and accents; the last one may be only begun
+  (from two characters). No operators: whatever is typed is words. GIFs and pictures without text aren't found.
+- **Opening one** goes to `?m=<id>` on its channel, which starts at that message instead of the newest and has a button
+  back to them; a message deleted since says so. Someone blocked is folded in the results as in the channel.
+- **The index** is an FTS5 table without the text (`messages_fts`, `content=''`), kept by triggers on `messages`, so that
+  no way of writing, emptying or deleting one can forget it. Its rowids are `messages.seq`, not SQLite's own, which a
+  `VACUUM INTO` (the backup) may renumber. `secure-delete` is on: a deleted message's words leave the file at once, not
+  when segments merge, so no later backup has them.
+- **Who may read** is checked in the search's own query, by the membership at that moment.
+- **Cost**, on 200 000 messages of 15 words (a laptop, 2026-12): the migration takes 2.7 s and adds 19 MB to 44 MB; a
+  search 0.3 to 60 ms, the slow end being a common word begun, or one asked for in a small community of a big server;
+  deleting a message about 0.25 ms, so deleting a channel or an account of 200 000 at once holds the server 50 s.
+
 ### Later, not in v1
 - Group conversations, and private messages to people who aren't friends.
 - Other files than pictures, several pictures a message, an S3 bucket for them (behind `domain.PictureStore`), a still
   first frame of an uploaded GIF for reduced motion.
-- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
+- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
@@ -305,8 +320,9 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
-| `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `loose_pictures` | id, due_at | files of pictures to remove from due_at on: written by triggers on `messages`, and before a picture is stored until its message is (see Pictures) |
+| `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
 | `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | a channel's own level; no row follows the community's (`members.notify`); goes with its channel |
@@ -335,6 +351,7 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
 | GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
+| GET | `/api/search?in=&q=&before=` | member of the community or conversation `in`: the 25 newest messages with the words of `q`, or the 25 before message `before`; `invalid_search` with no word or over 100 characters; 30 a minute a person |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |

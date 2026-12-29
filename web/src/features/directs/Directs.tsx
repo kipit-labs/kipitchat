@@ -20,6 +20,7 @@ import { FriendsLink } from "@/features/friends/Friends";
 import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
 import { useBlocked } from "@/features/messages/blocked";
+import { SearchMessages } from "@/features/messages/Search";
 import { DirectNotify } from "@/features/messages/Notify";
 import { unreadStatus, unreadsKey, useUnreads } from "@/features/messages/unreads";
 import { CallButton, DirectCall } from "@/features/voice/DirectCall";
@@ -200,6 +201,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
           {name}
         </h2>
         {direct.friends && direct.joined && <CallButton channel={direct.channel_id} name={name} />}
+        <SearchMessages room={direct.channel_id} name={name} path={(ch) => `/d/${ch}`} />
         {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
       </header>
       <DirectCall channel={direct.channel_id} name={name} />
