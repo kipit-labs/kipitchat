@@ -1,10 +1,10 @@
 import { ChevronRight } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 
 import { Markdown } from "@/lib/Markdown";
-import { parse, plain } from "@/lib/markdown";
+import { mentions, parse, plain } from "@/lib/markdown";
 import { pictureSrc } from "@/lib/picture";
 import { usePersonCard } from "@/features/friends/usePersonCard";
 
@@ -33,6 +33,10 @@ export type Actions = {
   jumpTo: (id: string) => void;
 };
 
+// A message that mentions you: its greys darker, to read on the tint.
+const marked =
+  "bg-primary/7 shadow-[inset_2px_0_var(--primary)] hover:bg-primary/10 focus-within:bg-primary/10 has-[[data-state=open]]:bg-primary/10 [--muted-foreground:color-mix(in_oklab,var(--foreground)_70%,transparent)]";
+
 // The avatar column and the gap after it, the same on every row so text lines up under the name.
 const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5rem_minmax(0,1fr)] lg:gap-x-4 lg:px-3";
 
@@ -42,6 +46,7 @@ const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5r
  * hover or focus. A reply has a quote of what it replies to above it, joined to the avatar by a curved line. What to do
  * with it (MessageActions; nothing without anything allowed) sits at the right of the message's first line, on hover or
  * focus, and in the menu holding it opens on a touch screen.
+ * One that mentions you is marked by a tint and a bar at its left.
  * A message of someone you blocked is folded under a button that opens it.
  */
 export function MessageItem({
@@ -55,6 +60,8 @@ export function MessageItem({
   mayWrite,
   mayDelete,
   everyone,
+  names,
+  myName,
   actions,
 }: {
   m: Message;
@@ -72,10 +79,16 @@ export function MessageItem({
   mayWrite: boolean;
   mayDelete: boolean;
   everyone: boolean;
+  /** The names mentions are read by, and yours, in lower case: none in a private conversation. */
+  names: Set<string>;
+  myName: string;
   actions: Actions;
 }) {
   const { t, i18n } = useTranslation();
   const mine = m.author_id === me;
+  const named = useMemo(() => mentions(parse(m.body)).map((n) => n.toLowerCase()), [m.body]);
+  // As the server counts it: by name, with everyone, or by a reply.
+  const you = !!m.community_id && !mine && !blocked && (named.some((n) => (n === "everyone" ? everyone : n === myName)) || m.reply_to?.author_id === me);
   const tallies = tally(m, me, blocks);
   const at = new Date(m.created_at);
   const [open, setOpen] = useState(false);
@@ -118,7 +131,8 @@ export function MessageItem({
       {(!blocked || open) && (
         <div
           {...(acts && press)}
-          className={`group ${row} rounded-md py-0.5 hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 in-[li:focus]:bg-accent/60 ${acts ? "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]" : ""}`}
+          data-mentioned={you || undefined}
+          className={`group ${row} rounded-md py-0.5 in-[li:focus]:bg-accent/60 ${acts ? "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]" : ""} ${you ? marked : "hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40"}`}
         >
           {m.reply_to && <Quote r={m.reply_to} blocked={quoteBlocked} jump={() => actions.jumpTo(m.reply_to!.id)} />}
           {head && card ? (
@@ -166,7 +180,7 @@ export function MessageItem({
             >
               {m.picture && <Picture m={m} picture={m.picture} name={name} />}
               {m.file && <File m={m} file={m.file} />}
-              {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} person={cards.named} />}
+              {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} names={names} person={cards.named} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
               {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
             </div>

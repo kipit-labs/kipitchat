@@ -366,6 +366,11 @@
     "over_one": "{{count}} character too many",
     "over_other": "{{count}} characters too many"
   },
+  "mentions": {
+    "people": "People to mention",
+    "found_one": "{{count}} person to mention",
+    "found_other": "{{count}} people to mention"
+  },
   "reactions": {
     "title": "Reactions",
     "react": "React",

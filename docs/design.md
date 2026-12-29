@@ -57,12 +57,17 @@ Two layouts from one app, chosen by width.
   it when it isn't, flashes it and takes the focus there. Pointed at or focused, a message shows a small bar on its first
   line, never taller than the row: three reactions, reply, edit when it is yours, and the menu, which has the rest (one
   stop for Tab, the arrows go along it); the first line leaves it room. On a touch screen nothing shows: holding the
-  message opens the menu, whose "Copy text" stands in for selecting. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
+  message opens the menu, whose "Copy text" stands in for selecting. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions, Enter to send
   (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
   in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it,
   one written offline says it goes once you are back. Opening a channel on a desktop puts the focus in the composer,
   unless the address names a message or push-to-talk is on (V is its key); a community opening on its last channel has it
   on its heading, and on a touch screen it would open the keyboard.
+  An `@` suggests the people who see the channel but you, eight at most, over the composer: by the start of their name or
+  of a word in it, accents aside; ↑ ↓, Enter or Tab, a click or a tap pick, Escape closes. It writes their handle
+  (`@AnaK` for "Ana K."; see Mentions), and to screen readers the composer is a combobox meanwhile. Only the names of
+  people who see the channel show as mentions; a message that mentions you, by name, with everyone or by a reply, has a
+  tint and a bar at its left. None of it in a private conversation, where a mention is text.
 - **A person's card** — opens over the page, in a sheet on phones, from the member list, an author's name or picture, and
   a mention of one member: picture, name, role in the community, and what to do (write to a friend, ask to be friends,
   block). Yours and a deleted account's don't open; a name several members have leads nowhere.

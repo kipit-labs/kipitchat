@@ -29,6 +29,7 @@ import { flatten, messagesApi, messagesKey, messagesQuery, openAt, react, remove
 import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
+import { handle, handles, type Mentionable } from "./mentions";
 import { MessageItem, type Actions } from "./MessageItem";
 import { says } from "./pictures";
 import { WhoReacted } from "./Reactions";
@@ -42,6 +43,7 @@ const near = 600;
 const typingFor = 6000;
 
 const nobody = () => false;
+const noOne: Mentionable[] = [];
 
 /**
  * A text channel, a community's or a private conversation: its messages, newest at the bottom and loading more either way as it scrolls (at most CAP held), what
@@ -54,6 +56,7 @@ export function TextChannel({
   whenEmpty,
   mayDelete = false,
   everyone = nobody,
+  people = noOne,
   closed,
 }: {
   id: string;
@@ -65,6 +68,8 @@ export function TextChannel({
   mayDelete?: boolean;
   /** Whether the author's @everyone mentions everyone. */
   everyone?: (author: string) => boolean;
+  /** Who sees the channel, you too: those a mention names. No one in a private conversation. */
+  people?: Mentionable[];
   closed?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -88,6 +93,9 @@ export function TextChannel({
   const [reacted, setReacted] = useState("");
   const lastReacted = useRef("");
   const blockedIds = useBlocked();
+  const names = useMemo(() => handles(people), [people]);
+  const others = useMemo(() => people.filter((p) => p.user_id !== me), [people, me]);
+  const mine = handle(people.find((p) => p.user_id === me)?.name ?? "").toLowerCase();
   // Folded in a community; a private conversation stays as it was.
   const blocked = (m: Message) => !!m.community_id && blockedIds.has(m.author_id);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -292,6 +300,8 @@ export function TextChannel({
                 mayWrite={!closed}
                 mayDelete={mayDelete}
                 everyone={everyone(m.author_id)}
+                names={names}
+                myName={mine}
                 actions={actions}
               />
             </Fragment>
@@ -328,6 +338,7 @@ export function TextChannel({
           reply={reply}
           replyBlocked={!!reply && blocked(reply)}
           editing={editing}
+          people={others}
           input={input}
           onEditLast={editLast}
           onSent={newest} // written from far up: the newest have it

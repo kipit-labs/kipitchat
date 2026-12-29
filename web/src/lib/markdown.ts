@@ -201,6 +201,9 @@ function inline(s: string, depth: number, links: boolean): Node[] {
   return out;
 }
 
+/** The names mentioned in nodes, in order. */
+export const mentions = (nodes: Node[]): string[] => nodes.flatMap((n) => (n.t === "mention" ? [n.v] : "c" in n ? mentions(n.c) : []));
+
 /** The plain text of nodes, as a screen reader's announcement or a reply's preview says it. */
 export function plain(nodes: Node[]): string {
   return nodes

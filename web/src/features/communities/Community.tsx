@@ -273,6 +273,7 @@ function InviteButton(props: ComponentProps<"button">) {
 function CommunityText({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
   const { t } = useTranslation();
   const members = useMembers(community.id).data;
+  const people = useMembers(community.id, channel).data; // fewer in a private channel
   return (
     <TextChannel
       id={channel.id}
@@ -291,6 +292,7 @@ function CommunityText({ community, channel }: { community: CommunityWithChannel
       }
       mayDelete={manages(community.role)}
       everyone={(author) => manages(members?.find((m) => m.user_id === author)?.role)}
+      people={people}
     />
   );
 }

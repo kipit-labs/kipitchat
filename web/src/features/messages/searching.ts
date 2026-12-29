@@ -20,7 +20,8 @@ export const searchQuery = (room: string, q: string) =>
     gcTime: 0, // what people wrote isn't kept once the search closes
   });
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Text as it is compared: accents and case aside. */
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const word = /[\p{L}\p{N}\p{M}]+/gu;
 /** How much of a message shows around the first word found, in characters. */
 const BEFORE = 40;
