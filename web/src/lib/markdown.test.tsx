@@ -90,6 +90,13 @@ describe("Markdown", () => {
     expect(html("@Ana")).toContain("<span");
   });
 
+  it("makes only the names given stand out, in any case", () => {
+    const of = (text: string, names: string[]) => renderToStaticMarkup(<Markdown text={text} names={new Set(names)} />);
+    expect(of("@Ana", ["ana"])).toContain("<span");
+    expect(of("**@nobody**", ["ana"])).toBe("<strong>@nobody</strong>");
+    expect(of("@Ana", [])).toBe("@Ana"); // a private conversation
+  });
+
   it("stays fast and shallow on hostile input", () => {
     const bombs = [
       "*".repeat(100_000),

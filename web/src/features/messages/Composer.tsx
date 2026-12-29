@@ -17,7 +17,10 @@ import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, t
 import { failed, sending, sent, useDraft, write } from "./drafts";
 import { GifPicker } from "./GifPicker";
 import { useSocket } from "./live";
+import { MentionList } from "./MentionList";
+import type { Mentionable } from "./mentions";
 import { fileIn, MAX_BYTES, says, shrink, TYPES, type Attached } from "./pictures";
+import { useMentions } from "./useMentions";
 
 /** How often typing is told to the others, at most. */
 const typingEvery = 3000;
@@ -28,6 +31,7 @@ const thresholds = [200, 100, 50, 20, 10, 0];
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
  * it, with the start of the message and a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
+ * An @ suggests people (useMentions).
  * A picture or, when the server takes them, a file, picked, pasted or dropped anywhere on the page, shows above it
  * until sent, with the text or alone.
  * What is written waits in drafts.ts: under an edit, on another page, and for the message before it to go.
@@ -38,6 +42,7 @@ export function Composer({
   reply,
   replyBlocked,
   editing,
+  people,
   input,
   onEditLast,
   onSent,
@@ -50,6 +55,8 @@ export function Composer({
   /** You blocked the author of what you reply to: it isn't shown, as in the quote. */
   replyBlocked: boolean;
   editing: Message | null;
+  /** Who may be mentioned. */
+  people: Mentionable[];
   input: RefObject<HTMLTextAreaElement | null>;
   onEditLast: () => void;
   /** A message was sent. */
@@ -84,6 +91,8 @@ export function Composer({
     setEdited(editing?.body ?? "");
   }
   const text = editing ? edited : draft.text;
+  const setText = (text: string) => (editing ? setEdited(text) : write(channel, { text }));
+  const mentions = useMentions({ people, input, text, write: setText });
   // Sent, to who is still here: only what was sent is over, not an edit or another reply begun meanwhile.
   const arrived = (replied?: string) => {
     if (!input.current) return;
@@ -184,6 +193,7 @@ export function Composer({
   const [said, setSaid] = useState({ step, text: "" });
   if (said.step !== step) setSaid({ step, text: step < 0 ? "" : count });
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.onKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
       submit();
@@ -199,12 +209,13 @@ export function Composer({
   return (
     <form
       ref={form}
-      className="shrink-0 border-t p-2 lg:px-4 lg:py-3"
+      className="relative shrink-0 border-t p-2 lg:px-4 lg:py-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
+      <MentionList {...mentions} />
       {about && (
         <div className="flex items-center gap-2 pb-1 pl-1 text-xs text-muted-foreground">
           <span className="flex-1 truncate">
@@ -237,11 +248,14 @@ export function Composer({
           aria-label={label}
           placeholder={draft.sending && !editing && !waits ? t("messages.sending") : label}
           className="max-h-40 min-h-10 resize-none py-[7px] md:py-[9px]" // one line as tall as the buttons
+          {...mentions.field}
           onKeyDown={onKeyDown}
+          onSelect={(e) => mentions.onSelect(e.currentTarget)}
+          onBlur={mentions.onBlur}
           onPaste={onPaste}
           onChange={(e) => {
-            if (editing) setEdited(e.target.value);
-            else write(channel, { text: e.target.value });
+            setText(e.target.value);
+            mentions.onType(e.target);
             if (e.target.value && !editing && Date.now() - typed.current > typingEvery) {
               typed.current = Date.now();
               socket?.send("typing", { channel_id: channel });

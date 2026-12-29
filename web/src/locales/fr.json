@@ -373,6 +373,12 @@
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
   },
+  "mentions": {
+    "people": "Personnes à mentionner",
+    "found_one": "{{count}} personne à mentionner",
+    "found_many": "{{count}} personnes à mentionner",
+    "found_other": "{{count}} personnes à mentionner"
+  },
   "reactions": {
     "title": "Réactions",
     "react": "Réagir",
