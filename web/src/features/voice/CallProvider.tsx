@@ -1,18 +1,24 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { unlockSounds } from "@/lib/sounds";
 import { useSocket } from "@/features/messages/live";
+import { ApiError } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 
 import { Call, pttKey } from "./call";
 import { Company, useCues } from "./callSounds";
 import { microphone } from "./microphone";
-import { CallContext } from "./useCall";
+import { display, Screens } from "./screens";
+import { CallContext, ScreensContext } from "./useCall";
 
 /**
  * Holds the tab's voice call, under the socket that signals it, and plays the others' audio: the call goes on from
  * page to page. With push-to-talk on, holding V talks (outside a text field). Leaves on sign-out.
  */
 export function CallProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const socket = useSocket();
   const [call] = useState(
     // No STUN nor TURN server: the SFU's address is a host candidate (docs/design.md, Voice).
@@ -20,9 +26,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
   useCues(call);
   useEffect(unlockSounds, []);
+  const [screens] = useState(
+    () =>
+      new Screens({
+        send: (type, d) => socket?.send(type, d),
+        display,
+        peer: () => new RTCPeerConnection(),
+        failed: (code) => toast.error(code === "no_screen" ? t("screen.noScreen") : errorMessage(new ApiError(0, t("errors.generic"), code))),
+      }),
+  );
+  // The server ends the screens with the call, and a call that joins again starts without.
   useEffect(() => {
-    const off = socket?.on(call.receive);
-    const offDown = socket?.onDown(call.down);
+    const off = call.subscribe(() => call.get().status !== "connected" && screens.close());
+    return () => void off();
+  }, [call, screens]);
+  useEffect(() => {
+    const offs = [socket?.on(call.receive), socket?.on(screens.receive), socket?.onDown(call.down)];
     const online = () => call.online();
     const key = (e: KeyboardEvent) => {
       const held = pttKey(e);
@@ -38,8 +57,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     addEventListener("blur", blur);
     document.addEventListener("visibilitychange", hidden);
     return () => {
-      off?.();
-      offDown?.();
+      for (const off of offs) off?.();
       removeEventListener("online", online);
       removeEventListener("offline", call.offline);
       removeEventListener("keydown", key);
@@ -48,10 +66,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", hidden);
       call.leave();
     };
-  }, [socket, call]);
+  }, [socket, call, screens]);
   return (
     <CallContext value={call}>
-      {children}
+      <ScreensContext value={screens}>{children}</ScreensContext>
       <CallAudio call={call} />
     </CallContext>
   );

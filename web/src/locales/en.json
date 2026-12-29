@@ -100,6 +100,7 @@
     "joined": "{{name}} joined",
     "left": "{{name}} left",
     "isTalking": "{{name}} is talking",
+    "isSharing": "{{name}} is sharing their screen",
     "dismiss": "Dismiss",
     "errors": {
       "permission": "Microphone access was refused. Allow it in the browser's site settings, then join again.",
@@ -107,6 +108,19 @@
       "device_lost": "The microphone was disconnected, so you left the call.",
       "unsupported": "This browser can't make voice calls."
     }
+  },
+  "screen": {
+    "share": "Share your screen",
+    "sharing": "sharing their screen",
+    "yours": "You're sharing your screen. The people in the call can choose to watch it.",
+    "stop": "Stop sharing",
+    "watch": "Watch the screen",
+    "watchOf": "Watch {{name}}'s screen",
+    "of": "{{name}}'s screen",
+    "loading": "Waiting for the picture…",
+    "fullScreen": "Full screen",
+    "close": "Stop watching",
+    "noScreen": "Your browser or system didn't let the screen be shared. Check its settings, then try again."
   },
   "calls": {
     "call": "Call {{name}}",
@@ -276,6 +290,7 @@
     "gifs_unavailable": "GIFs can't be reached right now. Try again later.",
     "friend_not_linked": "Friends are kept by kipitid, and one of you hasn't signed in with it yet.",
     "not_friends": "You can only write to each other while you are friends.",
+    "screen_failed": "The screen couldn't connect, or lost its connection. The call goes on.",
     "screen_slow": "Your connection is too slow for this screen, so you stopped watching it. The call goes on.",
     "screens_off": "Screens can't be shared on this server.",
     "screens_full": "Too many screens are being shared on this server. Try again once one of them stops.",

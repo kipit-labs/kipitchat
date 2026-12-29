@@ -15,6 +15,7 @@ import { useSocket } from "@/features/messages/live";
 import { useAnnouncer } from "./announcer";
 import { useVoice } from "./api";
 import { overDialogs } from "./overDialogs";
+import { Stage } from "./Screen";
 import { useCall } from "./useCall";
 import { CallFailed, InCall, People } from "./Voice";
 
@@ -52,6 +53,7 @@ export function DirectCall({ channel, name }: { channel: string; name: string })
       {s.error && s.at === channel && <CallFailed className="m-2 shrink-0" />}
       {(here || (!!people?.length && !calling)) && (
         <section aria-label={t("calls.title", { name })} className="shrink-0 space-y-2 border-b bg-muted/40 p-3">
+          {here && people && <Stage people={people} />}
           {!!people?.length && <People people={people} label={t("calls.people")} className="mx-auto grid max-w-sm auto-cols-fr grid-flow-col gap-4" />}
           {here && calling && <p className="text-center text-sm text-muted-foreground">{t("calls.calling", { name })}</p>}
           <div role="group" aria-label={t("voice.controls")} className="flex flex-wrap items-center justify-center gap-2">

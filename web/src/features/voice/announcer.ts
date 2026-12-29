@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Participant } from "./api";
 
 /**
- * Says politely who joins and leaves the channel, and who starts talking, at most every 10 s a person so it doesn't
+ * Says politely who joins and leaves the channel, who starts sharing their screen, and who talks, at most every 10 s a person so it doesn't
  * talk over the call. Nothing for who was there already.
  */
 export function useAnnouncer(people: Participant[] | undefined, me: string) {
@@ -26,6 +26,7 @@ export function useAnnouncer(people: Participant[] | undefined, me: string) {
         said.current.set(p.user_id, Date.now());
         lines.push(t("voice.isTalking", { name: p.name }));
       }
+      if (b && p.sharing && !b.sharing && p.user_id !== me) lines.push(t("voice.isSharing", { name: p.name }));
     }
     for (const [id, b] of was) if (!now.has(id)) lines.push(t("voice.left", { name: b.name }));
     if (lines.length) region.current.textContent = lines.join(". ");

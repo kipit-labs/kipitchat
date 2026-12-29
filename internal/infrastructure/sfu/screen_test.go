@@ -191,7 +191,7 @@ func TestScreenEnds(t *testing.T) {
 	if err := s.Share("ana", domain.ScreenEvents{Offer: func(string) {}, Ended: func(err error) { ended <- err }}); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-ended; !errors.Is(err, domain.ErrICEFailed) {
+	if err := <-ended; !errors.Is(err, domain.ErrScreenFailed) {
 		t.Errorf("unanswered: %v", err)
 	}
 	if n := s.Screens(); n != 0 {
