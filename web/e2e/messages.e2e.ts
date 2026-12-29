@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, openSettings, PASSWORD, test } from "./fixtures";
 
 /** A community of page's with other (as a member) in it, both on its #general; returns its id. */
 async function together(page: Page, other: Page): Promise<string> {
@@ -85,6 +85,122 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
   expect(kicked.ok(), "kick").toBeTruthy();
   await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
   await expect(bo.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Garden" })).toHaveCount(0);
+});
+
+/** Holds what page sends until let go: true lets it through, false has the server take it and its answer lost. */
+async function hold(page: Page) {
+  let letGo = (_: boolean) => {};
+  const answer = new Promise<boolean>((resolve) => (letGo = resolve));
+  await page.route(
+    (url) => url.pathname.endsWith("/messages"),
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      if (await answer) return route.continue();
+      await route.fetch();
+      await route.fulfill({ status: 502, body: "" });
+    },
+  );
+  return letGo;
+}
+const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
+
+test.describe("a send held", () => {
+  // WebKit gives a request to the page's routes only when no service worker stands in between.
+  test.use({ serviceWorkers: "block" });
+
+  // Ana sends a message on a slow line and goes on with the next one, picking a message to edit meanwhile: neither is lost.
+  test("what is typed while a message goes stays", async ({ page, account: _, bo, phone }) => {
+    await together(page, bo);
+    await say(page, "Tomatoes are ripe", phone);
+    const letGo = await hold(page);
+    await composer(page).fill("one");
+    await send(page).click();
+    await expect(composer(page)).toHaveValue("");
+    await composer(page).fill("two");
+    await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await composer(page).fill("Tomatoes are red");
+    letGo(true);
+    await expect(message(bo, "one")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+    await expect(composer(page)).toHaveValue("Tomatoes are red");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(message(bo, "Tomatoes are red")).toBeVisible();
+    await expect(composer(page)).toHaveValue("two");
+  });
+
+  // The server took it but its answer is lost: the text comes back, even to who left the channel, and sent again it is
+  // the same message.
+  test("a message that failed comes back, and goes once", async ({ page, account: _, bo, phone }) => {
+    await together(page, bo);
+    const letGo = await hold(page);
+    await composer(page).fill("only once");
+    await send(page).click();
+    await expect(composer(page)).toHaveValue("");
+    const channel = page.url();
+    await page.getByRole("link", { name: phone ? "Back to channels" : "Community settings" }).click();
+    letGo(false);
+    await expect(page.getByText("Couldn't send the message")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(channel);
+    await expect(composer(page)).toHaveValue("only once");
+    await page.unrouteAll();
+    await expect(page.getByText("Couldn't send the message")).toBeHidden();
+    await send(page).click();
+    await expect(page.getByPlaceholder("Sending…")).toHaveCount(0);
+    await say(page, "and then this", phone); // had it been posted twice, both would be there by now
+    await expect(message(bo, "and then this")).toBeVisible();
+    await expect(message(bo, "only once")).toHaveCount(1);
+  });
+});
+
+// A draft, its picture with it, waits through an edit given up or saved, and another page; signed out, it is gone.
+test("a draft stays until sent or signed out", async ({ page, account, bo, phone }) => {
+  await together(page, bo);
+  await say(page, "Tomatoes are ripe", phone);
+  const chosen = page.getByRole("img", { name: "Picture to send" });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add a picture" }).click();
+  await (await chooser).setFiles("public/icon-192.png");
+  await composer(page).fill("and the basil");
+  const edit = async () => {
+    await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(composer(page)).toHaveValue("Tomatoes are ripe");
+    await expect(chosen).toBeHidden();
+  };
+  await edit();
+  await composer(page).press("Escape");
+  await expect(composer(page)).toHaveValue("and the basil");
+  await edit();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(composer(page)).toHaveValue("and the basil");
+  await expect(chosen).toBeVisible();
+
+  const channel = new URL(page.url()).pathname;
+  const away = page.getByRole("link", { name: phone ? "Back to channels" : "Community settings" });
+  await away.click();
+  await expect(composer(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(composer(page)).toHaveValue("and the basil");
+  await expect(chosen).toBeVisible();
+
+  // The page isn't loaded again in between, which would forget it anyway.
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+  await away.click();
+  await openSettings(page);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(channel);
+  await expect(composer(page)).toHaveValue("");
+  await expect(chosen).toHaveCount(0);
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
 });
 
 // A link is a link, other markup stays text, a script in a message is shown, never run, and a link says where it goes.

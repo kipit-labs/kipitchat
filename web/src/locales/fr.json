@@ -305,6 +305,7 @@
     "announce": "{{name}} : {{text}}",
     "deleteTitle": "Supprimer ce message ?",
     "deleteDescription": "Il disparaît pour tout le monde. Les réponses indiquent qu'il a été supprimé.",
+    "sending": "Envoi…",
     "sendFailed": "Le message n'a pas pu être envoyé",
     "editFailed": "Le message n'a pas pu être enregistré",
     "deleteFailed": "Le message n'a pas pu être supprimé",

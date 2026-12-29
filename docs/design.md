@@ -42,7 +42,8 @@ Two layouts from one app, chosen by width.
   from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, when
   loaded, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
   a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
-  (Shift+Enter newline on desktop; a send button on phones).
+  (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
+  in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it.
 - **Voice channel** — one tap on it in the channel list joins, the page open staying open, as Discord's: the browser's
   microphone prompt follows a user gesture. Once in it, a tap opens its page: the people in it, a green halo while each
   talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by
