@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,6 +24,8 @@ type caller struct {
 	// frames are the socket's other frames; closed gets its close status once it closes.
 	frames chan frame
 	closed chan websocket.StatusCode
+	// screens are the ends of the screens it shares and watches, by side (journey_screens_test.go).
+	screens sync.Map
 }
 
 // voiceApp is an app whose voice port announces 127.0.0.1, as KIPITCHAT_PUBLIC_IP would a public address.
@@ -54,17 +57,20 @@ func (k *caller) signal(t *testing.T) {
 		}
 		var f frame
 		_ = json.Unmarshal(b, &f)
-		if f.T != ws.VoiceOffer {
+		var d struct{ Side, SDP string }
+		_ = json.Unmarshal(f.D, &d)
+		typ, answer := ws.VoiceAnswer, k.Answer
+		if sc, ok := k.screens.Load(d.Side); ok && f.T == ws.ScreenOffer {
+			typ, answer = ws.ScreenAnswer, sc.(*sfutest.Screen).Answer
+		} else if f.T != ws.VoiceOffer {
 			k.frames <- f
 			continue
 		}
-		var d struct{ SDP string }
-		_ = json.Unmarshal(f.D, &d)
-		a, err := k.Answer(d.SDP)
+		a, err := answer(d.SDP)
 		if err != nil {
 			continue // the client hung up: the tests check what it heard
 		}
-		raw, _ := json.Marshal(map[string]any{"t": ws.VoiceAnswer, "d": map[string]string{"sdp": a}})
+		raw, _ := json.Marshal(map[string]any{"t": typ, "d": map[string]string{"side": d.Side, "sdp": a}})
 		_ = k.s.c.Write(t.Context(), websocket.MessageText, raw)
 	}
 }
@@ -126,6 +132,7 @@ type participant struct {
 	Muted     bool
 	Deafened  bool
 	Talking   bool
+	Sharing   bool
 }
 
 // Two people join a voice channel and hear each other through the real SFU; members see who is in it and who talks;

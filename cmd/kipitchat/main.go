@@ -295,7 +295,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		log.Info("pictures and files in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
 	}
 	ms := messages.NewService(st, st, st, cs, ds, gs, store, st, cfg.MaxFile)
-	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
+	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, ScreenKbps: cfg.ScreenKbps, Log: log})
 	if err != nil {
 		return wired{}, err
 	}
@@ -306,7 +306,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	udp, tcp := room.Ports()
 	log.Info("voice listening", "udp", udp, "tcp", tcp, "public_ip", cfg.PublicIP)
 	var pushes *push.Service
-	calls = voice.NewService(room, st, cs, ds, voice.Events{
+	calls = voice.NewService(room, st, cs, ds, cfg.MaxScreens, voice.Events{
 		State: func(p domain.Participant) {
 			hub.Publish(context.WithoutCancel(ctx), p.ChannelID, ws.VoiceState, p, "")
 		},

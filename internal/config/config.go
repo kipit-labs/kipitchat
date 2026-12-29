@@ -54,6 +54,9 @@ type Config struct {
 	// PublicIP is the IPv4 address clients reach the voice port at, announced in place of the host's own addresses
 	// (a container's are private).
 	PublicIP string
+	// MaxScreens is how many screens may be shared at once on the server (KIPITCHAT_MAX_SCREENS, 4), 0 for none, and
+	// ScreenKbps the most each sends, to the server and to each who watches it (KIPITCHAT_SCREEN_KBPS, 2500).
+	MaxScreens, ScreenKbps int
 
 	// GIFAPIKey (KIPITCHAT_GIF_API_KEY) is the KLIPY app key the GIF picker searches with; without it, GIFs are off.
 	// GIFAPIURL (KIPITCHAT_GIF_API_URL) replaces KLIPY's API, for tests: its media then come only from its own host.
@@ -122,6 +125,12 @@ func Load() (Config, error) {
 	}
 	if c.VoicePort, err = strconv.Atoi(env("KIPITCHAT_VOICE_PORT", "7881")); err != nil || c.VoicePort < 0 || c.VoicePort > 65535 {
 		return c, errors.New("KIPITCHAT_VOICE_PORT must be a port number")
+	}
+	if c.MaxScreens, err = strconv.Atoi(env("KIPITCHAT_MAX_SCREENS", "4")); err != nil || c.MaxScreens < 0 || c.MaxScreens > 100 {
+		return c, errors.New("KIPITCHAT_MAX_SCREENS must be a number of screens, up to 100, or 0 to have none shared")
+	}
+	if c.ScreenKbps, err = strconv.Atoi(env("KIPITCHAT_SCREEN_KBPS", "2500")); err != nil || c.ScreenKbps < 200 || c.ScreenKbps > 20_000 {
+		return c, errors.New("KIPITCHAT_SCREEN_KBPS must be a number of kilobits a second, from 200 to 20000")
 	}
 	mb, err := strconv.ParseInt(env("KIPITCHAT_MAX_FILE_MB", "25"), 10, 64)
 	if err != nil || mb < 0 || mb > 1024 {

@@ -44,6 +44,10 @@ type Client struct {
 	Offer func(sdp string)
 	// Ended tells the socket its call ended without it asking: why, as a coded error.
 	Ended func(err error)
+	// ScreenOffer and ScreenEnded are the same for the screen it shares, or watches; one watched may end for no fault, err
+	// nil: it isn't shared anymore.
+	ScreenOffer func(side Side, sdp string)
+	ScreenEnded func(side Side, err error)
 }
 
 // Events tell those in a voice channel, online, what changes in it, and a conversation's two in its call.
@@ -63,6 +67,8 @@ type call struct {
 	peer   string
 	p      domain.Participant
 	joined time.Time
+	// share and watch are the SFU's ids of the screens it shares and watches, watched that of the one shared it watches.
+	share, watch, watched string
 }
 
 // Service keeps the calls.
@@ -73,6 +79,8 @@ type Service struct {
 	directs     *directs.Service
 	events      Events
 	joins       *limit.Limiter
+	screens     *limit.Limiter
+	maxScreens  int
 
 	// mu makes joins and drops one at a time: a kick racing a join waits for it, then drops it.
 	mu    sync.Mutex
@@ -83,8 +91,10 @@ type Service struct {
 	telling sync.Mutex
 }
 
-func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communities.Service, d *directs.Service, ev Events) *Service {
+// NewService has at most maxScreens screens shared at once on the server; 0, none may be.
+func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communities.Service, d *directs.Service, maxScreens int, ev Events) *Service {
 	return &Service{sfu: sfu, channels: channels, communities: c, directs: d, events: ev, joins: limit.New(joinsPerMinute, time.Minute),
+		screens: limit.New(screensPerMinute, time.Minute), maxScreens: maxScreens,
 		calls: map[string]*call{}}
 }
 
@@ -204,6 +214,8 @@ func (s *Service) state(p domain.Participant) {
 
 // drop ends k, telling its client why when err isn't nil. Under mu.
 func (s *Service) drop(k *call, err error) {
+	s.unshare(k)
+	s.unwatch(k)
 	delete(s.calls, k.c.ID)
 	s.sfu.Leave(k.peer)
 	p, c := k.p, k.c

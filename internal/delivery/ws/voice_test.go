@@ -57,6 +57,15 @@ func (f *sfu) Candidate(peer string, _ domain.ICECandidate) error {
 
 func (f *sfu) Mute(peer string, _, _ bool) error { return f.Candidate(peer, domain.ICECandidate{}) }
 
+// Its screens are peers too: those opened by Share and Watch, till stopped.
+func (f *sfu) Share(id string, ev domain.ScreenEvents) error {
+	return f.Join("", id, "", domain.PeerEvents{Offer: ev.Offer})
+}
+func (f *sfu) Watch(id, _ string, ev domain.ScreenEvents) error       { return f.Share(id, ev) }
+func (f *sfu) AnswerScreen(id, sdp string) error                      { return f.Answer(id, sdp) }
+func (f *sfu) ScreenCandidate(id string, c domain.ICECandidate) error { return f.Candidate(id, c) }
+func (f *sfu) StopScreen(id string)                                   { f.Leave(id) }
+
 func (f *sfu) Leave(peer string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -97,7 +106,7 @@ func voiceHub(t *testing.T) (*voice.Service, *sfu, *httptest.Server) {
 	t.Helper()
 	f := &sfu{peers: map[string]domain.PeerEvents{}}
 	var h *Hub
-	v := voice.NewService(f, rooms{}, communities.NewService(rooms{}), nil, voice.Events{
+	v := voice.NewService(f, rooms{}, communities.NewService(rooms{}), nil, 1, voice.Events{
 		State: func(p domain.Participant) { h.Publish(context.Background(), p.CommunityID, VoiceState, p, "") },
 		Left: func(c, ch, u string) {
 			h.Publish(context.Background(), c, VoiceLeft, map[string]string{"channel_id": ch, "user_id": u}, "")
@@ -236,5 +245,58 @@ func TestVoiceOff(t *testing.T) {
 	send(t, c, `{"t":"voice.join","d":{"channel_id":"v"}}`)
 	if f := nextv(t, c); f.T != Error || f.D["code"] != "invalid_frame" {
 		t.Errorf("voice off: %+v", f)
+	}
+}
+
+// Sharing and watching: each side's frames reach only the socket's own screens, and one refused ends the screen it would
+// have been.
+func TestScreenFrames(t *testing.T) {
+	_, f, srv := voiceHub(t)
+	alice, bob := dial(t, srv, "alice"), dial(t, srv, "bob")
+	next := func(c *websocket.Conn, typ string) map[string]any {
+		t.Helper()
+		for {
+			if f := nextv(t, c); f.T == typ {
+				return f.D
+			}
+		}
+	}
+	send(t, bob, `{"t":"screen.watch","d":{"user_id":"alice"}}`)
+	if d := next(bob, ScreenEnd); d["side"] != "watch" || d["code"] != "not_found" {
+		t.Errorf("watching out of a call: %v", d)
+	}
+	send(t, alice, `{"t":"voice.join","d":{"channel_id":"v"}}`)
+	send(t, bob, `{"t":"voice.join","d":{"channel_id":"v"}}`)
+	send(t, alice, `{"t":"screen.share","d":{}}`)
+	if d := next(alice, ScreenOffer); d["side"] != "share" || d["sdp"] != "offer" {
+		t.Errorf("offer to the sharer: %v", d)
+	}
+	for d := next(bob, VoiceState); d["sharing"] != true; d = next(bob, VoiceState) {
+	}
+	send(t, bob, `{"t":"screen.share","d":{}}`)
+	if d := next(bob, ScreenEnd); d["side"] != "share" || d["code"] != "screens_full" {
+		t.Errorf("a second screen: %v", d)
+	}
+	send(t, bob, `{"t":"screen.watch","d":{"user_id":"alice"}}`)
+	if d := next(bob, ScreenOffer); d["side"] != "watch" {
+		t.Errorf("offer to the watcher: %v", d)
+	}
+	send(t, bob, `{"t":"screen.answer","d":{"side":"watch","sdp":"`+strings.Repeat("a", 5000)+`"}}`)
+	send(t, bob, `{"t":"screen.candidate","d":{"side":"watch","candidate":"c"}}`)
+	eventually(t, "bob's answer", func() bool { _, a := f.count(); return a == 1 })
+	for frame, code := range map[string]string{
+		`{"t":"screen.answer","d":{"side":"share","sdp":"x"}}`: "not_found", // he shares none
+		`{"t":"screen.answer","d":{"side":"alice","sdp":"x"}}`: "invalid_frame",
+		`{"t":"screen.dance","d":{"side":"watch"}}`:            "invalid_frame",
+		`{"t":"screen.answer","d":"x"}`:                        "invalid_frame",
+	} {
+		send(t, bob, frame)
+		if d := next(bob, Error); d["code"] != code {
+			t.Errorf("%s: %v", frame, d)
+		}
+	}
+	send(t, alice, `{"t":"screen.stop","d":{"side":"share"}}`)
+	if d := next(bob, ScreenEnd); d["side"] != "watch" || d["code"] != "" {
+		t.Errorf("the screen stopped: %v", d)
 	}
 }

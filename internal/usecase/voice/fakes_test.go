@@ -15,6 +15,13 @@ type fakeSFU struct {
 	answers []string
 	cands   int
 	fail    error
+	screens map[string]fakeScreen
+}
+
+// fakeScreen is a screen shared, or one watching of.
+type fakeScreen struct {
+	of string
+	ev domain.ScreenEvents
 }
 
 type fakePeer struct {
@@ -23,7 +30,9 @@ type fakePeer struct {
 	muted, deafened bool
 }
 
-func newFakeSFU() *fakeSFU { return &fakeSFU{peers: map[string]fakePeer{}} }
+func newFakeSFU() *fakeSFU {
+	return &fakeSFU{peers: map[string]fakePeer{}, screens: map[string]fakeScreen{}}
+}
 
 func (f *fakeSFU) Join(room, peer, user string, ev domain.PeerEvents) error {
 	f.mu.Lock()
@@ -82,6 +91,58 @@ func (f *fakeSFU) Leave(peer string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.peers, peer)
+}
+
+func (f *fakeSFU) Share(id string, ev domain.ScreenEvents) error { return f.Watch(id, "", ev) }
+
+func (f *fakeSFU) Watch(id, of string, ev domain.ScreenEvents) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail != nil {
+		return f.fail
+	}
+	f.screens[id] = fakeScreen{of, ev}
+	ev.Offer("offer")
+	return nil
+}
+
+func (f *fakeSFU) AnswerScreen(id, sdp string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.screens[id]; !ok {
+		return domain.ErrNotFound
+	}
+	f.answers = append(f.answers, sdp)
+	return nil
+}
+
+func (f *fakeSFU) ScreenCandidate(id string, c domain.ICECandidate) error {
+	return f.AnswerScreen(id, c.Candidate)
+}
+
+func (f *fakeSFU) StopScreen(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.screens, id)
+	for w, s := range f.screens {
+		if s.of == id {
+			delete(f.screens, w)
+		}
+	}
+}
+
+// open is how many screens are shared, and watched.
+func (f *fakeSFU) open() (shared, watched int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range f.screens {
+		if s.of == "" {
+			shared++
+		} else {
+			watched++
+		}
+	}
+	return shared, watched
 }
 
 // byUser is the user's peer: its id and what it is.

@@ -15,12 +15,16 @@ type Participant struct {
 	Talking bool `json:"talking"`
 	// Ringing is whether they call the other person of the conversation, who hasn't answered yet.
 	Ringing bool `json:"ringing"`
+	// Sharing is whether they share their screen, which the others of the call may watch.
+	Sharing bool `json:"sharing"`
 }
 
 // Why the SFU ends a peer on its own.
 var (
 	ErrICEFailed = Coded(ErrInvalid, "voice_ice_failed", "the call couldn't connect, or lost its connection")
 	ErrNoMedia   = Coded(ErrInvalid, "voice_no_media", "no sound came from your microphone for too long")
+	// ErrScreenSlow ends the watching of a screen on a link too poor for it: the voices go on.
+	ErrScreenSlow = Coded(ErrInvalid, "screen_slow", "your connection is too slow to watch this screen")
 )
 
 // ICECandidate is a network path a peer's client offers, as the browser's RTCIceCandidateInit has it.
@@ -41,6 +45,14 @@ type PeerEvents struct {
 	Ended func(err error)
 }
 
+// ScreenEvents are what a screen of the SFU, shared or watched, tells the voice use case.
+type ScreenEvents struct {
+	// Offer is the SDP offer for its client to answer, the only one.
+	Offer func(sdp string)
+	// Ended is the SFU closing it on its own (ErrICEFailed, ErrScreenSlow), called on a goroutine of its own.
+	Ended func(err error)
+}
+
 // SFU forwards each peer's audio to the other peers of its room, without decoding it. Peer ids are the caller's,
 // unique per join; a peer it doesn't know is ErrNotFound.
 type SFU interface {
@@ -55,4 +67,15 @@ type SFU interface {
 	Mute(peer string, muted, deafened bool) error
 	// Leave closes the peer at once: its audio stops reaching the others, and theirs stops reaching it.
 	Leave(peer string)
+
+	// Share opens a screen its client sends, and Watch one that takes the screen shared as of to its client: each on a
+	// connection of its own, beside the peers' voice. Ids are the caller's, unique per screen shared or watched; one the SFU
+	// doesn't know is ErrNotFound.
+	Share(screen string, ev ScreenEvents) error
+	Watch(screen, of string, ev ScreenEvents) error
+	// AnswerScreen is the client's answer to the screen's offer, and ScreenCandidate a network path of its.
+	AnswerScreen(screen, sdp string) error
+	ScreenCandidate(screen string, c ICECandidate) error
+	// StopScreen closes a screen at once; one shared, for all who watch it.
+	StopScreen(screen string)
 }
