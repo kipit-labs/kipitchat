@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, orchard, say, test } from "./fixtures";
+import { expect, openActions, orchard, say, test } from "./fixtures";
 
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message #general" });
 const list = (page: Page) => page.getByRole("list", { name: "Messages in #general" });
@@ -62,7 +62,7 @@ test("replying and editing show which message", async ({ page, account: _, bo })
   await say(page, general, "Tomatoes are **ripe**");
   await say(bo, general, "I have a basket");
   const act = async (whose: string, what: string) => {
-    await page.getByRole("button", { name: `Actions on ${whose}'s message` }).click();
+    await openActions(page.getByRole("button", { name: `Actions on ${whose}'s message` }));
     await page.getByRole("menuitem", { name: what }).click();
   };
   await act("Bo", "Reply");

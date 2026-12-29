@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 
-import { befriend, expect, test } from "./fixtures";
+import { befriend, expect, openActions, test } from "./fixtures";
 
 const ICON = readFileSync("public/icon-192.png");
 const png = { name: "garden.png", mimeType: "image/png", buffer: ICON };
@@ -83,7 +83,7 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
   await large.getByRole("button", { name: "Close" }).click();
   await expect(large).toBeHidden();
 
-  await bo.getByRole("button", { name: /^Actions on Ana's message at .*: Picture: First tomatoes$/ }).click();
+  await openActions(bo.getByRole("button", { name: /^Actions on Ana's message at .*: Picture: First tomatoes$/ }));
   await bo.getByRole("menuitem", { name: "Reply" }).click();
   await bo.getByRole("textbox", { name: "Message #general" }).fill("Lovely");
   await send(bo).click();
@@ -91,7 +91,7 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
   await expect(mine.getByRole("button", { name: "In reply to Ana: Picture: First tomatoes" })).toBeVisible();
 
   // Its text can go: the picture says enough.
-  await page.getByRole("button", { name: /^Actions on Ana's message/ }).click();
+  await openActions(page.getByRole("button", { name: /^Actions on Ana's message/ }));
   await page.getByRole("menuitem", { name: "Edit" }).click();
   await expect(page.getByRole("button", { name: "Add a picture" })).toBeHidden();
   await composer(page).fill("");
@@ -102,7 +102,7 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
 
   const src = (await picture.getAttribute("src"))!;
   expect((await bo.request.get(src)).status()).toBe(200);
-  await page.getByRole("button", { name: /^Actions on Ana's message/ }).click();
+  await openActions(page.getByRole("button", { name: /^Actions on Ana's message/ }));
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(picture).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { MAIL_APP, MAILBOX, SETUP_TOKEN } from "../playwright.config";
 import { totp } from "./totp";
@@ -163,6 +163,29 @@ export async function orchard(page: Page, other: Page, server = ""): Promise<{ i
 export async function say(who: Page, channel: string, body: string) {
   const res = await who.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body } });
   expect(res.ok(), "send").toBeTruthy();
+}
+
+/** A finger held on what: at its middle, on whatever shows there. Returns what ends it: lifted, or taken for a scroll. */
+export async function hold(what: Locator): Promise<(as?: "pointerup" | "pointercancel") => Promise<void>> {
+  await what.scrollIntoViewIfNeeded();
+  // The element itself: a menu that opens hides the page from the roles tests find by.
+  const pressed = await what.evaluateHandle((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2)!;
+  });
+  const send = (type: string) =>
+    pressed.evaluate((el, type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true })), type);
+  await send("pointerdown");
+  return (as = "pointerup") => send(as).then(() => pressed.dispose());
+}
+
+/** Opens a message's menu from its actions button; on a phone, where that one is for screen readers, by holding the message. */
+export async function openActions(button: Locator) {
+  const page = button.page();
+  if (!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches))) return button.click();
+  const lift = await hold(button.locator("xpath=ancestor::li[1]"));
+  await expect(page.getByRole("menu")).toBeVisible();
+  await lift();
 }
 
 /** The community setup.e2e.ts made, with more messages of the admin's than a test could send: page's account joins it.

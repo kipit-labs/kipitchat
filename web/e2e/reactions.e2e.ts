@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { befriend, expect, orchard, say, test } from "./fixtures";
+import { befriend, expect, openActions, orchard, say, test } from "./fixtures";
 
 const userId = async (page: Page): Promise<string> => (await (await page.request.get("/api/auth/state")).json()).user.id;
 const message = (page: Page, text: string) => page.getByRole("list", { name: /^Messages (in|with)/ }).getByRole("listitem").filter({ hasText: text });
@@ -13,7 +13,7 @@ test("a reaction shows live to everyone, with who made it", async ({ page, accou
   await say(page, general, "the plums are ripe");
   for (const p of [page, bo]) await p.goto(`/c/${id}/${general}`);
 
-  await menu(bo, "plums").click();
+  await openActions(menu(bo, "plums"));
   await bo.getByRole("menuitem", { name: "React with 🎉" }).click();
   await expect(chips(bo, "plums")).toHaveAccessibleName("🎉 from you");
   await expect(chips(bo, "plums")).toHaveAttribute("aria-pressed", "true");
@@ -26,7 +26,7 @@ test("a reaction shows live to everyone, with who made it", async ({ page, accou
   await expect(chips(bo, "plums")).toHaveText("🎉2");
 
   await page.reload();
-  await menu(page, "plums").click();
+  await openActions(menu(page, "plums"));
   await page.getByRole("menuitem", { name: "See who reacted" }).click();
   const who = page.getByRole("dialog", { name: "Reactions" });
   await expect(who.getByRole("list", { name: "🎉" }).getByRole("listitem")).toHaveText(["Bo", "Ana"]);
@@ -61,7 +61,7 @@ test("the reactions of someone you blocked aren't shown to you", async ({ page, 
   const { id, general } = await orchard(page, bo);
   await say(page, general, "the plums are ripe");
   await page.goto(`/c/${id}/${general}`);
-  await menu(page, "plums").click();
+  await openActions(menu(page, "plums"));
   await page.getByRole("menuitem", { name: "React with 👍" }).click();
   await bo.goto(`/c/${id}/${general}`);
   await chips(bo, "plums").click();
@@ -79,7 +79,7 @@ test("once friends no more, no one reacts, and each may take theirs back", async
   const { channel_id } = await (await ana.request.put(`/api/directs/${await userId(bo)}`)).json();
   await say(ana, channel_id, "the plums are ripe");
   for (const p of [ana, bo]) await p.goto(`/d/${channel_id}`);
-  await menu(bo, "plums").click();
+  await openActions(menu(bo, "plums"));
   await bo.getByRole("menuitem", { name: "React with 👍" }).click();
   await expect(chips(ana, "plums")).toBeEnabled();
   expect((await ana.request.delete(`/api/social/friends/${await userId(bo)}`)).ok()).toBeTruthy();

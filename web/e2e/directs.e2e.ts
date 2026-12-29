@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { befriend, expect, home, mainNav, test } from "./fixtures";
+import { befriend, expect, home, mainNav, openActions, test } from "./fixtures";
 
 const list = (page: Page) => page.getByRole("list", { name: "Messages", exact: true });
 const log = (page: Page, name: string) => page.getByRole("list", { name: `Messages with ${name}` });
@@ -49,8 +49,8 @@ test("two friends write to each other from the home page, until they part", asyn
   await expect(log(ana, "Bo").getByText("Not yet")).toBeVisible();
   // One's own can still go; there is nothing to do with the other's.
   await expect(ana.getByRole("button", { name: /^Actions on Bo's message/ })).toHaveCount(0);
-  await ana.getByRole("button", { name: /^Actions on Ana's message.*Hello\?/ }).click();
-  await expect(ana.getByRole("menuitem")).toHaveText(["Delete"]);
+  await openActions(ana.getByRole("button", { name: /^Actions on Ana's message.*Hello\?/ }));
+  await expect(ana.getByRole("menuitem")).toHaveText(["Copy text", "Delete"]);
   await ana.getByRole("menuitem", { name: "Delete" }).click();
   await ana.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(log(ana, "Bo").getByText("Hello?")).toHaveCount(0);
