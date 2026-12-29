@@ -26,6 +26,7 @@ import { useOnline } from "@/lib/online";
 import { pictureSrc } from "@/lib/picture";
 
 import { Layout } from "./features/layout/Layout";
+import { clearDrafts } from "./features/messages/drafts";
 
 const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
 
@@ -71,6 +72,8 @@ function Screen() {
   useEffect(() => {
     if (isLanguage(language)) setLanguage(language);
   }, [language]);
+  // Signed out, or someone else signed in: nobody else sees what was being written.
+  useEffect(() => clearDrafts, [auth.data?.user?.id]);
   // Opened offline (the shell kept by sw.js), the app starts once the connection is back.
   const { isError, refetch } = auth;
   useEffect(() => {

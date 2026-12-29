@@ -10,8 +10,8 @@ import { ApiError } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
 
 import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, type Message, type Pages } from "./api";
+import { failed, sending, sent, useDraft, write } from "./drafts";
 import { GifPicker } from "./GifPicker";
-import type { Gif } from "./gifs";
 import { useSocket } from "./live";
 import { MAX_BYTES, pictureIn, shrink, TYPES } from "./pictures";
 
@@ -25,6 +25,7 @@ const thresholds = [200, 100, 50, 20, 10, 0];
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
  * it, with a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
  * A picture, picked, pasted or dropped anywhere on the page, shows above it until sent, with the text or alone.
+ * What is written waits in drafts.ts: under an edit, on another page, and for the message before it to go.
  */
 export function Composer({
   channel,
@@ -51,19 +52,24 @@ export function Composer({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const socket = useSocket();
-  const [text, setText] = useState("");
-  const [picture, setPicture] = useState<Blob | null>(null);
+  const draft = useDraft(channel);
+  const { picture } = draft;
   const files = useRef<HTMLInputElement>(null);
   const typed = useRef(0);
-  // The draft's nonce, until it is sent: sending it again (after a failure the server may not have seen) can't post it
-  // twice. A changed draft is another message.
-  const draft = useRef<string | null>(null);
-  // Editing starts from the message's text, and ends empty.
+  // Editing starts from the message's text, over the draft.
+  const [edited, setEdited] = useState(editing?.body ?? "");
   const [was, setWas] = useState(editing);
   if (was !== editing) {
     setWas(editing);
-    setText(editing?.body ?? "");
+    setEdited(editing?.body ?? "");
   }
+  const text = editing ? edited : draft.text;
+  // Sent, to who is still here: only what was sent is over, not an edit or another reply begun meanwhile.
+  const arrived = (replied?: string) => {
+    if (!input.current) return;
+    onSent();
+    if (!editing && reply?.id === replied) onDone();
+  };
 
   const retry = (n: number, err: Error) => !(err instanceof ApiError) && n < 3; // the network, not the server: same nonce
   const send = useMutation({
@@ -71,50 +77,43 @@ export function Composer({
       m.picture ? messagesApi.sendPicture(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }, m.picture) : messagesApi.send(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }),
     retry,
     meta: { error: t("messages.sendFailed") },
-    onSuccess: (m) => {
+    onSuccess: (m, { nonce, reply_to }) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
-      draft.current = null;
-      setText("");
-      setPicture(null);
-      onSent();
-      onDone();
+      sent(channel, nonce);
+      arrived(reply_to);
     },
+    onError: (_, { nonce }) => failed(channel, nonce),
   });
   const edit = useMutation({
-    mutationFn: (m: { id: string; body: string }) => messagesApi.edit(channel, m.id, m.body),
+    mutationFn: (m: { id: string; body: string; text: string }) => messagesApi.edit(channel, m.id, m.body),
     meta: { error: t("messages.editFailed") },
-    onSuccess: (m) => {
+    onSuccess: (m, saved) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => updateMessage(d, m));
-      setText("");
-      onDone();
+      if (input.current?.value === saved.text) onDone(); // else more was typed since
     },
   });
   // A GIF goes on its own, leaving the draft as it is.
   const gifs = useQuery(authQuery).data?.gifs;
   const sendGif = useMutation({
-    mutationFn: (g: Gif) => messagesApi.send(channel, { nonce: nonce(), body: "", gif: g.slug, reply_to: reply?.id }),
+    mutationFn: (g: { slug: string; reply_to?: string }) => messagesApi.send(channel, { nonce: nonce(), body: "", gif: g.slug, reply_to: g.reply_to }),
     retry,
     meta: { error: t("gifs.sendFailed") },
-    onSuccess: (m) => {
+    onSuccess: (m, { reply_to }) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
-      onSent();
-      onDone();
+      arrived(reply_to);
       input.current?.focus();
     },
   });
-  const busy = send.isPending || edit.isPending;
+  const busy = editing ? edit.isPending : !!draft.sending;
   // Counted in characters (code points), as the server does, not UTF-16 units.
   const left = MAX_BODY - [...text].length;
   const empty = !text.trim() && !(editing ? editing.picture : picture);
   const choose = async (file: File | undefined) => {
-    if (!file || editing || send.isPending) return;
+    if (!file || editing || draft.sending) return;
     const p = await shrink(file);
     const refused = !TYPES.includes(file.type) ? "errors.invalid_picture" : p.size > MAX_BYTES && "errors.picture_too_big";
     if (refused) toast.error(t(refused));
-    else {
-      setPicture(p);
-      draft.current = null;
-    }
+    else write(channel, { picture: p });
     input.current?.focus();
   };
   const onPaste = (e: ClipboardEvent) => {
@@ -142,8 +141,8 @@ export function Composer({
     // composed (NFC), as names usually are: the server compares mentions with names as they are written
     const body = text.trim().normalize("NFC");
     if (empty || busy || left < 0) return;
-    if (editing) edit.mutate({ id: editing.id, body });
-    else send.mutate({ nonce: (draft.current ??= nonce()), body, reply_to: reply?.id, picture });
+    if (editing) edit.mutate({ id: editing.id, body, text });
+    else send.mutate({ nonce: sending(channel).nonce, body, reply_to: reply?.id, picture });
   };
   // Read out once at each threshold, not at every key.
   const step = left < 0 ? thresholds.length : thresholds.filter((n) => left <= n).length - 1;
@@ -185,8 +184,7 @@ export function Composer({
           picture={picture}
           disabled={busy}
           onRemove={() => {
-            setPicture(null);
-            draft.current = null;
+            write(channel, { picture: null });
             input.current?.focus();
           }}
         />
@@ -198,13 +196,13 @@ export function Composer({
           value={text}
           aria-invalid={left < 0 || undefined}
           aria-label={label}
-          placeholder={label}
+          placeholder={draft.sending && !editing ? t("messages.sending") : label}
           className="max-h-40 min-h-10 resize-none"
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onChange={(e) => {
-            setText(e.target.value);
-            draft.current = null;
+            if (editing) setEdited(e.target.value);
+            else write(channel, { text: e.target.value });
             if (e.target.value && !editing && Date.now() - typed.current > typingEvery) {
               typed.current = Date.now();
               socket?.send("typing", { channel_id: channel });
@@ -229,7 +227,7 @@ export function Composer({
             </Button>
           </>
         )}
-        {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate(g)} disabled={sendGif.isPending} />}
+        {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate({ slug: g.slug, reply_to: reply?.id })} disabled={sendGif.isPending} />}
         <Button type="submit" size="icon" loading={busy} disabled={empty || left < 0} aria-label={t(editing ? "common.save" : "messages.send")}>
           <SendHorizontal />
         </Button>

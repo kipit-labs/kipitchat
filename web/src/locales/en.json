@@ -299,6 +299,7 @@
     "announce": "{{name}}: {{text}}",
     "deleteTitle": "Delete this message?",
     "deleteDescription": "It goes for everyone. Replies to it show it was deleted.",
+    "sending": "Sending…",
     "sendFailed": "Couldn't send the message",
     "editFailed": "Couldn't save the message",
     "deleteFailed": "Couldn't delete the message",
