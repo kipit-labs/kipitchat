@@ -37,9 +37,17 @@ export function Picture({ m, picture, name }: { m: Message; picture: PictureData
           className="block max-w-full rounded-md bg-muted object-contain"
         />
       </DialogTrigger>
-      <DialogContent closeLabel={t("common.close")} aria-describedby={undefined} className="w-auto max-w-[calc(100%-1rem)] p-2 sm:max-w-[calc(100%-2rem)]">
+      <DialogContent closeLabel={t("common.close")} aria-describedby={undefined} className="w-max max-w-[calc(100%-1rem)] p-2 sm:max-w-[calc(100%-2rem)]">
         <DialogTitle className="truncate pt-1 pr-10 pl-1 leading-6">{alt}</DialogTitle>
-        <img src={pictureURL(m)} alt={alt} width={picture.width} height={picture.height} className="mx-auto h-auto max-h-[calc(90svh-4rem)] w-auto max-w-full rounded-md" />
+        {/* As wide as it is, or as its height leaves it: the dialog, which takes its width, can't give it one. */}
+        <img
+          src={pictureURL(m)}
+          alt={alt}
+          width={picture.width}
+          height={picture.height}
+          style={{ width: `min(${picture.width}px, calc((90svh - 4rem) * ${picture.width / picture.height}))` }}
+          className="mx-auto h-auto max-w-full rounded-md"
+        />
       </DialogContent>
     </Dialog>
   );

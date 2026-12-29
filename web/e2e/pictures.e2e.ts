@@ -190,6 +190,37 @@ test("photos show upright and small enough", async ({ page, account: _, bo }) =>
   for (const i of [2, 3]) expect(await sizeOf(pictures.nth(i))).toEqual([1, 1]);
 });
 
+// Opened, a picture is as large as the screen lets it, and never larger than it is.
+test("a picture opens as large as the screen", async ({ page, account: _, bo, phone }) => {
+  await together(page, bo);
+  const list = page.getByRole("list", { name: "Messages in #general" });
+  const sizes = [];
+  for (const [i, [w, h]] of ([[1200, 800], [300, 1800], [60, 40]] as const).entries()) {
+    await pick(page, { name: "a.jpg", mimeType: "image/jpeg", buffer: await photo(page, w, h) });
+    await send(page).click();
+    const shown = list.getByRole("button", { name: "Picture from Ana", exact: true });
+    await expect(shown).toHaveCount(i + 1);
+    await shown.last().click();
+    const dialog = page.getByRole("dialog", { name: "Picture from Ana" });
+    await sizeOf(dialog.getByRole("img"));
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // it grows as it opens
+    const box = (await dialog.getByRole("img").boundingBox())!;
+    const around = (await dialog.boundingBox())!;
+    expect(around.x).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(box.width / box.height - w / h)).toBeLessThan(0.02);
+    sizes.push([Math.round(box.width), Math.round(box.height)]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+  const [wide, high, small] = sizes;
+  const screen = page.viewportSize()!;
+  // Up to the dialog's margins and its title.
+  if (phone) expect(wide![0]).toBeGreaterThan(screen.width - 40);
+  else expect(wide![1]).toBeGreaterThan(screen.height * 0.9 - 70);
+  expect(high![1]).toBeGreaterThan(screen.height * 0.9 - 70);
+  expect(small).toEqual([60, 40]);
+});
+
 test("friends send each other pictures; one that doesn't come says so", async ({ fromKipitid }) => {
   const ana = await fromKipitid("Ana");
   const bo = await fromKipitid("Bo");
