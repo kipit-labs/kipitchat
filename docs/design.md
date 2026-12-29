@@ -55,6 +55,9 @@ Two layouts from one app, chosen by width.
   one written offline says it goes once you are back. Opening a channel on a desktop puts the focus in the composer,
   unless the address names a message or push-to-talk is on (V is its key); a community opening on its last channel has it
   on its heading, and on a touch screen it would open the keyboard.
+- **A person's card** — opens over the page, in a sheet on phones, from the member list, an author's name or picture, and
+  a mention of one member: picture, name, role in the community, and what to do (write to a friend, ask to be friends,
+  block). Yours and a deleted account's don't open; a name several members have leads nowhere.
 - **Voice channel** — one tap on it in the channel list joins, the page open staying open, as Discord's: the browser's
   microphone prompt follows a user gesture. Once in it, a tap opens its page: the people in it, a green halo while each
   talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by

@@ -1,5 +1,5 @@
 import { ChevronRight, CornerUpLeft, MoreHorizontal, Pencil, Smile, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
 import {
@@ -13,6 +13,7 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Markdown } from "@/lib/Markdown";
 import { parse, plain } from "@/lib/markdown";
 import { pictureSrc } from "@/lib/picture";
+import { usePersonCard } from "@/features/friends/usePersonCard";
 
 import type { Message, Reply } from "./api";
 import { File } from "./File";
@@ -92,6 +93,10 @@ export function MessageItem({
   const head = starts || blocked; // opened alone, it names its author
   const name = m.author_name || t("messages.deletedUser");
   const time = at.toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit" });
+  const cards = usePersonCard();
+  const card = cards.of({ id: m.author_id, name, picture: m.author_picture });
+  const author = useRef<HTMLButtonElement>(null);
+  const avatar = <PersonAvatar person={{ id: m.author_id || "deleted", name }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="mt-0.5 size-8 lg:size-10" />;
   return (
     // focusable by script, when a reply's quote leads here
     <li data-id={m.id} tabIndex={-1} className={`rounded-md outline-none ${starts ? "mt-3 first:mt-0" : ""}`}>
@@ -119,8 +124,13 @@ export function MessageItem({
       {(!blocked || open) && (
         <div className={`group ${row} rounded-md py-0.5 hover:bg-accent/40 focus-within:bg-accent/40 in-[li:focus]:bg-accent/60`}>
           {m.reply_to && <Quote r={m.reply_to} blocked={quoteBlocked} jump={() => actions.jumpTo(m.reply_to!.id)} />}
-          {head ? (
-            <PersonAvatar person={{ id: m.author_id || "deleted", name }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="mt-0.5 size-8 lg:size-10" />
+          {head && card ? (
+            // The name's twin, for a pointer: the name has the focus and is read.
+            <button type="button" tabIndex={-1} aria-hidden onClick={() => card(author.current!)} className="self-start">
+              {avatar}
+            </button>
+          ) : head ? (
+            avatar
           ) : (
             <time
               dateTime={m.created_at}
@@ -133,7 +143,19 @@ export function MessageItem({
           <div className="relative min-w-0">
             {head ? (
               <p className="flex items-baseline gap-2 pr-9">
-                <span className="truncate text-sm font-semibold">{name}</span>
+                {card ? (
+                  <button
+                    ref={author}
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(e) => card(e.currentTarget)}
+                    className="truncate rounded-sm text-sm font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <span className="truncate text-sm font-semibold">{name}</span>
+                )}
                 <time dateTime={m.created_at} className="shrink-0 text-xs text-muted-foreground">
                   {time}
                 </time>
@@ -144,7 +166,7 @@ export function MessageItem({
             <div className="pr-9 text-sm leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {m.picture && <Picture m={m} picture={m.picture} name={name} />}
               {m.file && <File m={m} file={m.file} />}
-              {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} />}
+              {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} person={cards.named} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
               {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
             </div>
