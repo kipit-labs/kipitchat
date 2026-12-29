@@ -273,6 +273,14 @@ func TestNoLeaks(t *testing.T) {
 		s.Leave(m.id)
 		m.hangUp()
 	}
+	for range 5 {
+		shares := screenOf(t, s, "shared", "")
+		shares.Play(1000)
+		watches := screenOf(t, s, "watched", "shared")
+		seesMore(t, watches, 5)
+		s.StopScreen("shared")
+		_, _ = shares.Close(), watches.Close()
+	}
 	defer func() {
 		if t.Failed() {
 			b := make([]byte, 4<<20)

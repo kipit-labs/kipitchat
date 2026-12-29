@@ -19,9 +19,11 @@ import (
 // and CPU are its own, not its clients'.
 type op struct {
 	Op, Peer, SDP string
-	Muted         bool
-	Heap          uint64
-	Goroutines    int
+	// Screen is the screen to open, Of the one it watches.
+	Screen, Of string
+	Muted      bool
+	Heap       uint64
+	Goroutines int
 }
 
 // TestSFUProcess is the SFU of BenchmarkVoiceRoom, in the process the benchmark starts: it takes ops on stdin and
@@ -53,6 +55,16 @@ func TestSFUProcess(t *testing.T) {
 			err = s.Answer(o.Peer, o.SDP)
 		case "mute":
 			err = s.Mute(o.Peer, o.Muted, false)
+		case "screen":
+			id := o.Screen
+			ev := domain.ScreenEvents{Offer: func(sdp string) { write(op{Op: "offer", Screen: id, SDP: sdp}) }, Ended: func(error) {}}
+			if o.Of == "" {
+				err = s.Share(id, ev)
+			} else {
+				err = s.Watch(id, o.Of, ev)
+			}
+		case "answer screen":
+			err = s.AnswerScreen(o.Screen, o.SDP)
 		case "stats":
 			runtime.GC()
 			var m runtime.MemStats
@@ -69,11 +81,12 @@ func TestSFUProcess(t *testing.T) {
 // muted: the SFU forwards their audio to the 24 others. It reports the SFU process's heap, RSS and CPU, per person.
 func BenchmarkVoiceRoom(b *testing.B) {
 	for _, talking := range []int{0, 1, 3, 25} {
-		b.Run(fmt.Sprintf("25 people, %d talking", talking), func(b *testing.B) { voiceRoom(b, 25, talking) })
+		b.Run(fmt.Sprintf("25 people, %d talking", talking), func(b *testing.B) { voiceRoom(b, 25, talking, false) })
 	}
+	b.Run("25 people, 3 talking, 24 watching a screen", func(b *testing.B) { voiceRoom(b, 25, 3, true) })
 }
 
-func voiceRoom(b *testing.B, people, talking int) {
+func voiceRoom(b *testing.B, people, talking int, screen bool) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSFUProcess$")
 	cmd.Env = append(os.Environ(), "KIPITCHAT_SFU_PROCESS=1")
 	stdin, _ := cmd.StdinPipe()
@@ -89,6 +102,7 @@ func voiceRoom(b *testing.B, people, talking int) {
 
 	clients := map[string]*sfutest.Client{}
 	offers := map[string]chan string{}
+	screens := map[string]*sfutest.Screen{}
 	stats := make(chan op)
 	for i := range people {
 		peer := fmt.Sprintf("p%02d", i)
@@ -112,9 +126,17 @@ func voiceRoom(b *testing.B, people, talking int) {
 		for sc.Scan() {
 			var o op
 			_ = json.Unmarshal(sc.Bytes(), &o)
-			if o.Op == "offer" {
+			switch {
+			case o.Screen != "":
+				mu.Lock()
+				sc := screens[o.Screen]
+				mu.Unlock()
+				if a, err := sc.Answer(o.SDP); err == nil {
+					send(op{Op: "answer screen", Screen: o.Screen, SDP: a})
+				}
+			case o.Op == "offer":
 				offers[o.Peer] <- o.SDP
-			} else {
+			default:
 				stats <- o
 			}
 		}
@@ -148,6 +170,32 @@ func voiceRoom(b *testing.B, people, talking int) {
 				b.Fatalf("%s heard %d of %d talking", peer, heard, want)
 			}
 			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if screen { // 2.5 Mbit/s, the most a screen sends by default
+		open := func(id, of string) *sfutest.Screen {
+			sc, err := sfutest.NewScreen(of == "")
+			if err != nil {
+				b.Fatal(err)
+			}
+			mu.Lock()
+			screens[id] = sc
+			mu.Unlock()
+			send(op{Op: "screen", Screen: id, Of: of})
+			return sc
+		}
+		shared := open("screen", "")
+		defer shared.Close()
+		shared.Play(2500)
+		for i := range people - 1 {
+			w := open(fmt.Sprintf("w%02d", i), "screen")
+			defer w.Close()
+			for n := 0; n < 50; n, _ = w.Seen() {
+				if time.Now().After(deadline) {
+					b.Fatalf("watcher %d got %d packets", i, n)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
 		}
 	}
 	cpu0, at := cpuTime(b, cmd.Process.Pid), time.Now()

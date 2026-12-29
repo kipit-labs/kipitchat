@@ -36,38 +36,40 @@ func check(t *testing.T, what string, got, want error) {
 func TestScreens(t *testing.T) {
 	f := newFixture()
 	f.st.members["c1/dee"] = true
-	check(t, "sharing out of a call", f.s.Share("tab-ana"), domain.ErrNotFound)
-	check(t, "watching out of a call", f.s.Watch("tab-bo", "ana"), domain.ErrNotFound)
+	check(t, "sharing out of a call", f.s.Share("tab-ana", 1), domain.ErrNotFound)
+	check(t, "watching out of a call", f.s.Watch("tab-bo", 2, "ana"), domain.ErrNotFound)
 	ana, bo := f.joined(t, "ana", "v1"), f.joined(t, "bo", "v1")
 	_, cy := f.joined(t, "dee", "v2"), f.joined(t, "cy", "w1")
-	check(t, "watching no screen", f.s.Watch("tab-bo", "ana"), domain.ErrNotFound)
-	check(t, "sharing", f.s.Share("tab-ana"), nil)
+	check(t, "watching no screen", f.s.Watch("tab-bo", 2, "ana"), domain.ErrNotFound)
+	check(t, "sharing", f.s.Share("tab-ana", 1), nil)
 	if p := f.ev.last(); p.UserID != "ana" || !p.Sharing {
 		t.Errorf("state %+v", p)
 	}
-	check(t, "watching", f.s.Watch("tab-bo", "ana"), nil)
-	check(t, "watching again", f.s.Watch("tab-bo", "ana"), nil)
+	check(t, "watching", f.s.Watch("tab-bo", 2, "ana"), nil)
+	check(t, "watching again", f.s.Watch("tab-bo", 3, "ana"), nil)
+	check(t, "answer for the screen before it", f.s.AnswerScreen("tab-bo", 2, "x"), domain.ErrNotFound)
+	f.s.StopScreen("tab-bo", 2)
 	f.screens(t, "watched", 1, 1)
-	check(t, "watching oneself", f.s.Watch("tab-ana", "ana"), domain.ErrNotFound)
-	check(t, "from another channel", f.s.Watch("tab-dee", "ana"), domain.ErrNotFound)
-	check(t, "from another community", f.s.Watch("tab-cy", "ana"), domain.ErrNotFound)
+	check(t, "watching oneself", f.s.Watch("tab-ana", 2, "ana"), domain.ErrNotFound)
+	check(t, "from another channel", f.s.Watch("tab-dee", 2, "ana"), domain.ErrNotFound)
+	check(t, "from another community", f.s.Watch("tab-cy", 2, "ana"), domain.ErrNotFound)
 	if got := cy.told(); got != "" {
 		t.Errorf("cy heard %q", got)
 	}
-	check(t, "answer", f.s.AnswerScreen("tab-bo", Watched, "a"), nil)
-	check(t, "candidate", f.s.ScreenCandidate("tab-ana", Shared, domain.ICECandidate{Candidate: "b"}), nil)
-	check(t, "answer for a screen he doesn't share", f.s.AnswerScreen("tab-bo", Shared, "x"), domain.ErrNotFound)
-	check(t, "candidate for one she doesn't watch", f.s.ScreenCandidate("tab-ana", Watched, domain.ICECandidate{}), domain.ErrNotFound)
+	check(t, "answer", f.s.AnswerScreen("tab-bo", 3, "a"), nil)
+	check(t, "candidate", f.s.ScreenCandidate("tab-ana", 1, domain.ICECandidate{Candidate: "b"}), nil)
+	check(t, "answer for a screen he doesn't share", f.s.AnswerScreen("tab-bo", 1, "x"), domain.ErrNotFound)
+	check(t, "candidate for one she doesn't watch", f.s.ScreenCandidate("tab-ana", 2, domain.ICECandidate{}), domain.ErrNotFound)
 
-	f.s.StopScreen("tab-bo", Watched)
+	f.s.StopScreen("tab-bo", 3)
 	f.screens(t, "Bo stopped", 1, 0)
-	check(t, "watching", f.s.Watch("tab-bo", "ana"), nil)
+	check(t, "watching", f.s.Watch("tab-bo", 2, "ana"), nil)
 	_, _ = ana.told(), bo.told()
-	f.s.StopScreen("tab-ana", Shared)
-	f.s.StopScreen("tab-ana", Shared)
-	f.s.StopScreen("nobody", Shared)
+	f.s.StopScreen("tab-ana", 1)
+	f.s.StopScreen("tab-ana", 1)
+	f.s.StopScreen("nobody", 1)
 	f.screens(t, "Ana stopped", 0, 0)
-	if a, b := ana.told(), bo.told(); a != "" || b != "watch end: <nil>" {
+	if a, b := ana.told(), bo.told(); a != "" || b != "2 end: <nil>" {
 		t.Errorf("told ana %q, bo %q", a, b)
 	}
 	if f.ev.last().Sharing {
@@ -88,12 +90,12 @@ func TestScreensDropped(t *testing.T) {
 		f := newFixture()
 		f.joined(t, "ana", "v1")
 		bo := f.joined(t, "bo", "v1")
-		check(t, name, errors.Join(f.s.Share("tab-ana"), f.s.Share("tab-bo"), f.s.Watch("tab-bo", "ana"), f.s.Watch("tab-ana", "bo")), nil)
+		check(t, name, errors.Join(f.s.Share("tab-ana", 1), f.s.Share("tab-bo", 1), f.s.Watch("tab-bo", 2, "ana"), f.s.Watch("tab-ana", 2, "bo")), nil)
 		f.screens(t, name, 2, 2)
 		_ = bo.told()
 		drop(f.s)
 		f.screens(t, name, 1, 0)
-		if got := bo.told(); got != "watch end: <nil>" {
+		if got := bo.told(); got != "2 end: <nil>" {
 			t.Errorf("%s: bo told %q", name, got)
 		}
 	}
@@ -105,15 +107,15 @@ func TestScreenLimits(t *testing.T) {
 	ana := f.joined(t, "ana", "v1")
 	f.joined(t, "bo", "v1")
 	f.joined(t, "cy", "w1")
-	check(t, "two", errors.Join(f.s.Share("tab-ana"), f.s.Share("tab-bo")), nil)
-	check(t, "a third, anywhere", f.s.Share("tab-cy"), ErrScreensFull)
-	check(t, "another in place of hers", f.s.Share("tab-ana"), nil)
+	check(t, "two", errors.Join(f.s.Share("tab-ana", 1), f.s.Share("tab-bo", 1)), nil)
+	check(t, "a third, anywhere", f.s.Share("tab-cy", 1), ErrScreensFull)
+	check(t, "another in place of hers", f.s.Share("tab-ana", 1), nil)
 
-	check(t, "watching", f.s.Watch("tab-ana", "bo"), nil)
+	check(t, "watching", f.s.Watch("tab-ana", 2, "bo"), nil)
 	_ = ana.told()
 	var shared, watched domain.ScreenEvents
 	for id, sc := range f.sfu.screens {
-		if id == f.s.calls["tab-ana"].share {
+		if id == f.s.calls["tab-ana"].share.id {
 			shared = sc.ev
 		} else if sc.of != "" {
 			watched = sc.ev
@@ -122,21 +124,21 @@ func TestScreenLimits(t *testing.T) {
 	watched.Ended(domain.ErrScreenSlow)
 	shared.Ended(domain.ErrICEFailed)
 	shared.Ended(domain.ErrICEFailed) // late: nothing
-	if got := ana.told(); got != "watch end: "+domain.ErrScreenSlow.Error()+", share end: "+domain.ErrICEFailed.Error() {
+	if got := ana.told(); got != "2 end: "+domain.ErrScreenSlow.Error()+", 1 end: "+domain.ErrICEFailed.Error() {
 		t.Errorf("told %q", got)
 	}
 	f.screens(t, "ended", 1, 0)
 
 	broken := errors.New("broken")
 	f.sfu.fail = broken
-	check(t, "the SFU fails sharing", f.s.Share("tab-ana"), broken)
-	check(t, "the SFU fails watching", f.s.Watch("tab-ana", "bo"), broken)
+	check(t, "the SFU fails sharing", f.s.Share("tab-ana", 1), broken)
+	check(t, "the SFU fails watching", f.s.Watch("tab-ana", 2, "bo"), broken)
 	f.sfu.fail = nil
 	for range screensPerMinute {
-		_ = f.s.Watch("tab-ana", "bo")
+		_ = f.s.Watch("tab-ana", 2, "bo")
 	}
-	check(t, "too often", f.s.Watch("tab-ana", "bo"), domain.ErrLimited)
-	check(t, "too often", f.s.Share("tab-ana"), domain.ErrLimited)
+	check(t, "too often", f.s.Watch("tab-ana", 2, "bo"), domain.ErrLimited)
+	check(t, "too often", f.s.Share("tab-ana", 1), domain.ErrLimited)
 	f.s.maxScreens = 0
-	check(t, "off", f.s.Share("tab-bo"), ErrScreensOff)
+	check(t, "off", f.s.Share("tab-bo", 1), ErrScreensOff)
 }

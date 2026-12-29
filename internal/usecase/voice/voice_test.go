@@ -43,7 +43,7 @@ type tab struct {
 	mu     sync.Mutex
 	offers []string
 	ends   []error
-	// screens are what it was told of its screens: "share offer", "watch end: <error>"
+	// screens are what it was told of its screens: "1 offer", "2 end: <error>"
 	screens []string
 }
 
@@ -52,8 +52,8 @@ func newTab(id, user string) *tab {
 	t.Client = Client{ID: id, User: user, Name: user,
 		Offer:       func(sdp string) { t.mu.Lock(); t.offers = append(t.offers, sdp); t.mu.Unlock() },
 		Ended:       func(err error) { t.mu.Lock(); t.ends = append(t.ends, err); t.mu.Unlock() },
-		ScreenOffer: func(side Side, sdp string) { t.heard(string(side) + " " + sdp) },
-		ScreenEnded: func(side Side, err error) { t.heard(fmt.Sprintf("%s end: %v", side, err)) }}
+		ScreenOffer: func(n int, sdp string) { t.heard(fmt.Sprintf("%d %s", n, sdp)) },
+		ScreenEnded: func(n int, err error) { t.heard(fmt.Sprintf("%d end: %v", n, err)) }}
 	return t
 }
 

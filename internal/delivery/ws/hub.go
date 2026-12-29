@@ -52,8 +52,8 @@ const (
 	VoiceState = "voice.state"
 	VoiceLeft  = "voice.left"
 
-	// Screen frames from a client, for the screen its call shares or watches: ScreenShare and ScreenWatch open them, the
-	// others name which by its side.
+	// Screen frames from a client, for the screen its call shares or watches: ScreenShare and ScreenWatch open them, under a
+	// number of the client's, which every other screen frame carries, either way.
 	ScreenShare     = "screen.share"
 	ScreenWatch     = "screen.watch"
 	ScreenAnswer    = "screen.answer"

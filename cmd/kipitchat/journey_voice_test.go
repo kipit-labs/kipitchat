@@ -24,7 +24,7 @@ type caller struct {
 	// frames are the socket's other frames; closed gets its close status once it closes.
 	frames chan frame
 	closed chan websocket.StatusCode
-	// screens are the ends of the screens it shares and watches, by side (journey_screens_test.go).
+	// screens are the ends of the screens it shares and watches, by number (journey_screens_test.go).
 	screens sync.Map
 }
 
@@ -57,10 +57,13 @@ func (k *caller) signal(t *testing.T) {
 		}
 		var f frame
 		_ = json.Unmarshal(b, &f)
-		var d struct{ Side, SDP string }
+		var d struct {
+			N   int
+			SDP string
+		}
 		_ = json.Unmarshal(f.D, &d)
 		typ, answer := ws.VoiceAnswer, k.Answer
-		if sc, ok := k.screens.Load(d.Side); ok && f.T == ws.ScreenOffer {
+		if sc, ok := k.screens.Load(d.N); ok && f.T == ws.ScreenOffer {
 			typ, answer = ws.ScreenAnswer, sc.(*sfutest.Screen).Answer
 		} else if f.T != ws.VoiceOffer {
 			k.frames <- f
@@ -70,7 +73,7 @@ func (k *caller) signal(t *testing.T) {
 		if err != nil {
 			continue // the client hung up: the tests check what it heard
 		}
-		raw, _ := json.Marshal(map[string]any{"t": typ, "d": map[string]string{"side": d.Side, "sdp": a}})
+		raw, _ := json.Marshal(map[string]any{"t": typ, "d": map[string]any{"n": d.N, "sdp": a}})
 		_ = k.s.c.Write(t.Context(), websocket.MessageText, raw)
 	}
 }

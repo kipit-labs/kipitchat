@@ -11,23 +11,23 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu/sfutest"
 )
 
-// open readies k's end of the screen it shares ("share") or watches ("watch"), which signal answers for.
-func (k *caller) open(t *testing.T, side string) *sfutest.Screen {
+// open readies k's end of its screen n, 1 the one it shares and 2 the one it watches, which signal answers for.
+func (k *caller) open(t *testing.T, n int) *sfutest.Screen {
 	t.Helper()
-	sc, err := sfutest.NewScreen(side == "share")
+	sc, err := sfutest.NewScreen(n == 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sc.Close() })
-	k.screens.Store(side, sc)
+	k.screens.Store(n, sc)
 	return sc
 }
 
 // share has k share its screen, playing.
 func (k *caller) share(t *testing.T) *sfutest.Screen {
 	t.Helper()
-	sc := k.open(t, "share")
-	k.s.send(`{"t":"screen.share","d":{}}`)
+	sc := k.open(t, 1)
+	k.s.send(`{"t":"screen.share","d":{"n":1}}`)
 	sc.Play(500)
 	return sc
 }
@@ -35,17 +35,17 @@ func (k *caller) share(t *testing.T) *sfutest.Screen {
 // watch has k watch the screen of user.
 func (k *caller) watch(t *testing.T, user string) *sfutest.Screen {
 	t.Helper()
-	sc := k.open(t, "watch")
-	k.s.send(`{"t":"screen.watch","d":{"user_id":"` + user + `"}}`)
+	sc := k.open(t, 2)
+	k.s.send(`{"t":"screen.watch","d":{"n":2,"user_id":"` + user + `"}}`)
 	return sc
 }
 
 // refused is the code of k's next screen.end.
 func (k *caller) refused(t *testing.T) string {
 	t.Helper()
-	var e map[string]string
+	var e struct{ Code string }
 	_ = json.Unmarshal(k.until(t, ws.ScreenEnd).D, &e)
-	return e["code"]
+	return e.Code
 }
 
 // sees waits until sc got n more packets.
@@ -104,12 +104,12 @@ func TestJourneyScreen(t *testing.T) {
 		t.Errorf("in voice %+v", list)
 	}
 	sees(t, bo.watch(t, ana.id), 30)
-	unasked := cy.open(t, "watch") // Cy watches nothing: nothing is offered
+	unasked := cy.open(t, 2) // Cy watches nothing: nothing is offered
 	bo.heard(t, ana.id, bo.HeardFrom(ana.id)+10)
 	if n, _ := unasked.Seen(); n != 0 {
 		t.Errorf("Cy, not watching, got %d packets", n)
 	}
-	cy.s.send(`{"t":"screen.share","d":{}}`)
+	cy.s.send(`{"t":"screen.share","d":{"n":1}}`)
 	if code := cy.refused(t); code != "screens_full" {
 		t.Errorf("a second screen: %q", code)
 	}
@@ -128,7 +128,7 @@ func TestJourneyScreen(t *testing.T) {
 		}
 	}
 
-	ana.s.send(`{"t":"screen.stop","d":{"side":"share"}}`)
+	ana.s.send(`{"t":"screen.stop","d":{"n":1}}`)
 	if code := bo.refused(t); code != "" {
 		t.Errorf("the screen stopped: %q", code)
 	}

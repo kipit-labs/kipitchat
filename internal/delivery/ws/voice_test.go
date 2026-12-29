@@ -248,7 +248,7 @@ func TestVoiceOff(t *testing.T) {
 	}
 }
 
-// Sharing and watching: each side's frames reach only the socket's own screens, and one refused ends the screen it would
+// Sharing and watching: frames reach only the socket's own screens, and one refused ends the screen it would
 // have been.
 func TestScreenFrames(t *testing.T) {
 	_, f, srv := voiceHub(t)
@@ -261,42 +261,43 @@ func TestScreenFrames(t *testing.T) {
 			}
 		}
 	}
-	send(t, bob, `{"t":"screen.watch","d":{"user_id":"alice"}}`)
-	if d := next(bob, ScreenEnd); d["side"] != "watch" || d["code"] != "not_found" {
+	send(t, bob, `{"t":"screen.watch","d":{"n":2,"user_id":"alice"}}`)
+	if d := next(bob, ScreenEnd); d["n"] != 2.0 || d["code"] != "not_found" {
 		t.Errorf("watching out of a call: %v", d)
 	}
 	send(t, alice, `{"t":"voice.join","d":{"channel_id":"v"}}`)
 	send(t, bob, `{"t":"voice.join","d":{"channel_id":"v"}}`)
-	send(t, alice, `{"t":"screen.share","d":{}}`)
-	if d := next(alice, ScreenOffer); d["side"] != "share" || d["sdp"] != "offer" {
+	send(t, alice, `{"t":"screen.share","d":{"n":1}}`)
+	if d := next(alice, ScreenOffer); d["n"] != 1.0 || d["sdp"] != "offer" {
 		t.Errorf("offer to the sharer: %v", d)
 	}
-	for d := next(bob, VoiceState); d["sharing"] != true; d = next(bob, VoiceState) {
+	for shares := false; !shares; {
+		shares = next(bob, VoiceState)["sharing"] == true
 	}
-	send(t, bob, `{"t":"screen.share","d":{}}`)
-	if d := next(bob, ScreenEnd); d["side"] != "share" || d["code"] != "screens_full" {
+	send(t, bob, `{"t":"screen.share","d":{"n":1}}`)
+	if d := next(bob, ScreenEnd); d["n"] != 1.0 || d["code"] != "screens_full" {
 		t.Errorf("a second screen: %v", d)
 	}
-	send(t, bob, `{"t":"screen.watch","d":{"user_id":"alice"}}`)
-	if d := next(bob, ScreenOffer); d["side"] != "watch" {
+	send(t, bob, `{"t":"screen.watch","d":{"n":2,"user_id":"alice"}}`)
+	if d := next(bob, ScreenOffer); d["n"] != 2.0 {
 		t.Errorf("offer to the watcher: %v", d)
 	}
-	send(t, bob, `{"t":"screen.answer","d":{"side":"watch","sdp":"`+strings.Repeat("a", 5000)+`"}}`)
-	send(t, bob, `{"t":"screen.candidate","d":{"side":"watch","candidate":"c"}}`)
+	send(t, bob, `{"t":"screen.answer","d":{"n":2,"sdp":"`+strings.Repeat("a", 5000)+`"}}`)
+	send(t, bob, `{"t":"screen.candidate","d":{"n":2,"candidate":"c"}}`)
 	eventually(t, "bob's answer", func() bool { _, a := f.count(); return a == 1 })
 	for frame, code := range map[string]string{
-		`{"t":"screen.answer","d":{"side":"share","sdp":"x"}}`: "not_found", // he shares none
-		`{"t":"screen.answer","d":{"side":"alice","sdp":"x"}}`: "invalid_frame",
-		`{"t":"screen.dance","d":{"side":"watch"}}`:            "invalid_frame",
-		`{"t":"screen.answer","d":"x"}`:                        "invalid_frame",
+		`{"t":"screen.answer","d":{"n":1,"sdp":"x"}}`:     "not_found", // he shares none
+		`{"t":"screen.answer","d":{"n":"two","sdp":"x"}}`: "invalid_frame",
+		`{"t":"screen.dance","d":{"n":2}}`:                "invalid_frame",
+		`{"t":"screen.answer","d":"x"}`:                   "invalid_frame",
 	} {
 		send(t, bob, frame)
 		if d := next(bob, Error); d["code"] != code {
 			t.Errorf("%s: %v", frame, d)
 		}
 	}
-	send(t, alice, `{"t":"screen.stop","d":{"side":"share"}}`)
-	if d := next(bob, ScreenEnd); d["side"] != "watch" || d["code"] != "" {
+	send(t, alice, `{"t":"screen.stop","d":{"n":1}}`)
+	if d := next(bob, ScreenEnd); d["n"] != 2.0 || d["code"] != nil {
 		t.Errorf("the screen stopped: %v", d)
 	}
 }
