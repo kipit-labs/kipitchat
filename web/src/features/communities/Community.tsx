@@ -30,7 +30,7 @@ import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/featu
 import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
-  "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+  "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
 const wideQuery = "(min-width: 1024px)";
 
@@ -262,7 +262,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
           if (kind === "voice")
             return (
               <li key={ch.id}>
-                <VoiceChannelButton community={community.id} channel={ch} className={channelLink}>
+                <VoiceChannelButton community={community.id} channel={ch} className={`${channelLink} text-muted-foreground`}>
                   <ChannelIcon channel={ch} />
                   <span className="flex-1 truncate">{ch.name}</span>
                   {ch.private && <Private />}
@@ -275,7 +275,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
               <NavLink
                 to={`/c/${community.id}/${ch.id}`}
                 aria-label={status ? [ch.name, ch.private && t("channels.private"), status].filter(Boolean).join(", ") : undefined}
-                className={`${channelLink} ${u?.unread ? "font-semibold text-foreground" : ""}`}
+                className={`${channelLink} ${u?.unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}
               >
                 <ChannelIcon channel={ch} />
                 <span className="flex-1 truncate">{ch.name}</span>

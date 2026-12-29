@@ -23,7 +23,8 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 
 Two layouts from one app, chosen by width.
 
-- **Desktop (≥ 1024 px)** — four columns: community rail (icons), channel list (text channels, then voice channels
+- **Desktop (≥ 1024 px)** — four columns: community rail (icons; a mark at its
+  edge, short for something unread, long for the one open), channel list (text channels, then voice channels
   with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list,
   and of every other page, while connected (mute, deafen, the microphone's panel, leave); not on the call's own page,
   which has them.

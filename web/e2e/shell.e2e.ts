@@ -1,4 +1,4 @@
-import { ADMIN, expect, home, mainNav, signInAtProvider, test } from "./fixtures";
+import { ADMIN, expect, home, mainNav, orchard, say, signInAtProvider, test } from "./fixtures";
 
 // From 1024px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
@@ -125,4 +125,50 @@ test("the rail shows the version", async ({ page, account: _ }) => {
   await expect(home(page)).toBeVisible();
   await page.goto("/");
   await expect(mainNav(page).getByText(/^v\d+\.\d+\.\d+$/)).toBeVisible();
+});
+
+// Bo mentions Ana in one community; another has nothing new. The rail and the channel list tell
+// them apart at a glance, and the open community from the others, in both themes and not by colour alone.
+test("the rail and the channels show where you are and what is new", async ({ page, account: _, bo, phone }) => {
+  const { id, general } = await orchard(page, bo);
+  const made = async (path: string, data: object) => (await (await page.request.post(path, { data })).json()).id as string;
+  const plums = await made("/api/channels", { community_id: id, kind: "text", name: "plums" });
+  await made("/api/channels", { community_id: id, kind: "text", name: "pears" });
+  await made("/api/communities", { name: "Quiet club" });
+  await say(bo, general, "@Ana bring a basket");
+  const list = mainNav(page).getByRole("list", { name: "Communities" });
+  /** Of a community's row: whether anything is cut, the mark at the left of its link, and its tile's colour. */
+  const row = (name: string) =>
+    list.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) }).evaluate((li) => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const clip = box(li.closest("ul")!);
+      const link = box(li.querySelector("a")!);
+      const drawn = [...li.querySelectorAll("*")].map(box).filter((b) => b.width && b.height);
+      const marks = drawn.filter((b) => b.right <= link.left);
+      return {
+        cut: drawn.some((b) => b.left < clip.left || b.right > clip.right || b.top < clip.top || b.bottom > clip.bottom),
+        mark: marks.length ? { width: marks[0].width, height: marks[0].height } : null,
+        tile: getComputedStyle(li.querySelector("a > span")!).backgroundColor,
+      };
+    });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    await expect(list.getByRole("link", { name: "Orchard, 1 mention", exact: true })).toBeVisible();
+    const unread = await row("Orchard, 1 mention");
+    expect(unread, "its count and its mark, whole").toMatchObject({ cut: false, mark: { width: 4, height: 8 } });
+    expect((await row("Quiet club")).mark).toBeNull();
+
+    await list.getByRole("link", { name: "Quiet club", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Quiet club", level: 1 })).toBeVisible();
+    await expect.poll(async () => (await row("Quiet club")).mark?.height, "the open one's mark is longer").toBeGreaterThan(24);
+    await expect.poll(async () => (await row("Quiet club")).tile).not.toBe((await row("Orchard, 1 mention")).tile);
+  }
+
+  await page.goto(`/c/${id}/${plums}`);
+  if (phone) await page.getByRole("link", { name: "Back to channels" }).click();
+  const colour = (name: string) =>
+    page.getByRole("navigation", { name: "Channels", exact: true }).getByRole("link", { name, exact: true }).evaluate((a) => getComputedStyle(a).color);
+  expect(await colour("general, 1 mention")).not.toBe(await colour("pears"));
 });
