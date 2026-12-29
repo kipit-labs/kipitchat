@@ -29,8 +29,8 @@ func (s *Store) SavePreview(ctx context.Context, m domain.Message, p domain.Prev
 }
 
 func (s *Store) RemovePreview(ctx context.Context, channelID, id, by string) error {
-	return affected(s.db.NewRaw(`DELETE FROM previews WHERE message_id = (SELECT id FROM messages WHERE id = ? AND channel_id = ? AND author_id = ?)
-		AND `+memberOf(""), id, channelID, by, by, channelID).Exec(ctx))
+	return affected(s.db.NewRaw(`DELETE FROM previews WHERE message_id = (SELECT id FROM messages WHERE id = ? AND channel_id = ? AND author_id = ?)`,
+		id, channelID, by).Exec(ctx))
 }
 
 func (s *Store) DropPreviews(ctx context.Context) error {

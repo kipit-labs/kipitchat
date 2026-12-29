@@ -133,7 +133,11 @@ func (f *fakeMessages) Message(_ context.Context, _, channel, id string) (domain
 }
 
 func (f *fakeMessages) SavedMessage(ctx context.Context, channel, id string) (domain.Message, error) {
-	return f.Message(ctx, "", channel, id)
+	m, err := f.Message(ctx, "", channel, id)
+	if err == nil && m.DeletedAt != nil {
+		return domain.Message{}, domain.ErrNotFound
+	}
+	return m, err
 }
 
 func (f *fakeMessages) MessageByNonce(_ context.Context, author, channel, nonce string) (domain.Message, error) {

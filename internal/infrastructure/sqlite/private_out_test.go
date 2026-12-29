@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/client"
 	"github.com/pressly/goose/v3"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
@@ -138,4 +140,68 @@ func TestChannelsManaged(t *testing.T) {
 	// In the channel, a member still doesn't manage it.
 	isKind(t, "bo takes themself out", s.RemoveFromChannel(ctx, den.ID, bo, bo), domain.ErrNotFound)
 	isKind(t, "bo deletes it", s.DeleteChannel(ctx, den.ID, bo), domain.ErrNotFound)
+}
+
+// Two conversations become one though a friend used the same nonce in both: neither a link nor leaving kipitid is stuck on it.
+func TestMergeDirectSameNonce(t *testing.T) {
+	ctx := context.Background()
+	send := func(t *testing.T, s *Store, ch, by string) {
+		t.Helper()
+		isKind(t, "send", create(s, domain.Message{ID: ids.New(), ChannelID: ch, AuthorID: by, Nonce: "same", Body: "x"}), nil)
+	}
+	t.Run("a link", func(t *testing.T) {
+		s := newStore(t)
+		bo, own := newUser(t, s, "bo"), newUser(t, s, "own")
+		ana := linked(t, s, "ana@b.c", "ana", "sub-ana").ID
+		isKind(t, "leaves", s.LeaveUser(ctx, ana), nil)
+		befriend(t, s, bo, ana, true)
+		befriend(t, s, bo, own, true)
+		send(t, s, open(t, s, bo, ana), bo)
+		send(t, s, open(t, s, bo, own), bo)
+		if err := s.HandOver(ctx, accounts.ExternalIdentity{UserID: own, Issuer: idp, Subject: "sub-ana"}); err != nil {
+			t.Fatalf("ana can't link her account: %v", err)
+		}
+		ch := open(t, s, bo, own)
+		if ms, err := s.Messages(ctx, bo, ch, "", "", 50); err != nil || len(ms) != 2 {
+			t.Errorf("%d messages, %v", len(ms), err)
+		}
+	})
+	t.Run("leaving kipitid", func(t *testing.T) {
+		s := newStore(t)
+		boss, bo, ana := linked(t, s, "boss@b.c", "boss", "sub-boss").ID, linked(t, s, "bo@b.c", "bo", "sub-bo").ID, linked(t, s, "ana@b.c", "ana", "sub-ana").ID
+		befriend(t, s, bo, ana, true)
+		send(t, s, open(t, s, bo, ana), bo)
+		isKind(t, "leave", s.Leave(ctx, idp, boss), nil)
+		isKind(t, "ana's own way in", s.UpdatePassword(ctx, ana, "h"), nil)
+		isKind(t, "rejoin", s.Rejoin(ctx, idp), nil)
+		isKind(t, "sync", s.People(idp).UpsertUser(ctx, client.User{Subject: "sub-ana", Name: "ana"}), nil)
+		beside, err := bySubject(s, "sub-ana")
+		isKind(t, "beside", err, nil)
+		befriend(t, s, bo, beside.ID, true)
+		send(t, s, open(t, s, bo, beside.ID), bo)
+		if err := s.Leave(ctx, idp, boss); err != nil {
+			t.Errorf("one friend's nonce keeps the whole server from leaving: %v", err)
+		}
+	})
+}
+
+// Back down, a nonce taken from a message doesn't clash with another that is a message's id.
+func TestNonceMigrationDownID(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana := newUser(t, s, "Ana")
+	var chs []string
+	for range 3 {
+		chs = append(chs, general(t, s, newCommunity(t, s, ana)))
+	}
+	second := ids.New()
+	sub, _ := fs.Sub(migrations, "migrations")
+	g, err := goose.NewProvider(goose.DialectSQLite3, s.db.DB, sub)
+	isKind(t, "goose", err, nil)
+	for i, m := range []struct{ id, nonce string }{{ids.New(), "n"}, {second, "n"}, {ids.New(), second}} {
+		isKind(t, "send", create(s, domain.Message{ID: m.id, ChannelID: chs[i], AuthorID: ana, Nonce: m.nonce, Body: "x"}), nil)
+	}
+	if _, err := g.DownTo(ctx, 14); err != nil {
+		t.Errorf("down: %v", err)
+	}
 }

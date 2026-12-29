@@ -73,7 +73,7 @@ type MessageRepository interface {
 	// Message is the message id of the channel, a deleted one too.
 	Message(ctx context.Context, me, channelID, id string) (Message, error)
 	// SavedMessage is Message whoever asks: only for what a write just saved, to tell the channel of it though its author
-	// is no longer in.
+	// is no longer in. ErrNotFound once deleted.
 	SavedMessage(ctx context.Context, channelID, id string) (Message, error)
 	// MessageByNonce is the message the author, in the channel still, sent there with nonce.
 	MessageByNonce(ctx context.Context, authorID, channelID, nonce string) (Message, error)
