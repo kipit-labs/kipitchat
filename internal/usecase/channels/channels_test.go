@@ -47,12 +47,12 @@ func (f *fakeChannels) ChannelMembers(_ context.Context, id string) ([]domain.Me
 	return out, f.err
 }
 
-func (f *fakeChannels) AddToChannel(_ context.Context, id, user string) error {
+func (f *fakeChannels) AddToChannel(_ context.Context, id, user, _ string) error {
 	f.people[id] = append(f.people[id], user)
 	return f.err
 }
 
-func (f *fakeChannels) RemoveFromChannel(_ context.Context, id, user string) error {
+func (f *fakeChannels) RemoveFromChannel(_ context.Context, id, user, _ string) error {
 	i := slices.Index(f.people[id], user)
 	if i < 0 {
 		return domain.ErrNotFound
@@ -83,22 +83,22 @@ func (f *fakeChannels) Channel(_ context.Context, me, id string) (domain.Channel
 	return domain.Channel{}, domain.ErrNotFound
 }
 
-func (f *fakeChannels) CreateChannel(_ context.Context, c domain.Channel) (domain.Channel, error) {
+func (f *fakeChannels) CreateChannel(_ context.Context, c domain.Channel, _ string) (domain.Channel, error) {
 	f.chs = append(f.chs, c)
 	return c, f.err
 }
 
-func (f *fakeChannels) RenameChannel(_ context.Context, id, name string) error {
+func (f *fakeChannels) RenameChannel(_ context.Context, id, name, _ string) error {
 	f.chs[f.find(id)].Name = name
 	return f.err
 }
 
-func (f *fakeChannels) DeleteChannel(_ context.Context, id string) error {
+func (f *fakeChannels) DeleteChannel(_ context.Context, id, _ string) error {
 	f.chs = slices.Delete(f.chs, f.find(id), f.find(id)+1)
 	return f.err
 }
 
-func (f *fakeChannels) OrderChannels(_ context.Context, _ string, ids []string) error {
+func (f *fakeChannels) OrderChannels(_ context.Context, _ string, ids []string, _ string) error {
 	if len(ids) != len(f.chs) {
 		return domain.ErrInvalid
 	}

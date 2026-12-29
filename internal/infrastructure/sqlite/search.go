@@ -39,8 +39,10 @@ func (s *Store) SearchMessages(ctx context.Context, me, room, q, before string, 
 			AND c.id IN (SELECT channel_id FROM channel_members WHERE user_id = ?)`
 	args := []any{match, room, me}
 	if before != "" {
-		found += " AND f.rowid < (SELECT seq FROM messages WHERE id = ?)"
-		args = append(args, before)
+		// Only from a message me reads: any other id would tell whether its channel still exists.
+		found += ` AND f.rowid < (SELECT seq FROM messages WHERE id = ?
+			AND channel_id IN (SELECT channel_id FROM channel_members WHERE user_id = ?))`
+		args = append(args, before, me)
 	}
 	var rows []messageRow
 	err := s.messages(&rows).Where("msg.seq IN ("+found+" ORDER BY f.rowid DESC LIMIT ?)", append(args, limit)...).

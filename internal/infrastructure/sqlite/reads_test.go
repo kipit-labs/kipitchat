@@ -26,9 +26,9 @@ func TestReadStates(t *testing.T) {
 	club, other := newCommunity(t, s, ana), newCommunity(t, s, out)
 	gen, away := general(t, s, club), general(t, s, other)
 	member(t, s, club, ana, bo)
-	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelVoice, Name: "talk"})
+	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelVoice, Name: "talk"}, ana)
 	isKind(t, "voice", err, nil)
-	news, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "news"})
+	news, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "news"}, ana)
 	isKind(t, "news", err, nil)
 
 	if u := unreadOf(t, s, bo, gen); u.Unread || u.Mentions != 0 || u.LastReadID != "" || u.CommunityID != club {

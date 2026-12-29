@@ -31,6 +31,16 @@ func ownerOf(t *testing.T, s *Store, community string) string {
 	return c.OwnerID
 }
 
+// deleteChannel has the owner of its community delete the channel.
+func deleteChannel(s *Store, id string) error {
+	ctx := context.Background()
+	var owner string
+	if err := s.db.NewRaw("SELECT owner_id FROM communities WHERE id = (SELECT community_id FROM channels WHERE id = ?)", id).Scan(ctx, &owner); err != nil {
+		return err
+	}
+	return s.DeleteChannel(ctx, id, owner)
+}
+
 // post saves a message of author's in channel, replying to reply ("" for none), and returns its id.
 func post(t *testing.T, s *Store, channel, author, body, reply string) string {
 	t.Helper()
@@ -68,10 +78,10 @@ func TestMessages(t *testing.T) {
 	// The nonce is the author's key: once only, and it finds the message again.
 	dup := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: m.Nonce, Body: "again"}
 	isKind(t, "same nonce", create(s, dup), domain.ErrConflict)
-	if got, err := s.MessageByNonce(ctx, ana, m.Nonce); err != nil || got.ID != first {
+	if got, err := s.MessageByNonce(ctx, ana, gen, m.Nonce); err != nil || got.ID != first {
 		t.Errorf("by nonce = %+v, %v", got, err)
 	}
-	_, err = s.MessageByNonce(ctx, bo, m.Nonce)
+	_, err = s.MessageByNonce(ctx, bo, gen, m.Nonce)
 	isKind(t, "someone else's nonce", err, domain.ErrNotFound)
 	isKind(t, "no channel", create(s, domain.Message{ID: ids.New(), ChannelID: "nope", AuthorID: ana, Nonce: "n", Body: "x"}),
 		domain.ErrNotFound)
@@ -149,7 +159,7 @@ func TestMessages(t *testing.T) {
 		t.Errorf("member ids = %v, %v", ids, err)
 	}
 	// Deleting the channel takes its messages, replies included.
-	isKind(t, "delete channel", s.DeleteChannel(ctx, gen), nil)
+	isKind(t, "delete channel", deleteChannel(s, gen), nil)
 	_, err = s.Message(ctx, ana, gen, first)
 	isKind(t, "after the channel", err, domain.ErrNotFound)
 }

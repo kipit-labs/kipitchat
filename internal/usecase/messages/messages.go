@@ -109,7 +109,7 @@ func body(b string, attached bool) (string, error) {
 }
 
 // Draft is a message to send: a body, a picture or a file with or without one, or a GIF of the provider's by its slug, alone. Nonce is the client's key
-// for it: sending again with it, after a network failure, gives the message sent rather than a second one.
+// for it in the channel: sending again with it, after a network failure, gives the message sent rather than a second one.
 type Draft struct {
 	Nonce   string `json:"nonce"`
 	Body    string `json:"body"`
@@ -148,7 +148,7 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	if d.Nonce == "" || len(d.Nonce) > maxNonce {
 		return m, false, domain.ErrInvalid
 	}
-	if sent, err := s.sent(ctx, me, channelID, d.Nonce); err == nil || !domain.IsKind(err, domain.ErrNotFound) {
+	if sent, err := s.repo.MessageByNonce(ctx, me, channelID, d.Nonce); err == nil || !domain.IsKind(err, domain.ErrNotFound) {
 		return sent, false, err
 	}
 	m = domain.Message{ID: ids.New(), ChannelID: channelID, AuthorID: me, Nonce: d.Nonce, Body: d.Body}
@@ -189,23 +189,20 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	}
 	mentioned, err = s.repo.CreateMessage(ctx, m, mentioned)
 	if domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
-		sent, err := s.sent(ctx, me, channelID, d.Nonce)
+		sent, err := s.repo.MessageByNonce(ctx, me, channelID, d.Nonce)
 		return sent, false, err
 	} else if err != nil {
 		return domain.Message{}, false, err
 	}
-	m, err = s.repo.Message(ctx, me, channelID, m.ID)
+	m, err = s.saved(ctx, channelID, m.ID)
 	m.Mentioned, m.Link = mentioned, Link(m.Body)
 	return m, err == nil, err
 }
 
-// sent is the message I sent with nonce, in the channel: ErrConflict when it went to another one.
-func (s *Service) sent(ctx context.Context, me, channelID, nonce string) (domain.Message, error) {
-	m, err := s.repo.MessageByNonce(ctx, me, nonce)
-	if err == nil && m.ChannelID != channelID {
-		return domain.Message{}, domain.ErrConflict
-	}
-	return m, err
+// saved is the message a write of mine just saved: the channel is told of it even if I was taken out, or my client went
+// away, meanwhile.
+func (s *Service) saved(ctx context.Context, channelID, id string) (domain.Message, error) {
+	return s.repo.SavedMessage(context.WithoutCancel(ctx), channelID, id)
 }
 
 // message is the message id of the channel, not deleted, and me in its community.
@@ -257,7 +254,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	} else if err := s.repo.RemovePreview(ctx, channelID, id, me); err != nil && !domain.IsKind(err, domain.ErrNotFound) {
 		return domain.Message{}, err
 	}
-	m, err = s.repo.Message(ctx, me, channelID, id)
+	m, err = s.saved(ctx, channelID, id)
 	m.Mentioned, m.Unmentioned, m.Link = added, removed, link
 	return m, err
 }

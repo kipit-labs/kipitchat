@@ -53,6 +53,6 @@ func (s *Service) React(ctx context.Context, me, channelID, id, emoji string, on
 	if err != nil || !changed {
 		return m, false, err
 	}
-	m, err = s.repo.Message(ctx, me, channelID, id)
+	m, err = s.saved(ctx, channelID, id)
 	return m, err == nil, err
 }

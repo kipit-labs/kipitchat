@@ -52,6 +52,9 @@ type Member struct {
 	JoinedAt    time.Time `json:"joined_at"`
 	// Notify is their own business: no one else sees it.
 	Notify NotifyLevel `json:"-"`
+	// Added, on the members of a private channel (ChannelMembers), is whether they were added to it: an owner or an admin
+	// who was stays in without their role.
+	Added bool `json:"added,omitempty"`
 }
 
 // Ban keeps a user out of a community: they can't join it again until it is lifted.
@@ -183,16 +186,17 @@ type ChannelRepository interface {
 	Channel(ctx context.Context, me, id string) (Channel, error)
 	// ChannelMembers are those of its community who are in the channel, as Members.
 	ChannelMembers(ctx context.Context, id string) ([]Member, error)
-	// AddToChannel lets a member of its community in the private channel: ErrNotFound for someone else, or a channel
-	// that isn't private.
-	AddToChannel(ctx context.Context, id, userID string) error
+	// AddToChannel has by let a member of its community in the private channel: ErrNotFound for someone else, or a channel
+	// that isn't private. It and the writes below check, as they are made, that by manages the channels still: ErrNotFound
+	// otherwise.
+	AddToChannel(ctx context.Context, id, userID, by string) error
 	// RemoveFromChannel takes them out, with their unreads and notify level there: ErrNotFound when they weren't added.
-	RemoveFromChannel(ctx context.Context, id, userID string) error
+	RemoveFromChannel(ctx context.Context, id, userID, by string) error
 	// CreateChannel adds c after the community's last channel and returns it with its position.
-	CreateChannel(ctx context.Context, c Channel) (Channel, error)
-	RenameChannel(ctx context.Context, id, name string) error
-	DeleteChannel(ctx context.Context, id string) error
+	CreateChannel(ctx context.Context, c Channel, by string) (Channel, error)
+	RenameChannel(ctx context.Context, id, name, by string) error
+	DeleteChannel(ctx context.Context, id, by string) error
 	// OrderChannels puts the community's channels in the order of ids, which holds each of them once (ErrInvalid
 	// otherwise).
-	OrderChannels(ctx context.Context, communityID string, ids []string) error
+	OrderChannels(ctx context.Context, communityID string, ids []string, by string) error
 }

@@ -33,9 +33,10 @@ func (s *Store) AddReaction(ctx context.Context, channelID, id, by, emoji string
 	return added && err == nil, err
 }
 
+// RemoveReaction checks inside the write too that by is in the channel still.
 func (s *Store) RemoveReaction(ctx context.Context, channelID, id, by, emoji string) (removed bool, err error) {
 	err = affected(s.db.NewRaw(`DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?
-		AND EXISTS (SELECT 1 FROM messages AS msg WHERE msg.id = message_id AND msg.channel_id = ?)`, id, by, emoji, channelID).Exec(ctx))
+		AND EXISTS (SELECT 1 FROM messages AS msg WHERE msg.id = message_id AND msg.channel_id = ?) AND `+memberOf(""), id, by, emoji, channelID, by, channelID).Exec(ctx))
 	if domain.IsKind(err, domain.ErrNotFound) {
 		return false, nil
 	}

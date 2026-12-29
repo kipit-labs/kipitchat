@@ -68,7 +68,7 @@ func (s *Service) Create(ctx context.Context, me, communityID string, kind domai
 	if err != nil {
 		return domain.Channel{}, err
 	}
-	return s.repo.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: communityID, Kind: kind, Name: name, Private: private})
+	return s.repo.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: communityID, Kind: kind, Name: name, Private: private}, me)
 }
 
 func (s *Service) Rename(ctx context.Context, me, id, name string) (domain.Channel, error) {
@@ -79,14 +79,14 @@ func (s *Service) Rename(ctx context.Context, me, id, name string) (domain.Chann
 	if c.Name, err = communities.Name(name, ErrInvalidName); err != nil {
 		return domain.Channel{}, err
 	}
-	return c, s.repo.RenameChannel(ctx, id, c.Name)
+	return c, s.repo.RenameChannel(ctx, id, c.Name, me)
 }
 
 func (s *Service) Delete(ctx context.Context, me, id string) error {
 	if _, err := s.channel(ctx, me, id); err != nil {
 		return err
 	}
-	return s.repo.DeleteChannel(ctx, id)
+	return s.repo.DeleteChannel(ctx, id, me)
 }
 
 // Order puts the community's channels in the order of ids, each of them once.
@@ -94,7 +94,7 @@ func (s *Service) Order(ctx context.Context, me, communityID string, ids []strin
 	if err := s.manager(ctx, me, communityID); err != nil {
 		return nil, err
 	}
-	if err := s.repo.OrderChannels(ctx, communityID, ids); domain.IsKind(err, domain.ErrInvalid) {
+	if err := s.repo.OrderChannels(ctx, communityID, ids, me); domain.IsKind(err, domain.ErrInvalid) {
 		return nil, ErrInvalidOrder
 	} else if err != nil {
 		return nil, err
@@ -115,7 +115,7 @@ func (s *Service) Add(ctx context.Context, me, id, user string) error {
 	if _, err := s.channel(ctx, me, id); err != nil {
 		return err
 	}
-	return s.repo.AddToChannel(ctx, id, user)
+	return s.repo.AddToChannel(ctx, id, user, me)
 }
 
 // Remove takes user out of the private channel. An admin stays in it by their role.
@@ -123,5 +123,5 @@ func (s *Service) Remove(ctx context.Context, me, id, user string) error {
 	if _, err := s.channel(ctx, me, id); err != nil {
 		return err
 	}
-	return s.repo.RemoveFromChannel(ctx, id, user)
+	return s.repo.RemoveFromChannel(ctx, id, user, me)
 }

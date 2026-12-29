@@ -114,9 +114,16 @@ func (s *Store) Message(ctx context.Context, me, channelID, id string) (domain.M
 	return r.domain(), mapErr(err)
 }
 
-func (s *Store) MessageByNonce(ctx context.Context, authorID, nonce string) (domain.Message, error) {
+func (s *Store) SavedMessage(ctx context.Context, channelID, id string) (domain.Message, error) {
 	var r messageRow
-	err := s.messages(&r).Where("msg.author_id = ? AND msg.nonce = ?", authorID, nonce).Scan(ctx)
+	err := s.messages(&r).Where("msg.id = ? AND msg.channel_id = ?", id, channelID).Scan(ctx)
+	return r.domain(), mapErr(err)
+}
+
+func (s *Store) MessageByNonce(ctx context.Context, authorID, channelID, nonce string) (domain.Message, error) {
+	var r messageRow
+	err := s.messages(&r).Where("msg.author_id = ? AND msg.channel_id = ? AND msg.nonce = ?", authorID, channelID, nonce).
+		Where(memberOf(""), authorID, channelID).Scan(ctx)
 	return r.domain(), mapErr(err)
 }
 

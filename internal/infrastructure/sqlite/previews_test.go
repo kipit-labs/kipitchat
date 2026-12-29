@@ -66,7 +66,7 @@ func TestPreviewsGo(t *testing.T) {
 	ctx := context.Background()
 	for name, del := range map[string]func(s *Store, gen, ana, id string) error{
 		"message": func(s *Store, gen, ana, id string) error { return del(s, gen, id, ana) },
-		"channel": func(s *Store, gen, _, _ string) error { return s.DeleteChannel(ctx, gen) },
+		"channel": func(s *Store, gen, _, _ string) error { return deleteChannel(s, gen) },
 		"account": func(s *Store, _, ana, _ string) error { return s.LeaveUser(ctx, ana) },
 		"time":    func(s *Store, _, _, _ string) error { return s.DropPreviews(ctx) },
 	} {
