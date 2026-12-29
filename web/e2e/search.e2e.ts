@@ -85,12 +85,14 @@ test("the quote of an old message leads to it", async ({ page, account: _, bo })
   expect((await page.request.post(path, { data })).ok()).toBeTruthy();
   await page.goto(`/c/${id}/${plums}`);
   const list = page.getByRole("list", { name: "Messages in #plums" });
-  await list.getByRole("listitem").filter({ hasText: unique }).getByRole("button", { name: "In reply to Admin: line 21" }).click();
-  const original = list.getByRole("listitem").filter({ hasText: /line 21$/ });
+  // Every test shares the channel: others answer these messages too, and quote them.
+  const quote = list.getByRole("listitem").filter({ hasText: unique }).getByRole("button", { name: "In reply to Admin: line 21" });
+  await quote.click();
+  const original = list.getByRole("listitem").filter({ has: page.getByText("line 21", { exact: true }), hasNot: page.getByRole("button", { name: /^In reply to/ }) });
   await expect(original).toBeFocused();
   await expect(original).toBeInViewport();
   await page.getByRole("button", { name: /^Back to the newest/ }).click();
-  await expect(list.getByText(unique)).toBeInViewport();
+  await expect(quote).toBeInViewport();
 });
 
 test("a search shows older results on request, and folds those of someone blocked", async ({ admin, bo }) => {

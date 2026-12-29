@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 
-import { expect, orchard, test } from "./fixtures";
+import { expect, openActions, orchard, test } from "./fixtures";
 
 const NAME = "Plan du potager, été 2026, version définitive relue par tout le monde.html";
 
@@ -50,13 +50,13 @@ test("people send files in a channel", async ({ page, account: _, bo, phone }) =
   expect(res.headers()["content-disposition"]).toMatch(/^attachment;/);
   expect(res.headers()["content-type"]).toBe("application/octet-stream");
 
-  await page.getByRole("button", { name: /^Actions on Ana's message/ }).click();
+  await openActions(page.getByRole("button", { name: /^Actions on Ana's message/ }));
   await page.getByRole("menuitem", { name: "Reply" }).click();
   await composer.fill("Any thoughts?");
   await send.click();
   await expect(bo.getByRole("button", { name: `En réponse à Ana : Fichier ${NAME} : Have a look`, exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Actions on Ana's message/ }).first().click();
+  await openActions(page.getByRole("button", { name: /^Actions on Ana's message/ }).first());
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(link).toHaveCount(0);

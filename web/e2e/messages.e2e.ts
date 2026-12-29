@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, openSettings, PASSWORD, test } from "./fixtures";
+import { expect, openActions, openSettings, PASSWORD, test } from "./fixtures";
 
 /** A community of page's with other (as a member) in it, both on its #general; returns its id. */
 async function together(page: Page, other: Page): Promise<string> {
@@ -41,7 +41,7 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
 
   // Bo replies from the message's menu, by keyboard on a desktop; the composer takes the focus.
   const actions = bo.getByRole("button", { name: "Actions on Ana's message" });
-  if (phone) await actions.click();
+  if (phone) await openActions(actions);
   else {
     await actions.focus();
     await bo.keyboard.press("Enter");
@@ -57,7 +57,7 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
 
   // Ana edits her last message: ↑ in the empty composer on a desktop, its menu on a phone.
   if (phone) {
-    await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+    await openActions(page.getByRole("button", { name: "Actions on Ana's message" }));
     await page.getByRole("menuitem", { name: "Edit" }).click();
   } else await composer(page).press("ArrowUp");
   await expect(page.getByText("Editing your message")).toBeVisible();
@@ -67,13 +67,13 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
   await expect(message(bo, "Saving seeds?")).toContainText("Ana: Tomatoes are ripe, take some");
 
   // Bo may not edit or delete Ana's message.
-  await bo.getByRole("button", { name: "Actions on Ana's message" }).click();
+  await openActions(bo.getByRole("button", { name: "Actions on Ana's message" }));
   await expect(bo.getByRole("menuitem", { name: "Reply" })).toBeVisible();
   await expect(bo.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
   await expect(bo.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
   await bo.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+  await openActions(page.getByRole("button", { name: "Actions on Ana's message" }));
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog", { name: "Delete this message?" }).getByRole("button", { name: "Delete" }).click();
   await expect(composer(page)).toBeFocused();
@@ -117,7 +117,7 @@ test.describe("a send held", () => {
     await send(page).click();
     await expect(composer(page)).toHaveValue("");
     await composer(page).fill("two");
-    await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+    await openActions(page.getByRole("button", { name: "Actions on Ana's message" }));
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await composer(page).fill("Tomatoes are red");
     letGo(true);
@@ -164,7 +164,7 @@ test("a draft stays until sent or signed out", async ({ page, account, bo, phone
   await (await chooser).setFiles("public/icon-192.png");
   await composer(page).fill("and the basil");
   const edit = async () => {
-    await page.getByRole("button", { name: "Actions on Ana's message" }).click();
+    await openActions(page.getByRole("button", { name: "Actions on Ana's message" }));
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await expect(composer(page)).toHaveValue("Tomatoes are ripe");
     await expect(chosen).toBeHidden();
@@ -225,12 +225,13 @@ async function middle(l: ReturnType<Page["getByText"]>) {
 
 // Each message's actions button sits on its own first line: the author's name on the day's first message (never on
 // the date line above it), the text on a message under the same header, the name again on a reply (never on its
-// quote). On a phone it always shows.
+// quote). A phone shows none.
 test("the actions button sits on the message's first line", async ({ page, account: _, bo, phone }) => {
+  test.skip(phone, "holding the message opens its menu (toolbar.e2e.ts)");
   await together(page, bo);
   await say(page, "Tomatoes are ripe", phone);
   await say(page, "and the basil too", phone);
-  await bo.getByRole("button", { name: "Actions on Ana's message at", exact: false }).first().click();
+  await openActions(bo.getByRole("button", { name: "Actions on Ana's message at", exact: false }).first());
   await bo.getByRole("menuitem", { name: "Reply" }).click();
   await say(bo, "Saving seeds?", phone);
 
@@ -250,7 +251,6 @@ test("the actions button sits on the message's first line", async ({ page, accou
   const quoteBox = (await quote.boundingBox())!;
   expect(await middle(reply)).toBeGreaterThan(quoteBox.y + quoteBox.height);
   expect(await middle(reply)).toBeLessThan((await page.getByText("Saving seeds?", { exact: true }).boundingBox())!.y);
-  if (phone) await expect(reply).toHaveCSS("opacity", "1");
 });
 
 // A message under its author's first has its time in the left gutter, whole even on a narrow phone, whatever the
@@ -349,7 +349,7 @@ test("people send GIFs from the picker", async ({ page, account: _, bo, phone })
   expect(box.height).toBeLessThanOrEqual(300);
   expect(box.width / box.height).toBeCloseTo(280 / 498, 1);
   // A GIF has no text to edit.
-  await page.getByRole("button", { name: /^Actions on Ana's message at .*: Party parrot$/ }).click();
+  await openActions(page.getByRole("button", { name: /^Actions on Ana's message at .*: Party parrot$/ }));
   await expect(page.getByRole("menuitem", { name: "Reply" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { befriend, expect, mainNav, openSettings, orchard, say, test } from "./fixtures";
+import { befriend, expect, mainNav, openActions, openSettings, orchard, say, test } from "./fixtures";
 
 const incoming = (page: Page) => page.getByRole("region", { name: "Incoming call" });
 const controls = (page: Page) => page.getByRole("group", { name: "Call controls" });
@@ -95,7 +95,7 @@ test("a call can be declined over a dialog, a sheet and a menu", async ({ fromKi
   // A menu opened while it rings.
   ended = ring(ana);
   await expect(decline).toBeVisible();
-  await bo.getByRole("button", { name: "Actions on Ana's message" }).click();
+  await openActions(bo.getByRole("button", { name: "Actions on Ana's message" }));
   await expect(bo.getByRole("menu")).toBeVisible();
   await bo.keyboard.press("Tab");
   await expect(decline).toBeFocused();

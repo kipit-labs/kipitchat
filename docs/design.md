@@ -54,8 +54,10 @@ Two layouts from one app, chosen by width.
   a critter drawn from the user id until there are pictures) in a left column, then the name and time; the next ones line up
   under its text, their time in that column on hover or focus. A reply has a one-line quote above it (a curved line
   from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, loading
-  it when it isn't, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
-  a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
+  it when it isn't, flashes it and takes the focus there. Pointed at or focused, a message shows a small bar on its first
+  line, never taller than the row: three reactions, reply, edit when it is yours, and the menu, which has the rest (one
+  stop for Tab, the arrows go along it); the first line leaves it room. On a touch screen nothing shows: holding the
+  message opens the menu, whose "Copy text" stands in for selecting. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
   in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it,
   one written offline says it goes once you are back. Opening a channel on a desktop puts the focus in the composer,

@@ -1,13 +1,6 @@
-import { ChevronRight, CornerUpLeft, MoreHorizontal, Pencil, Smile, Trash2 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@kipit-labs/kipitidy/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@kipit-labs/kipitidy/dropdown-menu";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 
 import { Markdown } from "@/lib/Markdown";
@@ -20,10 +13,12 @@ import { File } from "./File";
 import { Gif } from "./Gif";
 import { opens } from "./group";
 import { LinkPreview } from "./LinkPreview";
+import { MessageActions } from "./MessageActions";
 import { Picture } from "./Picture";
-import { inWords, says } from "./pictures";
-import { ReactItems, Reactions } from "./Reactions";
-import { tally, type Tally } from "./tally";
+import { inWords } from "./pictures";
+import { Reactions } from "./Reactions";
+import { tally } from "./tally";
+import { usePress } from "./usePress";
 
 export type Actions = {
   onReply: (m: Message) => void;
@@ -38,20 +33,15 @@ export type Actions = {
   jumpTo: (id: string) => void;
 };
 
-/** The start of a body, as plain text: what tells a message's menu from the next one's. */
-const excerpt = (body: string) => {
-  const text = [...plain(parse(body.slice(0, 200)))]; // a short slice: cheap on every render
-  return text.length > 40 ? `${text.slice(0, 40).join("")}…` : text.join("");
-};
-
 // The avatar column and the gap after it, the same on every row so text lines up under the name.
 const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5rem_minmax(0,1fr)] lg:gap-x-4 lg:px-3";
 
 /**
  * A message in the list, as Discord shows them: the first of a group with its author's avatar in the left column,
  * their name and time; the next ones of the group under it, aligned with its text, their time in the left gutter on
- * hover or focus. A reply has a quote of what it replies to above it, joined to the avatar by a curved line. The
- * actions menu (react, reply, edit and delete, those allowed; no menu without any) sits at the right of the message's first line.
+ * hover or focus. A reply has a quote of what it replies to above it, joined to the avatar by a curved line. What to do
+ * with it (MessageActions; nothing without anything allowed) sits at the right of the message's first line, on hover or
+ * focus, and in the menu holding it opens on a touch screen.
  * A message of someone you blocked is folded under a button that opens it.
  */
 export function MessageItem({
@@ -89,6 +79,10 @@ export function MessageItem({
   const tallies = tally(m, me, blocks);
   const at = new Date(m.created_at);
   const [open, setOpen] = useState(false);
+  // held: a finger opened it, not its button.
+  const [menu, setMenu] = useState({ open: false, held: false });
+  const acts = mayWrite || mine || mayDelete || !!tallies.length;
+  const press = usePress(() => setMenu({ open: true, held: true }));
   const { newDay, head: starts } = opens(m, prev, fresh);
   const head = starts || blocked; // opened alone, it names its author
   const name = m.author_name || t("messages.deletedUser");
@@ -122,7 +116,10 @@ export function MessageItem({
         </button>
       )}
       {(!blocked || open) && (
-        <div className={`group ${row} rounded-md py-0.5 hover:bg-accent/40 focus-within:bg-accent/40 in-[li:focus]:bg-accent/60`}>
+        <div
+          {...(acts && press)}
+          className={`group ${row} rounded-md py-0.5 hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 in-[li:focus]:bg-accent/60 ${acts ? "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]" : ""}`}
+        >
           {m.reply_to && <Quote r={m.reply_to} blocked={quoteBlocked} jump={() => actions.jumpTo(m.reply_to!.id)} />}
           {head && card ? (
             // The name's twin, for a pointer: the name has the focus and is read.
@@ -142,7 +139,7 @@ export function MessageItem({
           )}
           <div className="relative min-w-0">
             {head ? (
-              <p className="flex items-baseline gap-2 pr-9">
+              <p className="flex items-baseline gap-2 not-pointer-coarse:pr-36">
                 {card ? (
                   <button
                     ref={author}
@@ -163,7 +160,10 @@ export function MessageItem({
             ) : (
               <span className="sr-only">{`${name}, ${time}`}</span>
             )}
-            <div className="pr-9 text-sm leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {/* Under no name, the first line leaves the bar its room. */}
+            <div
+              className={`text-sm leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] ${head || !acts || m.picture || m.file || m.gif ? "" : "not-pointer-coarse:before:float-right not-pointer-coarse:before:h-5 not-pointer-coarse:before:w-36"}`}
+            >
               {m.picture && <Picture m={m} picture={m.picture} name={name} />}
               {m.file && <File m={m} file={m.file} />}
               {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} person={cards.named} />}
@@ -171,79 +171,24 @@ export function MessageItem({
               {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
             </div>
             <Reactions tallies={tallies} me={me} mayReact={mayWrite} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />
-            {/* As tall as the first line, the name's or the text's, so the button centres on it. */}
-            {(mayWrite || mine || mayDelete || !!tallies.length) && (
-              <div className="absolute top-0 right-0 flex h-5 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100">
-                <Menu m={m} tallies={tallies} name={name} time={time} mine={mine} mayWrite={mayWrite} mayDelete={mayDelete} actions={actions} />
-              </div>
+            {acts && (
+              <MessageActions
+                m={m}
+                tallies={tallies}
+                name={name}
+                time={time}
+                mine={mine}
+                mayWrite={mayWrite}
+                mayDelete={mayDelete}
+                actions={actions}
+                menu={menu}
+                onOpenChange={(open) => setMenu((was) => (open ? { open, held: false } : { ...was, open }))}
+              />
             )}
           </div>
         </div>
       )}
     </li>
-  );
-}
-
-function Menu({
-  m,
-  tallies,
-  name,
-  time,
-  mine,
-  mayWrite,
-  mayDelete,
-  actions,
-}: {
-  m: Message;
-  tallies: Tally[];
-  name: string;
-  time: string;
-  mine: boolean;
-  mayWrite: boolean;
-  mayDelete: boolean;
-  actions: Actions;
-}) {
-  const { t } = useTranslation();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="icon-xs" variant="ghost" className="bg-background shadow-xs ring-1 ring-border pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:ring-0" aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(e) => {
-          if (actions.afterMenu()) e.preventDefault();
-        }}
-      >
-        {mayWrite && <ReactItems tallies={tallies} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />}
-        {mayWrite && (
-          <DropdownMenuItem onSelect={() => actions.onReply(m)}>
-            <CornerUpLeft />
-            {t("messages.reply")}
-          </DropdownMenuItem>
-        )}
-        {mayWrite && mine && !m.gif && (
-          <DropdownMenuItem onSelect={() => actions.onEdit(m)}>
-            <Pencil />
-            {t("messages.edit")}
-          </DropdownMenuItem>
-        )}
-        {!!tallies.length && (
-          <DropdownMenuItem onSelect={() => actions.onReacted(m)}>
-            <Smile />
-            {t("reactions.who")}
-          </DropdownMenuItem>
-        )}
-        {(mine || mayDelete) && (
-          <DropdownMenuItem variant="destructive" onSelect={() => actions.onDelete(m)}>
-            <Trash2 />
-            {t("common.delete")}
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -278,7 +223,7 @@ function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump: () => v
       )}
     </>
   );
-  const line = "col-start-2 flex min-w-0 items-center gap-1.5 pr-9 text-left text-xs leading-5 text-muted-foreground";
+  const line = "col-start-2 flex min-w-0 items-center gap-1.5 text-left text-xs leading-5 text-muted-foreground";
   return (
     <>
       <span aria-hidden className="relative">
