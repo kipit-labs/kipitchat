@@ -177,6 +177,10 @@ A message holds one picture, with a text or without; not other files, nor severa
 - **Files:** `pictures/<message id>` in the data directory, read by the message's channel alone
   (`GET /api/channels/{id}/pictures/{msg}`), with `nosniff` and a `sandbox` CSP. The browser keeps one but asks
   each time (an `ETag`), so a picture deleted, or whose reader left, shows no more.
+- **S3, optional (#65):** with `KIPITCHAT_S3_ENDPOINT`, a file is made in the data directory as above, then moved to
+  `pictures/<message id>` in the bucket before its message is saved. The bucket is private: the server streams a picture
+  from it after the same checks, never an address in it. A file still in the data directory, from before S3, is served
+  from there; nothing moves it. `minio-go` signs the requests, as in kipitid and kipitfit.
 - **Going:** a message emptied or deleted, by any path (its channel, its community, its author's account here or at
   kipitid), has its file noted in `loose_pictures` by the database's own triggers, and removed within a minute; it can't
   be fetched from the moment the message goes. A file being sent is noted there first, due in an hour, until its message
@@ -212,7 +216,7 @@ A message holds one picture, with a text or without; not other files, nor severa
 
 ### Later, not in v1
 - Group conversations, and private messages to people who aren't friends.
-- Other files than pictures, several pictures a message, an S3 bucket for them (behind `domain.PictureStore`), a still
+- Other files than pictures, several pictures a message, a still
   first frame of an uploaded GIF for reduced motion.
 - Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; other emoji to react with; threads;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
@@ -300,7 +304,7 @@ web/                 React app, go:embed web/dist
   **The pictures are files beside the database** (`/data/pictures`), which `VACUUM INTO` doesn't hold, nor the snapshot
   taken before a migration: the job must copy that directory too, after the database, so every picture the copy names is
   in it (but for those deleted in between). Files never change once written: copying the new ones is enough. A message
-  restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. The
+  restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. With S3 (see Pictures), the bucket holds them instead. The
   manifests are in the ops repo, `clusters/homelab/infrastructure/kipitchat/` (CronJob `kipitchat-backup`).
 
 ## Shared accounts
@@ -370,7 +374,7 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
 | POST | `/api/channels/{id}/pictures` | member: a form of `message`, that JSON with no gif, then `picture`, the file; answers as sending a message does |
-| GET | `/api/channels/{id}/pictures/{msg}` | member: the message's picture, from the disk |
+| GET | `/api/channels/{id}/pictures/{msg}` | member: the message's picture, from the disk or S3 |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}`, which may be `""` beside a picture |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
 | GET | `/api/unreads` | signed in: yours in every text channel of your communities and conversations (`community_id` `""`, each unread message of theirs a mention), `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |

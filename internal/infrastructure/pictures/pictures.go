@@ -1,9 +1,10 @@
-// Package pictures keeps the messages' pictures as files in a directory of the local disk. A picture is copied part by
+// Package pictures keeps the messages' pictures, as files in a directory of the local disk or in an S3 bucket (s3.go). A picture is copied part by
 // part as it comes, never held whole nor decoded, leaving out the parts that aren't the picture (clean.go).
 package pictures
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -20,7 +21,7 @@ var _ domain.PictureStore = Dir("")
 
 func (d Dir) path(id string) string { return filepath.Join(string(d), id) }
 
-func (d Dir) Save(id string, r io.Reader) (p domain.Picture, err error) {
+func (d Dir) Save(_ context.Context, id string, r io.Reader) (p domain.Picture, err error) {
 	if err := os.MkdirAll(string(d), 0o700); err != nil {
 		return p, err
 	}
@@ -46,7 +47,7 @@ func (d Dir) Save(id string, r io.Reader) (p domain.Picture, err error) {
 	return p, f.Sync() // on the disk before the message that shows it
 }
 
-func (d Dir) Open(id string) (io.ReadSeekCloser, error) {
+func (d Dir) Open(_ context.Context, id string) (io.ReadSeekCloser, error) {
 	f, err := os.Open(d.path(id))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.ErrNotFound
@@ -56,7 +57,7 @@ func (d Dir) Open(id string) (io.ReadSeekCloser, error) {
 	return f, nil
 }
 
-func (d Dir) Remove(id string) error {
+func (d Dir) Remove(_ context.Context, id string) error {
 	if err := os.Remove(d.path(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

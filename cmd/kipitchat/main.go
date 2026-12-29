@@ -283,7 +283,16 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	}
 	gs := gifs.NewService(gp, log)
 	ds := directs.NewService(st)
-	ms := messages.NewService(st, st, st, cs, ds, gs, pictures.Dir(cfg.PicturesPath()), st)
+	disk := pictures.Dir(cfg.PicturesPath())
+	var store domain.PictureStore = disk
+	if s := cfg.S3; s != nil {
+		if store, err = pictures.NewS3(pictures.S3Config{Endpoint: s.Endpoint, Bucket: s.Bucket, AccessKey: s.AccessKeyID,
+			SecretKey: s.SecretAccessKey, Region: s.Region}, disk); err != nil {
+			return wired{}, err
+		}
+		log.Info("pictures in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
+	}
+	ms := messages.NewService(st, st, st, cs, ds, gs, store, st)
 	go ms.Run(ctx, log)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {

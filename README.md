@@ -91,6 +91,9 @@ Environment variables, all optional:
 |---|---|---|
 | `KIPITCHAT_ADDR` | `:8080` | Listen address for the app and API. |
 | `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db` and `pictures/`, the pictures people send. Local disk only, never NFS/SMB. [Back up](#backups) both. |
+| `KIPITCHAT_S3_ENDPOINT` | none | An S3-compatible server (Garage, RustFS, MinIO, R2, AWS…), e.g. `http://garage:3900`: the pictures people send are then kept there, not in the data directory. See **Pictures in S3** below. |
+| `KIPITCHAT_S3_BUCKET`, `KIPITCHAT_S3_REGION` | `kipitchat`, `us-east-1` | The bucket, which kipitchat doesn't create: keep it private. The region must be the server's own (`garage` for a default Garage). |
+| `KIPITCHAT_S3_ACCESS_KEY_ID`, `KIPITCHAT_S3_SECRET_ACCESS_KEY` | none | Required with an endpoint; they need to put, get and delete objects under `pictures/`, nothing else. |
 | `KIPITCHAT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `KIPITCHAT_APP_URL` | `http://localhost:<port>` | Public URL, used in invite links, the home page's canonical and Open Graph links, and the sitemap. Passkeys are bound to its host name: they are off at an IP address, and browsers need HTTPS (or localhost). |
 | `KIPITCHAT_COOKIE_SECURE` | `true` with an `https://` app URL, else `false` | Secure `__Host-` session cookie and HSTS. Set `false` only to test over plain HTTP. |
@@ -119,6 +122,12 @@ cleared and every browser subscribes again). Push services may contact the insta
 HTTPS; at an http one (localhost) they get a placeholder `mailto:` address, as Apple refuses http. Browsers allow
 push over HTTPS (or localhost); on iPhone, in the app added to the home screen. Only the push services of Apple,
 Google, Mozilla and Microsoft are accepted.
+
+**Pictures in S3**: browsers never reach the bucket, kipitchat checks who may see a picture and passes it on. Each one
+is checked and cleaned in the data directory, then moved to the bucket: when that fails, so does the send. Turned on
+later, the pictures already in the data directory stay there and still show. Turned off again, those in the bucket no
+longer show, nor are they removed with their messages; copied from `pictures/` in the bucket to `pictures/` in the data
+directory, they show again.
 
 **Voice** is an SFU inside the binary (pion): each person sends one Opus stream, the server forwards it to the others
 without decoding. All of it goes through `KIPITCHAT_VOICE_PORT`, UDP, or TCP where UDP is blocked; there is no STUN
@@ -215,7 +224,7 @@ comes back if kipitid still has it. A ban taken over when leaving stays until an
 Everything is in `KIPITCHAT_DATA_DIR`: the database, `kipitchat.db`, and `pictures/`, the pictures people send, which
 no copy of the database holds. Back up both, the database first (`sqlite3 kipitchat.db "VACUUM INTO 'copy.db'"` while
 it runs), then `pictures/`; its files never change, so new ones are enough. Without its file, a message says its
-picture is unavailable. The `kipitchat.db.pre-migrate-*` copies made before an upgrade hold no pictures either.
+picture is unavailable. With [S3](#configuration), the bucket is what to back up, and `pictures/` only if it holds some from before. The `kipitchat.db.pre-migrate-*` copies made before an upgrade hold no pictures either.
 
 ## Architecture
 
@@ -237,7 +246,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
-    pictures/              the pictures' files on the local disk, without their metadata
+    pictures/              the pictures' files on the local disk or in S3, without their metadata
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers

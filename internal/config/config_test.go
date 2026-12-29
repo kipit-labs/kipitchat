@@ -126,3 +126,19 @@ func TestAuditRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadS3(t *testing.T) {
+	if c, err := Load(); err != nil || c.S3 != nil {
+		t.Errorf("no endpoint: %+v, %v", c.S3, err)
+	}
+	t.Setenv("KIPITCHAT_S3_ENDPOINT", "http://garage:3900/")
+	if _, err := Load(); err == nil {
+		t.Error("a bucket without keys was accepted")
+	}
+	t.Setenv("KIPITCHAT_S3_ACCESS_KEY_ID", "id")
+	t.Setenv("KIPITCHAT_S3_SECRET_ACCESS_KEY", "secret")
+	c, err := Load()
+	if err != nil || c.S3 == nil || *c.S3 != (S3{Endpoint: "http://garage:3900", Bucket: "kipitchat", AccessKeyID: "id", SecretAccessKey: "secret", Region: "us-east-1"}) {
+		t.Errorf("s3 = %+v, %v", c.S3, err)
+	}
+}

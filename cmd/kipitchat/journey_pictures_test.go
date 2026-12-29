@@ -13,8 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitchat/internal/config"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/pictures/s3test"
 )
 
 // pngFile is a PNG of w × 3 with a text beside its picture: where it was taken.
@@ -196,5 +198,40 @@ func TestJourneyDirectPictures(t *testing.T) {
 	want(t, "gone with ana", bo.do("GET", file, nil, nil), http.StatusNotFound)
 	if got := w.app.files(t); !slices.Equal(got, []string{kept.ID}) {
 		t.Errorf("files %v, want bo's alone", got)
+	}
+}
+
+// With a bucket, a picture sent goes there, members see it through kipitchat, and it leaves the bucket with its message.
+// A bucket that is down fails the send, with no message left; sent again once it is back, it goes through.
+func TestJourneyPicturesInS3(t *testing.T) {
+	b := s3test.New(t)
+	app := newTestAppWith(t, func(c *config.Config) {
+		c.S3 = &config.S3{Endpoint: b.URL, Bucket: "pics", AccessKeyID: "id", SecretAccessKey: "secret", Region: "us-east-1"}
+	})
+	ana := app.setUp(t)
+	var c community
+	want(t, "create", ana.do("POST", "/api/communities", map[string]string{"name": "Club"}, &c), http.StatusCreated)
+	gen := general(t, ana, c.ID)
+
+	b.Down(true)
+	form := []string{"message", draft("n1", ""), "picture", string(pngFile(t, 4))}
+	want(t, "send to a bucket down", sendForm(t, ana, gen, nil, form...), http.StatusInternalServerError)
+	if ms := history(t, ana, gen, ""); len(ms) != 0 {
+		t.Errorf("messages %+v", ms)
+	}
+	b.Down(false)
+	var m pictureMessage
+	want(t, "send again", sendForm(t, ana, gen, &m, form...), http.StatusCreated)
+	if got := b.Keys(); !slices.Equal(got, []string{"pictures/" + m.ID}) || len(app.files(t)) != 0 {
+		t.Errorf("bucket %v, on the disk %v", got, app.files(t))
+	}
+	r := ana.do("GET", "/api/channels/"+gen+"/pictures/"+m.ID, nil, nil)
+	want(t, "its file", r, http.StatusOK)
+	if _, err := png.Decode(bytes.NewReader(r.body)); err != nil || r.header.Get("Content-Type") != "image/png" {
+		t.Errorf("file %q: %v", r.body, err)
+	}
+	want(t, "delete", ana.do("DELETE", "/api/channels/"+gen+"/messages/"+m.ID, nil, nil), http.StatusNoContent)
+	if _ = app.files(t); len(b.Keys()) != 0 {
+		t.Errorf("left in the bucket: %v", b.Keys())
 	}
 }
