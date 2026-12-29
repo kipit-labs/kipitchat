@@ -29,30 +29,30 @@ import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
 import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels, type Member } from "./api";
+import { CommunityLoading } from "./CommunityLoading";
 import { InvitePeople } from "./InvitePeople";
 import { channelToOpen, keepChannel, type Opened } from "./lastChannel";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
-const wideQuery = "(min-width: 1024px)";
-
-/** Whether the screen is lg or wider: a channel always open, the members a column beside it rather than a sheet. */
-function useWide() {
+/** Whether the screen is as wide as pixels, or wider. */
+function useFrom(pixels: number) {
+  const query = `(min-width: ${pixels}px)`;
   return useSyncExternalStore(
     (onChange) => {
-      const m = matchMedia(wideQuery);
+      const m = matchMedia(query);
       m.addEventListener("change", onChange);
       return () => m.removeEventListener("change", onChange);
     },
-    () => matchMedia(wideQuery).matches,
+    () => matchMedia(query).matches,
   );
 }
 
-/** What shows in place of a community that has nothing loaded, or is gone. */
-export function CommunityFailed({ error, retry }: { error: Error; retry: () => void }) {
+/** What shows in place of a community that has nothing loaded, or is gone; name is its own when it was open. */
+export function CommunityFailed({ error, name, retry }: { error: Error; name?: string; retry: () => void }) {
   const { t } = useTranslation();
-  if (isGone(error)) return <CommunityGone />;
+  if (isGone(error)) return <CommunityGone name={name} />;
   return (
     <div className="flex flex-1 flex-col items-center justify-center p-6">
       <h1 className="sr-only">{t("community.failed")}</h1>
@@ -71,22 +71,23 @@ export function CommunityFailed({ error, retry }: { error: Error; retry: () => v
 }
 
 /**
- * What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted).
- * Their list of communities is refreshed, so the rail drops it.
+ * What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted), or,
+ * open until then (name), that they aren't in it any more. Their list of communities is refreshed, so the rail drops it.
  */
-function CommunityGone() {
+function CommunityGone({ name }: { name?: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   useEffect(() => {
     void qc.invalidateQueries({ queryKey: keys.communities });
   }, [qc]);
+  const title = name ? t("community.removed", { name }) : t("community.notFound");
   return (
     <div className="flex flex-1 flex-col items-center justify-center p-6">
-      <h1 className="sr-only">{t("community.notFound")}</h1>
+      <h1 className="sr-only">{title}</h1>
       <EmptyState
         icon={SearchX}
-        title={t("community.notFound")}
-        description={t("community.notFoundDescription")}
+        title={title}
+        description={t(name ? "community.removedDescription" : "community.notFoundDescription")}
         action={
           <Button asChild variant="outline">
             <Link to="/">{t("nav.home")}</Link>
@@ -98,8 +99,8 @@ function CommunityGone() {
 }
 
 /**
- * A community's columns: its channels, the open channel, and its members (toggled). From lg side by side; on phones
- * the channels alone, a channel opening full screen with its way back, the members in a sheet.
+ * A community's columns: its channels and the open channel, side by side from md, and its members (toggled), beside them
+ * from lg and in a sheet before. On phones the channels alone, a channel opening full screen with its way back, the members in a sheet.
  */
 export function Community() {
   const { t } = useTranslation();
@@ -108,13 +109,14 @@ export function Community() {
   const q = useCommunity(id);
   const [members, setMembers] = useState(true);
   const [sheet, setSheet] = useState(false);
-  const wide = useWide();
+  const wide = useFrom(1024); // the members a column rather than a sheet
+  const split = useFrom(768); // a channel always open
   const toggle = useRef<HTMLButtonElement>(null);
-  // From lg, opened without a channel, it opens one. That one gone since (the list was an old one), it opens another; an
+  // From md, opened without a channel, it opens one. That one gone since (the list was an old one), it opens another; an
   // address someone followed stays, and shows no channel.
   const opened = (useLocation().state as Opened | null)?.opened;
   const found = q.data?.channels.find((c) => c.id === asked);
-  const other = wide && q.data && (!asked || (opened && !found)) ? channelToOpen(me, id, q.data.channels) : undefined;
+  const other = split && q.data && (!asked || (opened && !found)) ? channelToOpen(me, id, q.data.channels) : undefined;
   const channel = other ?? found;
   const channelId = channel?.id ?? asked;
   const last = channel?.id;
@@ -124,8 +126,8 @@ export function Community() {
   const name = q.data?.name;
   usePageTitle(name && `${channel ? `${channel.name} · ` : ""}${name}`);
 
-  if (q.isPending) return <Loading className="flex-1 items-center" />;
-  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} retry={() => void q.refetch()} />;
+  if (q.isPending) return <CommunityLoading channel={!!asked} />;
+  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} name={name} retry={() => void q.refetch()} />;
   const c = q.data;
   return (
     <CommunityCards id={c.id}>
@@ -134,9 +136,9 @@ export function Community() {
         {other && <Navigate to={`/c/${c.id}/${other.id}`} state={{ opened: true }} replace />}
         <section
           aria-labelledby="community-title"
-          className={`${channelId ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}
+          className={`${channelId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col md:w-60 md:border-r`}
         >
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
             <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
               {c.name}
             </h1>
@@ -160,17 +162,17 @@ export function Community() {
           </nav>
           <VoiceBar />
         </section>
-        <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+        <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
           <VoiceBar strip />
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
-            <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:px-4">
+            <Button asChild size="icon-sm" variant="ghost" className="md:hidden">
               <Link to={`/c/${c.id}`} aria-label={t("community.backToChannels")}>
                 <ArrowLeft />
               </Link>
             </Button>
             {channel && <ChannelIcon channel={channel} />}
             <h2 id="channel-title" className="flex-1 truncate font-semibold">
-              {channel?.name ?? t("home.noChannel")}
+              {channel?.name ?? t(asked ? "channels.notFound" : "home.noChannel")}
             </h2>
             {channel?.private && <Private />}
             <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
@@ -196,7 +198,20 @@ export function Community() {
             <VoiceChannel key={channel.id} community={c} channel={channel} />
           ) : (
             <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
+              {asked ? (
+                <EmptyState
+                  icon={SearchX}
+                  title={t("channels.notFound")}
+                  description={t("channels.notFoundDescription")}
+                  action={
+                    <Button asChild variant="outline">
+                      <Link to={`/c/${c.id}`}>{t("community.open", { name: c.name })}</Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
+              )}
             </div>
           )}
         </section>

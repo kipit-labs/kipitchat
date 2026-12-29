@@ -4,7 +4,8 @@
     "retry": "Retry",
     "save": "Save",
     "cancel": "Cancel",
-    "delete": "Delete"
+    "delete": "Delete",
+    "loading": "Loading"
   },
   "nav": {
     "main": "Main",
@@ -61,6 +62,8 @@
     "notFound": "Community not found",
     "notFoundDescription": "It doesn't exist, or you're not in it.",
     "open": "Open {{name}}",
+    "removed": "You're no longer in {{name}}",
+    "removedDescription": "You were taken out of it, or it was deleted.",
     "failed": "Couldn't open the community",
     "settings": "Community settings",
     "channels": "Channels",
@@ -173,6 +176,8 @@
     "deleteTitle": "Delete {{name}}?",
     "deleteDescription": "The channel goes for everyone. This can't be undone.",
     "none": "No channel yet.",
+    "notFound": "Channel not found",
+    "notFoundDescription": "It was deleted, or it isn't open to you.",
     "private": "Private",
     "makePrivate": "Private channel",
     "privateHint": "Only the owner, the admins and the members you add see it.",
@@ -218,7 +223,13 @@
   "members": {
     "you": "You",
     "actions": "Actions for {{name}}",
-    "done": "Done",
+    "done": {
+      "admin": "{{name}} is now an admin",
+      "member": "{{name}} is now a member",
+      "owner": "{{name}} now owns the community",
+      "kick": "{{name}} was kicked",
+      "ban": "{{name}} was banned"
+    },
     "make": {
       "admin": "Make admin",
       "member": "Make member",

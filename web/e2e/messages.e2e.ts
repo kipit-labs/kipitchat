@@ -80,10 +80,10 @@ test("people talk in a channel live", async ({ page, account: _, bo, phone }) =>
   await expect(message(bo, "take some")).toHaveCount(0);
   await expect(message(bo, "Saving seeds?")).toContainText("The message replied to was deleted");
 
-  // Kicked, Bo's page finds the community gone, and the rail drops it, without a reload.
+  // Kicked, Bo is told, and the rail drops it, without a reload.
   const kicked = await page.request.delete(`/api/communities/${id}/members/${(await (await bo.request.get("/api/auth/state")).json()).user.id}`);
   expect(kicked.ok(), "kick").toBeTruthy();
-  await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
+  await expect(bo.getByRole("heading", { name: "You're no longer in Garden" })).toBeAttached();
   await expect(bo.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Garden" })).toHaveCount(0);
 });
 

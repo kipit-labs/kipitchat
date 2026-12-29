@@ -57,13 +57,20 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   }
 
   await openSettings(page);
-  const list = page.getByRole("list", { name: "Channels" });
+  // Each kind in a list of its own, as in the community.
+  const list = page.getByRole("list", { name: "Text channels" });
+  const voice = page.getByRole("list", { name: "Voice channels" });
   await page.getByRole("button", { name: "Add channel" }).click();
   const add = page.getByRole("dialog", { name: "Add a channel" });
   await add.getByLabel("Channel name").fill("Lounge");
+  await add.getByRole("button", { name: "Add channel" }).click();
+  await expect(add).toBeHidden();
+  await page.getByRole("button", { name: "Add channel" }).click();
+  await add.getByLabel("Channel name").fill("Den");
   await add.getByRole("radio", { name: "Voice" }).click();
   await add.getByRole("button", { name: "Add channel" }).click();
   await expect(add).toBeHidden();
+  await expect(voice.getByRole("listitem")).toHaveText(["Den"]);
   await expect(list.getByRole("listitem")).toHaveText(["general", "Lounge"]);
   // From the keyboard: Space picks it up, the arrow moves it, Space drops it.
   const handle = page.getByRole("button", { name: "Move Lounge" });
@@ -111,7 +118,7 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await expect(page.getByRole("link", { name: "Book club" })).toHaveCount(0);
 });
 
-// From 1024px a community opens on the channel last open in it on this device, else its first text one; phones show its
+// From 768px a community opens on the channel last open in it on this device, else its first text one; phones show its
 // channels. The address is replaced, so Back leaves the community.
 test("a community opens where you left it", async ({ page, account, phone }) => {
   await createCommunity(page, "Book club");
@@ -176,7 +183,7 @@ test("a community opens where you left it", async ({ page, account, phone }) => 
   await expect(title).toBeFocused();
   // An address someone followed isn't changed.
   await page.goto(`/c/${id}/${plums}`);
-  await expect(open("No channel open")).toBeVisible();
+  await expect(open("Channel not found")).toBeVisible();
   expect(path()).toBe(`/c/${id}/${plums}`);
 
   // Signed out, nothing of it stays on the device.
@@ -221,13 +228,15 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await page.getByRole("button", { name: "Actions for Bo" }).click();
   await page.getByRole("menuitem", { name: "Make admin" }).click();
   await expect(members.getByRole("listitem").filter({ hasText: "Bo" }).getByText("Admin")).toBeVisible();
+  await expect(page.getByText("Bo is now an admin")).toBeVisible();
 
   await page.getByRole("button", { name: "Actions for Bo" }).click();
   await page.getByRole("menuitem", { name: "Ban" }).click();
   await page.getByRole("alertdialog", { name: "Ban Bo?" }).getByRole("button", { name: "Ban" }).click();
   await expect(page.getByRole("list", { name: "Bans" }).getByRole("listitem").filter({ hasText: "Bo" })).toBeVisible();
-  // Bo, still on its settings, finds the community gone at once, and off the rail.
-  await expect(bo.getByRole("heading", { name: "Community not found" })).toBeAttached();
+  await expect(page.getByText("Bo was banned")).toBeVisible();
+  // Bo, still on its settings, is told at once, and the community is off the rail.
+  await expect(bo.getByRole("heading", { name: "You're no longer in Chess" })).toBeAttached();
   await expect(mainNav(bo).getByRole("link", { name: "Chess" })).toHaveCount(0);
   await joinAs(bo);
   await expect(bo.getByRole("alert")).toHaveText("You are banned from this community.");
@@ -249,6 +258,7 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await page.getByRole("alertdialog", { name: "Kick Bo?" }).getByRole("button", { name: "Kick" }).click();
   await expect(members.getByRole("listitem").filter({ hasText: "Bo" })).toHaveCount(0);
   await expect(members).toBeFocused();
+  await expect(page.getByText("Bo was kicked")).toBeVisible();
   await joinAs(bo);
   await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
 });

@@ -25,7 +25,7 @@ import { IncomingCall } from "@/features/voice/DirectCall";
 import { VoiceBar } from "@/features/voice/Voice";
 
 /**
- * The signed-in app. From lg (1024px) the community rail stays on the left of every page, the community's columns
+ * The signed-in app. From md (768px) the community rail stays on the left of every page, the community's columns
  * beside it, or your conversations (Directs). On phones one column at a time: the rail and the channels first, any other page full screen with
  * its way back.
  */
@@ -60,7 +60,7 @@ export function Layout() {
     <div className="flex h-svh overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <nav
         aria-label={t("nav.main")}
-        className={`${home ? "flex" : "hidden lg:flex"} w-18 shrink-0 flex-col items-center gap-2 border-r bg-sidebar py-3`}
+        className={`${home ? "flex" : "hidden md:flex"} w-18 shrink-0 flex-col items-center gap-2 border-r bg-sidebar py-3`}
       >
         <HomeLink />
         <Separator className="w-8!" />
@@ -94,21 +94,23 @@ export function Layout() {
   );
 }
 
-/** A page beside the rail, scrolling on its own, the call docked under it; on phones, where it is full screen, with
- * the way back first. */
+/** A page beside the rail, scrolling on its own, the call docked under it; on phones, where it is full screen, under
+ * the way back, one level up. */
 export function Page({ children, back = "/" }: { children: ReactNode; back?: string }) {
   const { t } = useTranslation();
   const scroller = usePageScroll();
   return (
     <>
+      <header className="flex h-12 shrink-0 items-center border-b px-2 md:hidden">
+        <Button asChild variant="ghost" size="sm">
+          <Link to={back}>
+            <ArrowLeft data-icon="inline-start" />
+            {t("nav.back")}
+          </Link>
+        </Button>
+      </header>
       <div ref={scroller} className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl px-4 pt-6 pb-8 lg:px-8">
-          <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden">
-            <Link to={back}>
-              <ArrowLeft data-icon="inline-start" />
-              {t("nav.back")}
-            </Link>
-          </Button>
           {children}
         </div>
       </div>

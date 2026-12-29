@@ -38,6 +38,11 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
       ),
     onSettled: refresh,
   });
+  // As the community lists them: a channel moves among those of its kind.
+  const lists = [
+    { of: "text", title: t("community.textChannels") },
+    { of: "voice", title: t("community.voiceChannels") },
+  ].map((l) => ({ ...l, channels: c.channels.filter((ch) => ch.kind === l.of) }));
   const remove = useMutation({ mutationFn: communitiesApi.deleteChannel, onSettled: refresh });
   return (
     <Section
@@ -68,65 +73,75 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
       }
     >
       {c.channels.length ? (
-        <SortableList
-          items={c.channels}
-          getId={(ch) => ch.id}
-          itemLabel={(ch) => ch.name}
-          onReorder={(ids) => order.mutate(ids)}
-          label={t("channels.title")}
-          handleLabel={(name) => t("channels.move", { name })}
-          messages={{
-            instructions: t("sortable.instructions"),
-            picked: (name, position, total) => t("sortable.picked", { name, position, total }),
-            moved: (name, position, total) => t("sortable.moved", { name, position, total }),
-            dropped: (name, position, total) => t("sortable.dropped", { name, position, total }),
-            cancelled: (name) => t("sortable.cancelled", { name }),
-          }}
-          className="divide-y"
-          renderItem={(ch, handle) => {
-            const Icon = ch.kind === "voice" ? Volume2 : Hash;
-            return (
-              <div className="flex items-center gap-2 py-2">
-                {handle}
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-label={t(`channels.${ch.kind}`)} />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{ch.name}</span>
-                {ch.private && (
-                  <>
-                    <Private />
-                    <ChannelPeople community={c} channel={ch} />
-                  </>
-                )}
-                <NameDialog
-                  trigger={
-                    <Button size="icon-sm" variant="ghost" aria-label={t("channels.rename", { name: ch.name })}>
-                      <Pencil />
-                    </Button>
-                  }
-                  title={t("channels.renameTitle", { name: ch.name })}
-                  label={t("channels.name")}
-                  initial={ch.name}
-                  submit={t("common.save")}
-                  onSubmit={async (name) => {
-                    await communitiesApi.renameChannel(ch.id, name);
-                    await refresh();
-                  }}
-                />
-                <ConfirmDialog
-                  trigger={
-                    <Button size="icon-sm" variant="ghost" aria-label={t("channels.delete", { name: ch.name })}>
-                      <Trash2 />
-                    </Button>
-                  }
-                  title={t("channels.deleteTitle", { name: ch.name })}
-                  description={t("channels.deleteDescription")}
-                  confirmLabel={t("common.delete")}
-                  cancelLabel={t("common.cancel")}
-                  onConfirm={() => remove.mutate(ch.id)}
-                />
-              </div>
-            );
-          }}
-        />
+        <div className="space-y-6">
+          {lists.map(
+            ({ of, title, channels }) =>
+              channels.length > 0 && (
+                <div key={of}>
+                  <h2 className="text-xs font-medium text-muted-foreground uppercase">{title}</h2>
+                  <SortableList
+                    items={channels}
+                    getId={(ch) => ch.id}
+                    itemLabel={(ch) => ch.name}
+                    onReorder={(ids) => order.mutate(lists.flatMap((l) => (l.of === of ? ids : l.channels.map((ch) => ch.id))))}
+                    label={title}
+                    handleLabel={(name) => t("channels.move", { name })}
+                    messages={{
+                      instructions: t("sortable.instructions"),
+                      picked: (name, position, total) => t("sortable.picked", { name, position, total }),
+                      moved: (name, position, total) => t("sortable.moved", { name, position, total }),
+                      dropped: (name, position, total) => t("sortable.dropped", { name, position, total }),
+                      cancelled: (name) => t("sortable.cancelled", { name }),
+                    }}
+                    className="divide-y"
+                    renderItem={(ch, handle) => {
+                      const Icon = ch.kind === "voice" ? Volume2 : Hash;
+                      return (
+                        <div className="flex items-center gap-2 py-2">
+                          {handle}
+                          <Icon className="size-4 shrink-0 text-muted-foreground" aria-label={t(`channels.${ch.kind}`)} />
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{ch.name}</span>
+                          {ch.private && (
+                            <>
+                              <Private />
+                              <ChannelPeople community={c} channel={ch} />
+                            </>
+                          )}
+                          <NameDialog
+                            trigger={
+                              <Button size="icon-sm" variant="ghost" aria-label={t("channels.rename", { name: ch.name })}>
+                                <Pencil />
+                              </Button>
+                            }
+                            title={t("channels.renameTitle", { name: ch.name })}
+                            label={t("channels.name")}
+                            initial={ch.name}
+                            submit={t("common.save")}
+                            onSubmit={async (name) => {
+                              await communitiesApi.renameChannel(ch.id, name);
+                              await refresh();
+                            }}
+                          />
+                          <ConfirmDialog
+                            trigger={
+                              <Button size="icon-sm" variant="ghost" aria-label={t("channels.delete", { name: ch.name })}>
+                                <Trash2 />
+                              </Button>
+                            }
+                            title={t("channels.deleteTitle", { name: ch.name })}
+                            description={t("channels.deleteDescription")}
+                            confirmLabel={t("common.delete")}
+                            cancelLabel={t("common.cancel")}
+                            onConfirm={() => remove.mutate(ch.id)}
+                          />
+                        </div>
+                      );
+                    }}
+                  />
+                </div>
+              ),
+          )}
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">{t("channels.none")}</p>
       )}
