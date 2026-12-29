@@ -157,12 +157,12 @@ func TestDirectsOutliveAccounts(t *testing.T) {
 	if d, err := s.Direct(ctx, bo, ch); err != nil || d.UserID != "" || d.Name != "" || d.Friends {
 		t.Errorf("bo sees, gone, %+v, %v", d, err)
 	}
-	if ms, err := s.Messages(ctx, ch, "", "", 50); err != nil || len(ms) != 1 || ms[0].ID != mine {
+	if ms, err := s.Messages(ctx, bo, ch, "", "", 50); err != nil || len(ms) != 1 || ms[0].ID != mine {
 		t.Errorf("messages = %+v, %v", ms, err)
 	}
 	isKind(t, "bo too", s.People(idp).DeleteUser(ctx, "sub-bo"), nil)
-	if _, err := s.Channel(ctx, ch); !domain.IsKind(err, domain.ErrNotFound) {
-		t.Errorf("the channel: %v", err)
+	if n, err := s.db.NewSelect().Model((*channelRow)(nil)).Where("id = ?", ch).Count(ctx); err != nil || n != 0 {
+		t.Errorf("the channel: %d, %v", n, err)
 	}
 }
 
@@ -209,7 +209,7 @@ func TestDirectsStoreFails(t *testing.T) {
 	_, opened := s.OpenDirect(ctx, ids.New(), ana, bo)
 	_, unread := s.Unreads(ctx, ana)
 	_, room := s.RoomIDs(ctx, ch)
-	_, messages := s.Messages(ctx, ch, "", "", 50)
+	_, messages := s.Messages(ctx, ana, ch, "", "", 50)
 	for what, err := range map[string]error{"list": list, "one": one, "open": opened, "unreads": unread, "room": room, "messages": messages,
 		"read": s.MarkRead(ctx, ana, ch, msg), "mute": s.SetChannelNotify(ctx, ana, ch, domain.NotifyNone)} {
 		if err == nil || domain.IsKind(err, domain.ErrNotFound) {
@@ -221,7 +221,8 @@ func TestDirectsStoreFails(t *testing.T) {
 // Who is in a channel is asked at each write and push: never by reading every membership.
 func TestChannelMembersUseIndexes(t *testing.T) {
 	s := newStore(t)
-	for name, q := range map[string]string{"member": "SELECT " + memberOfChannel, "read": markRead, "unreads": unreads, "push": pushTargets, "call": callTargets} {
+	for name, q := range map[string]string{"member": "SELECT " + memberOfChannel, "read": markRead, "unreads": unreads, "push": pushTargets, "call": callTargets,
+		"room": roomIDs, "channels": "SELECT ch.id FROM channels AS ch WHERE ch.community_id = ? AND " + channelsOf} {
 		var steps []struct {
 			ID, Parent, Notused int
 			Detail              string

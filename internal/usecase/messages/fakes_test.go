@@ -40,8 +40,12 @@ func (f fakeMembers) Members(_ context.Context, community string) ([]domain.Memb
 // community's. "dm" and "ex" are mem's private conversations (fakeDirects).
 type fakeChannels struct{ domain.ChannelRepository }
 
-func (fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error) {
+func (fakeChannels) Channel(_ context.Context, me, id string) (domain.Channel, error) {
 	switch id {
+	case "den": // private: adm's and own's
+		if me == "adm" || me == "own" {
+			return domain.Channel{ID: id, CommunityID: "club", Kind: domain.ChannelText, Private: true}, nil
+		}
 	case "gen", "chat", "news":
 		return domain.Channel{ID: id, CommunityID: "club", Kind: domain.ChannelText}, nil
 	case "voice":
@@ -119,7 +123,7 @@ func diff(a, b []string) []string {
 	return out
 }
 
-func (f *fakeMessages) Message(_ context.Context, channel, id string) (domain.Message, error) {
+func (f *fakeMessages) Message(_ context.Context, _, channel, id string) (domain.Message, error) {
 	if i := f.find(channel, id); i >= 0 {
 		return f.msgs[i], f.err
 	}
@@ -135,7 +139,7 @@ func (f *fakeMessages) MessageByNonce(_ context.Context, author, nonce string) (
 	return domain.Message{}, domain.ErrNotFound
 }
 
-func (f *fakeMessages) Messages(_ context.Context, channel, before, after string, limit int) ([]domain.Message, error) {
+func (f *fakeMessages) Messages(_ context.Context, _, channel, before, after string, limit int) ([]domain.Message, error) {
 	var out []domain.Message
 	for _, m := range f.msgs {
 		if m.ChannelID == channel && m.DeletedAt == nil && (before == "" || m.ID < before) && (after == "" || m.ID > after) {

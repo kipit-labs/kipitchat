@@ -1,4 +1,4 @@
-// Package messages holds the rules of a text channel's messages: its community's members read and send them, their
+// Package messages holds the rules of a text channel's messages: those in the channel read and send them, their
 // author edits them, the author or an admin deletes them. In a private conversation, its two people do, writing only
 // while friends, and neither deletes the other's.
 package messages
@@ -36,7 +36,7 @@ const (
 
 var ErrInvalidBody = domain.Coded(domain.ErrInvalid, "invalid_message", "a message is 1 to 4000 characters")
 
-// Service runs the messages' rules for the signed-in user, me in every call. A channel of a community I'm not in is
+// Service runs the messages' rules for the signed-in user, me in every call. A channel I'm not in is
 // not found, and so is a message under a channel it isn't in.
 type Service struct {
 	repo        domain.MessageRepository
@@ -66,9 +66,9 @@ func NewService(repo domain.MessageRepository, reads domain.ReadRepository, chan
 }
 
 // channel is the text channel id and me in its community, a plain member in a private conversation: not found when I'm
-// in neither, or for a voice channel, which has no messages.
+// not in it, or for a voice channel, which has no messages.
 func (s *Service) channel(ctx context.Context, me, id string) (domain.Channel, domain.Member, error) {
-	c, err := s.channels.Channel(ctx, id)
+	c, err := s.channels.Channel(ctx, me, id)
 	if err != nil {
 		return c, domain.Member{}, err
 	}
@@ -139,7 +139,7 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	m = domain.Message{ID: ids.New(), ChannelID: channelID, AuthorID: me, Nonce: d.Nonce, Body: d.Body}
 	replyAuthor := ""
 	if d.ReplyTo != "" {
-		r, err := s.repo.Message(ctx, channelID, d.ReplyTo)
+		r, err := s.repo.Message(ctx, me, channelID, d.ReplyTo)
 		if err == nil && r.DeletedAt != nil {
 			err = domain.ErrNotFound
 		}
@@ -179,7 +179,7 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	} else if err != nil {
 		return domain.Message{}, false, err
 	}
-	m, err = s.repo.Message(ctx, channelID, m.ID)
+	m, err = s.repo.Message(ctx, me, channelID, m.ID)
 	m.Mentioned = mentioned
 	return m, err == nil, err
 }
@@ -199,7 +199,7 @@ func (s *Service) message(ctx context.Context, me, channelID, id string) (domain
 	if err != nil {
 		return domain.Message{}, member, err
 	}
-	m, err := s.repo.Message(ctx, channelID, id)
+	m, err := s.repo.Message(ctx, me, channelID, id)
 	if err == nil && m.DeletedAt != nil {
 		err = domain.ErrNotFound
 	}
@@ -236,7 +236,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if err != nil {
 		return domain.Message{}, err
 	}
-	m, err = s.repo.Message(ctx, channelID, id)
+	m, err = s.repo.Message(ctx, me, channelID, id)
 	m.Mentioned, m.Unmentioned = added, removed
 	return m, err
 }
@@ -267,7 +267,7 @@ func (s *Service) History(ctx context.Context, me, channelID, before, after stri
 	if _, _, err := s.channel(ctx, me, channelID); err != nil {
 		return nil, err
 	}
-	return s.repo.Messages(ctx, channelID, before, after, PageSize)
+	return s.repo.Messages(ctx, me, channelID, before, after, PageSize)
 }
 
 // mentioned are the members body mentions (Mentions) by their handle, MaxMentions of them at most, every one of them

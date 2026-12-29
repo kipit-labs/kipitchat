@@ -1,5 +1,5 @@
-// Package channels holds the rules of a community's channels: every member sees them all (no private channels in
-// v1), its admins add, rename, reorder and delete them.
+// Package channels holds the rules of a community's channels: every member sees them but the private ones, which are
+// for the owner, the admins and the members they add; its admins add, rename, reorder and delete them.
 package channels
 
 import (
@@ -17,7 +17,7 @@ var (
 )
 
 // Service runs the channels' rules for the signed-in user, me in every call; who is in a community, and their role,
-// is the communities' Service's to tell. A channel of a community I'm not in is not found.
+// is the communities' Service's to tell. A channel I'm not in is not found.
 type Service struct {
 	repo        domain.ChannelRepository
 	communities *communities.Service
@@ -27,12 +27,12 @@ func NewService(repo domain.ChannelRepository, c *communities.Service) *Service 
 	return &Service{repo: repo, communities: c}
 }
 
-// List are the community's channels, in order, for its members.
+// List are the community's channels I'm in, in order, for its members.
 func (s *Service) List(ctx context.Context, me, communityID string) ([]domain.Channel, error) {
 	if _, err := s.communities.Member(ctx, me, communityID); err != nil {
 		return nil, err
 	}
-	return s.repo.Channels(ctx, communityID)
+	return s.repo.Channels(ctx, me, communityID)
 }
 
 // manager is me in the community, if I may manage its channels: not found for no member.
@@ -49,15 +49,15 @@ func (s *Service) manager(ctx context.Context, me, communityID string) error {
 
 // channel is the channel id, if I may manage it.
 func (s *Service) channel(ctx context.Context, me, id string) (domain.Channel, error) {
-	c, err := s.repo.Channel(ctx, id)
+	c, err := s.repo.Channel(ctx, me, id)
 	if err != nil {
 		return c, err
 	}
 	return c, s.manager(ctx, me, c.CommunityID)
 }
 
-// Create adds a channel at the end of the community's.
-func (s *Service) Create(ctx context.Context, me, communityID string, kind domain.ChannelKind, name string) (domain.Channel, error) {
+// Create adds a channel at the end of the community's. A private one starts with its owner and admins alone.
+func (s *Service) Create(ctx context.Context, me, communityID string, kind domain.ChannelKind, name string, private bool) (domain.Channel, error) {
 	if err := s.manager(ctx, me, communityID); err != nil {
 		return domain.Channel{}, err
 	}
@@ -68,7 +68,7 @@ func (s *Service) Create(ctx context.Context, me, communityID string, kind domai
 	if err != nil {
 		return domain.Channel{}, err
 	}
-	return s.repo.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: communityID, Kind: kind, Name: name})
+	return s.repo.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: communityID, Kind: kind, Name: name, Private: private})
 }
 
 func (s *Service) Rename(ctx context.Context, me, id, name string) (domain.Channel, error) {
@@ -99,5 +99,29 @@ func (s *Service) Order(ctx context.Context, me, communityID string, ids []strin
 	} else if err != nil {
 		return nil, err
 	}
-	return s.repo.Channels(ctx, communityID)
+	return s.repo.Channels(ctx, me, communityID)
+}
+
+// Members are who is in the channel, for those in it.
+func (s *Service) Members(ctx context.Context, me, id string) ([]domain.Member, error) {
+	if _, err := s.repo.Channel(ctx, me, id); err != nil {
+		return nil, err
+	}
+	return s.repo.ChannelMembers(ctx, id)
+}
+
+// Add lets user, a member of the community, in the private channel.
+func (s *Service) Add(ctx context.Context, me, id, user string) error {
+	if _, err := s.channel(ctx, me, id); err != nil {
+		return err
+	}
+	return s.repo.AddToChannel(ctx, id, user)
+}
+
+// Remove takes user out of the private channel. An admin stays in it by their role.
+func (s *Service) Remove(ctx context.Context, me, id, user string) error {
+	if _, err := s.channel(ctx, me, id); err != nil {
+		return err
+	}
+	return s.repo.RemoveFromChannel(ctx, id, user)
 }

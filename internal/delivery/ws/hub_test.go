@@ -31,7 +31,7 @@ func testHub(t testing.TB, o Options) (*Hub, *httptest.Server) {
 		}
 	}
 	o.Audience = func(_ context.Context, community string) ([]string, error) {
-		if community == "c" {
+		if community == "c" || community == "general" {
 			return []string{"alice", "bob"}, nil
 		}
 		return nil, errors.New("no such community")
@@ -162,7 +162,7 @@ func TestPublish(t *testing.T) {
 	}
 }
 
-// Typing goes to the channel's community but the typist, when they may write there; anything else is answered with
+// Typing goes to the channel's people but the typist, when they may write there; anything else is answered with
 // an error frame.
 func TestTyping(t *testing.T) {
 	_, srv := testHub(t, Options{})

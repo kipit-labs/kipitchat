@@ -75,7 +75,10 @@ type rooms struct {
 	domain.ChannelRepository
 }
 
-func (rooms) Channel(_ context.Context, id string) (domain.Channel, error) {
+func (rooms) Channel(_ context.Context, me, id string) (domain.Channel, error) {
+	if me != "alice" && me != "bob" {
+		return domain.Channel{}, domain.ErrNotFound
+	}
 	if id == "v" {
 		return domain.Channel{ID: "v", CommunityID: "c", Kind: domain.ChannelVoice}, nil
 	}

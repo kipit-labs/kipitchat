@@ -258,11 +258,13 @@ type channelRow struct {
 	Kind        string
 	Name        string
 	Position    int
+	Private     bool
 	CreatedAt   time.Time
 }
 
 func (r channelRow) domain() domain.Channel {
-	return domain.Channel{ID: r.ID, CommunityID: r.CommunityID, Kind: domain.ChannelKind(r.Kind), Name: r.Name, Position: r.Position}
+	return domain.Channel{ID: r.ID, CommunityID: r.CommunityID, Kind: domain.ChannelKind(r.Kind), Name: r.Name, Position: r.Position,
+		Private: r.Private}
 }
 
 type messageRow struct {

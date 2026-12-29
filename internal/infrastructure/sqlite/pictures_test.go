@@ -39,11 +39,11 @@ func TestPictureMessages(t *testing.T) {
 	gen := general(t, s, newCommunity(t, s, ana))
 
 	id := postPicture(t, s, gen, ana, "look")
-	if m, err := s.Message(ctx, gen, id); err != nil || m.Picture == nil || *m.Picture != photo || m.Body != "look" {
+	if m, err := s.Message(ctx, ana, gen, id); err != nil || m.Picture == nil || *m.Picture != photo || m.Body != "look" {
 		t.Fatalf("message %+v, %v", m, err)
 	}
 	re := post(t, s, gen, ana, "nice", id)
-	if m, err := s.Message(ctx, gen, re); err != nil || !m.ReplyTo.Picture || m.Picture != nil {
+	if m, err := s.Message(ctx, ana, gen, re); err != nil || !m.ReplyTo.Picture || m.Picture != nil {
 		t.Errorf("reply %+v, %v", m, err)
 	}
 	if n := count(t, s, "loose_pictures", "1 = ?", 1); n != 0 {
@@ -51,14 +51,14 @@ func TestPictureMessages(t *testing.T) {
 	}
 	// Its text goes, its picture stays.
 	isKind(t, "edit", edit(s, gen, id, ana, ""), nil)
-	if m, _ := s.Message(ctx, gen, id); m.Picture == nil || len(loose(t, s)) != 0 {
+	if m, _ := s.Message(ctx, ana, gen, id); m.Picture == nil || len(loose(t, s)) != 0 {
 		t.Errorf("edited: %+v", m)
 	}
 
 	// Never noted, or swept already: no message without its file.
 	m := domain.Message{ID: ids.New(), ChannelID: gen, AuthorID: ana, Nonce: ids.New(), Picture: &photo}
 	isKind(t, "a file swept", create(s, m), domain.ErrNotFound)
-	_, err := s.Message(ctx, gen, m.ID)
+	_, err := s.Message(ctx, ana, gen, m.ID)
 	isKind(t, "its message", err, domain.ErrNotFound)
 
 	// Being sent, it is left alone until it is due.

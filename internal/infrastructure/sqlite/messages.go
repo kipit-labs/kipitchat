@@ -53,6 +53,12 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 			return foreignKey(err)
 		}
+		var in bool // still: a picture may take minutes to come
+		if err := tx.NewRaw("SELECT "+memberOf(""), m.AuthorID, m.ChannelID).Scan(ctx, &in); err != nil {
+			return mapErr(err)
+		} else if !in {
+			return domain.ErrNotFound
+		}
 		if m.Picture != nil {
 			if err := affected(tx.ExecContext(ctx, "DELETE FROM loose_pictures WHERE id = ?", m.ID)); err != nil {
 				return err
@@ -93,9 +99,9 @@ func unmention(ctx context.Context, tx bun.Tx, messageID string, keep []string) 
 	return gone, mapErr(err)
 }
 
-func (s *Store) Message(ctx context.Context, channelID, id string) (domain.Message, error) {
+func (s *Store) Message(ctx context.Context, me, channelID, id string) (domain.Message, error) {
 	var r messageRow
-	err := s.messages(&r).Where("msg.id = ? AND msg.channel_id = ?", id, channelID).Scan(ctx)
+	err := s.messages(&r).Where("msg.id = ? AND msg.channel_id = ?", id, channelID).Where(memberOf(""), me, channelID).Scan(ctx)
 	return r.domain(), mapErr(err)
 }
 
@@ -105,9 +111,9 @@ func (s *Store) MessageByNonce(ctx context.Context, authorID, nonce string) (dom
 	return r.domain(), mapErr(err)
 }
 
-func (s *Store) Messages(ctx context.Context, channelID, before, after string, limit int) ([]domain.Message, error) {
+func (s *Store) Messages(ctx context.Context, me, channelID, before, after string, limit int) ([]domain.Message, error) {
 	var rows []messageRow
-	q := s.messages(&rows).Where("msg.channel_id = ? AND msg.deleted_at IS NULL", channelID).Limit(limit)
+	q := s.messages(&rows).Where("msg.channel_id = ? AND msg.deleted_at IS NULL", channelID).Where(memberOf(""), me, channelID).Limit(limit)
 	if after != "" {
 		q = q.Where("msg.id > ?", after).Order("msg.id")
 	} else {
@@ -176,11 +182,13 @@ func eraseMessagesOf(ctx context.Context, tx bun.Tx, userID string) error {
 	return mapErr(err)
 }
 
-// RoomIDs are the user ids of the community's members, or of the two of a private conversation.
+// roomIDs selects who is in community ?, or in channel ?.
+const roomIDs = `SELECT user_id FROM members WHERE community_id = ?
+	UNION ALL SELECT mb.user_id FROM channel_members AS mb WHERE mb.channel_id = ?`
+
+// RoomIDs are the user ids of the community's members, or of those in the channel.
 func (s *Store) RoomIDs(ctx context.Context, room string) ([]string, error) {
 	var ids []string
-	err := s.db.NewRaw(`SELECT user_id FROM members WHERE community_id = ?
-		UNION ALL SELECT user_a FROM directs WHERE channel_id = ? AND user_a IS NOT NULL
-		UNION ALL SELECT user_b FROM directs WHERE channel_id = ? AND user_b IS NOT NULL`, room, room, room).Scan(ctx, &ids)
+	err := s.db.NewRaw(roomIDs, room, room).Scan(ctx, &ids)
 	return ids, mapErr(err)
 }

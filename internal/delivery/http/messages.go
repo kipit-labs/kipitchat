@@ -15,7 +15,7 @@ import (
 func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub, pushes *push.Service) {
 	// publish sends an event even when the client that caused it went away.
 	publish := func(r *http.Request, m domain.Message, t string, d any) {
-		hub.Publish(context.WithoutCancel(r.Context()), domain.Room(m.CommunityID, m.ChannelID), t, d, "")
+		hub.Publish(context.WithoutCancel(r.Context()), m.ChannelID, t, d, "")
 	}
 	mux.HandleFunc("GET /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

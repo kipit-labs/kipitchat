@@ -250,6 +250,8 @@ func TestDrops(t *testing.T) {
 		{"user", func(s *Service) { s.DropUser("bo") }, []string{"bo"}},
 		{"channel", func(s *Service) { s.DropChannel("v1") }, []string{"ana"}},
 		{"community", func(s *Service) { s.DropCommunity("c1") }, []string{"ana", "bo"}},
+		{"barred from the channel", func(s *Service) { s.DropBarred(ctx, "ana") }, []string{"ana"}},
+		{"barred from another channel", func(s *Service) { s.DropBarred(ctx, "bo") }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture()
@@ -259,6 +261,7 @@ func TestDrops(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			f.st.bar("v1", "ana") // for DropBarred alone: the others don't ask
 			tc.drop(f.s)
 			for user, tb := range tabs {
 				gone := false
@@ -351,5 +354,23 @@ func TestEventsOutsideTheLock(t *testing.T) {
 	<-talked
 	if p := f.ev.last(); p.UserID != "ana" || !p.Talking {
 		t.Errorf("the last told: %+v", p)
+	}
+}
+
+// Someone kept out of a channel can't join it, nor see who is in it.
+func TestBarred(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	if err := f.s.Join(ctx, newTab("tab-ana", "ana").Client, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	f.st.bar("v1", "bo")
+	if err := f.s.Join(ctx, newTab("tab-bo", "bo").Client, "v1"); !domain.IsKind(err, domain.ErrNotFound) {
+		t.Errorf("join: %v", err)
+	}
+	for who, n := range map[string]int{"ana": 1, "bo": 0} {
+		if ps, err := f.s.Participants(ctx, who, "c1"); err != nil || len(ps) != n {
+			t.Errorf("%s sees %+v, %v", who, ps, err)
+		}
 	}
 }

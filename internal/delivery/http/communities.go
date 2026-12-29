@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"mime"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 
+	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
@@ -72,7 +74,12 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 	mux.HandleFunc("PATCH /api/communities/{id}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Role domain.Role }
 		if a.decode(w, r, &in) {
-			a.reply(w, http.StatusNoContent, nil, c.SetRole(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("user"), in.Role))
+			user := r.PathValue("user")
+			err := c.SetRole(r.Context(), a.me(r), r.PathValue("id"), user, in.Role)
+			if err == nil {
+				a.channelsChanged(r, user) // admins are in the private ones
+			}
+			a.reply(w, http.StatusNoContent, nil, err)
 		}
 	})
 	mux.HandleFunc("DELETE /api/communities/{id}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
@@ -150,9 +157,10 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 			CommunityID string `json:"community_id"`
 			Kind        domain.ChannelKind
 			Name        string
+			Private     bool
 		}
 		if a.decode(w, r, &in) {
-			out, err := ch.Create(r.Context(), a.me(r), in.CommunityID, in.Kind, in.Name)
+			out, err := ch.Create(r.Context(), a.me(r), in.CommunityID, in.Kind, in.Name, in.Private)
 			a.reply(w, http.StatusCreated, out, err)
 		}
 	})
@@ -165,12 +173,40 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 	})
 	mux.HandleFunc("DELETE /api/channels/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		err := ch.Delete(r.Context(), a.me(r), id)
+		in, err := c.Audience(r.Context(), id) // before it goes
+		if err == nil {
+			err = ch.Delete(r.Context(), a.me(r), id)
+		}
 		if err == nil {
 			a.voice.DropChannel(id)
+			for _, user := range in {
+				a.hub.ToUser(user, ws.Channels, struct{}{})
+			}
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
 	})
+	mux.HandleFunc("GET /api/channels/{id}/members", func(w http.ResponseWriter, r *http.Request) {
+		out, err := ch.Members(r.Context(), a.me(r), r.PathValue("id"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
+	access := func(change func(ctx context.Context, me, id, user string) error) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			user := r.PathValue("user")
+			err := change(r.Context(), a.me(r), r.PathValue("id"), user)
+			if err == nil {
+				a.channelsChanged(r, user)
+			}
+			a.reply(w, http.StatusNoContent, nil, err)
+		}
+	}
+	mux.HandleFunc("PUT /api/channels/{id}/members/{user}", access(ch.Add))
+	mux.HandleFunc("DELETE /api/channels/{id}/members/{user}", access(ch.Remove))
+}
+
+// channelsChanged ends the user's call in a channel they are no longer in, and has their app fetch their channels again.
+func (a *API) channelsChanged(r *http.Request, user string) {
+	a.voice.DropBarred(context.WithoutCancel(r.Context()), user)
+	a.hub.ToUser(user, ws.Channels, struct{}{})
 }
 
 // me is the signed-in user's id: Protect let only them through to these routes.

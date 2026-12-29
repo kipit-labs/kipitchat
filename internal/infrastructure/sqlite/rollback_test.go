@@ -81,7 +81,7 @@ func TestMessageWritesRollBack(t *testing.T) {
 		if _, err := s.CreateMessage(ctx, m, []string{bo}); err == nil {
 			t.Errorf("send with %s: no error", when)
 		}
-		_, err := s.Message(ctx, gen, m.ID)
+		_, err := s.Message(ctx, ana, gen, m.ID)
 		isKind(t, "the message, after "+when, err, domain.ErrNotFound)
 		_, _ = s.db.ExecContext(ctx, "DROP TRIGGER fail")
 	}
@@ -95,7 +95,7 @@ func TestMessageWritesRollBack(t *testing.T) {
 	if _, err := s.DeleteMessage(ctx, gen, m.ID, ana); err == nil {
 		t.Error("delete: no error")
 	}
-	if got, _ := s.Message(ctx, gen, m.ID); got.Body != "@Bo" || len(mentionsOf(t, s, m.ID)) != 1 {
+	if got, _ := s.Message(ctx, ana, gen, m.ID); got.Body != "@Bo" || len(mentionsOf(t, s, m.ID)) != 1 {
 		t.Errorf("after failed writes: %+v, mentions %v", got, mentionsOf(t, s, m.ID))
 	}
 	_, _ = s.db.ExecContext(ctx, "DROP TRIGGER fail")

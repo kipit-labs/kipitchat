@@ -1,4 +1,4 @@
-// Package voice holds the rules of voice channels: who may join one (its community's members, 25 at a time), one
+// Package voice holds the rules of voice channels: who may join one (those in the channel, 25 at a time), one
 // call per person, mute and deafen, and who is talking. The SFU forwards the audio; this keeps who is where, in
 // memory only, and drops someone from the SFU the moment they lose the right to be there. Two friends call each other in
 // their private conversation's own channel: who joins it empty rings the other, until they answer, decline or let it ring.
@@ -46,7 +46,7 @@ type Client struct {
 	Ended func(err error)
 }
 
-// Events tell a community's members online what changes in its voice channels, and a conversation's two in its call.
+// Events tell those in a voice channel, online, what changes in it, and a conversation's two in its call.
 type Events struct {
 	// State is someone joining, or their mute, deafen or talking changing.
 	State func(p domain.Participant)
@@ -89,7 +89,7 @@ func NewService(sfu domain.SFU, channels domain.ChannelRepository, c *communitie
 }
 
 // Join puts c's person in the voice channel, leaving the call they were in (on this client or another), and has the
-// SFU offer. Not found for a channel that isn't a voice channel of a community they are in, nor a private conversation of
+// SFU offer. Not found for a channel that isn't a voice channel they are in, nor a private conversation of
 // theirs, whose call they join while friends: alone in it, they ring the other person.
 func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	if err := s.joins.Take(c.User); err != nil {
@@ -97,7 +97,7 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	}
 	s.mu.Lock()
 	defer s.unlock()
-	ch, err := s.channels.Channel(ctx, channelID)
+	ch, err := s.channels.Channel(ctx, c.User, channelID)
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 	return nil
 }
 
-// mayJoin is nil when the user may join ch's call.
+// mayJoin is nil when the user, in ch, may join its call.
 func (s *Service) mayJoin(ctx context.Context, user string, ch domain.Channel) error {
 	if ch.CommunityID == "" {
 		return s.directs.Write(ctx, user, ch.ID)
@@ -156,8 +156,7 @@ func (s *Service) mayJoin(ctx context.Context, user string, ch domain.Channel) e
 	if ch.Kind != domain.ChannelVoice {
 		return domain.ErrNotFound
 	}
-	_, err := s.communities.Member(ctx, user, ch.CommunityID)
-	return err
+	return nil
 }
 
 // unanswered ends the client's call if it rings still.
@@ -326,6 +325,18 @@ func (s *Service) DropUnfriended(ctx context.Context, userIDs ...string) {
 	})
 }
 
+// DropBarred ends the user's call when it is in a channel they are no longer in: taken out of a private one, or no longer
+// an admin.
+func (s *Service) DropBarred(ctx context.Context, userID string) {
+	s.dropWhere(func(p domain.Participant) bool {
+		if p.UserID != userID {
+			return false
+		}
+		_, err := s.channels.Channel(ctx, userID, p.ChannelID)
+		return err != nil
+	})
+}
+
 // DropChannel ends the calls in a channel deleted.
 func (s *Service) DropChannel(channelID string) {
 	s.dropWhere(func(p domain.Participant) bool { return p.ChannelID == channelID })
@@ -336,12 +347,18 @@ func (s *Service) DropCommunity(communityID string) {
 	s.dropWhere(func(p domain.Participant) bool { return p.CommunityID == communityID })
 }
 
-// Participants are who is in the community's voice channels, for its members, by channel then the order they joined.
+// Participants are who is in the community's voice channels I'm in, for its members, by channel then the order they joined.
 func (s *Service) Participants(ctx context.Context, me, communityID string) ([]domain.Participant, error) {
 	if _, err := s.communities.Member(ctx, me, communityID); err != nil {
 		return nil, err
 	}
-	return s.where(func(p domain.Participant) bool { return p.CommunityID == communityID }), nil
+	chs, err := s.channels.Channels(ctx, me, communityID)
+	if err != nil {
+		return nil, err
+	}
+	return s.where(func(p domain.Participant) bool {
+		return slices.ContainsFunc(chs, func(c domain.Channel) bool { return c.ID == p.ChannelID })
+	}), nil
 }
 
 // Directs are who is in the calls of my private conversations, me included, in the same order.

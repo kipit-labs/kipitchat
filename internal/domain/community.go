@@ -93,6 +93,8 @@ type Channel struct {
 	Kind        ChannelKind `json:"kind"`
 	Name        string      `json:"name"`
 	Position    int         `json:"position"`
+	// Private is whether only the owner, the admins and the members added to it see it.
+	Private bool `json:"private"`
 }
 
 // Action is something done in a community that not every member may do.
@@ -143,7 +145,8 @@ type CommunityRepository interface {
 	// Member is the user in the community, ErrNotFound when they aren't one.
 	Member(ctx context.Context, communityID, userID string) (Member, error)
 	Members(ctx context.Context, communityID string) ([]Member, error)
-	// RoomIDs are the user ids of the people of a Room, for the events only they may get.
+	// RoomIDs are the user ids of the people of a room, for the events only they may get: a community or a channel, by
+	// its id.
 	RoomIDs(ctx context.Context, room string) ([]string, error)
 	CountMembers(ctx context.Context, communityID string) (int, error)
 	// RemoveMember has by kick a member they outrank, or, by being them, leave, never the owner: ErrNotFound otherwise.
@@ -172,11 +175,19 @@ type CommunityRepository interface {
 	JoinCommunity(ctx context.Context, code, userID string) (Community, error)
 }
 
-// ChannelRepository keeps the channels.
+// ChannelRepository keeps the channels. Reads name who asks: a private channel is not found for those kept out of it.
 type ChannelRepository interface {
-	// Channels are the community's, in order.
-	Channels(ctx context.Context, communityID string) ([]Channel, error)
-	Channel(ctx context.Context, id string) (Channel, error)
+	// Channels are the community's that me is in, in order, numbered without a gap: one would tell of a private one.
+	Channels(ctx context.Context, me, communityID string) ([]Channel, error)
+	// Channel is the channel id if me is in it, a private conversation of theirs included: ErrNotFound otherwise.
+	Channel(ctx context.Context, me, id string) (Channel, error)
+	// ChannelMembers are those of its community who are in the channel, as Members.
+	ChannelMembers(ctx context.Context, id string) ([]Member, error)
+	// AddToChannel lets a member of its community in the private channel: ErrNotFound for someone else, or a channel
+	// that isn't private.
+	AddToChannel(ctx context.Context, id, userID string) error
+	// RemoveFromChannel takes them out, with their unreads and notify level there: ErrNotFound when they weren't added.
+	RemoveFromChannel(ctx context.Context, id, userID string) error
 	// CreateChannel adds c after the community's last channel and returns it with its position.
 	CreateChannel(ctx context.Context, c Channel) (Channel, error)
 	RenameChannel(ctx context.Context, id, name string) error

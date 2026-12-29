@@ -28,13 +28,43 @@ func (f fakeMembers) Member(_ context.Context, community, user string) (domain.M
 // fakeChannels keeps channels in memory, in order.
 type fakeChannels struct {
 	chs []domain.Channel
-	err error
+	// people are who was added to each private channel; "own" and "adm" are in all of them.
+	people map[string][]string
+	err    error
 }
 
-func (f *fakeChannels) Channels(_ context.Context, community string) ([]domain.Channel, error) {
+func (f *fakeChannels) in(me string, c domain.Channel) bool {
+	return me != "out" && !c.Private || me == "own" || me == "adm" || slices.Contains(f.people[c.ID], me)
+}
+
+func (f *fakeChannels) ChannelMembers(_ context.Context, id string) ([]domain.Member, error) {
+	var out []domain.Member
+	for _, u := range []string{"own", "adm", "mem"} {
+		if f.in(u, f.chs[f.find(id)]) {
+			out = append(out, domain.Member{UserID: u})
+		}
+	}
+	return out, f.err
+}
+
+func (f *fakeChannels) AddToChannel(_ context.Context, id, user string) error {
+	f.people[id] = append(f.people[id], user)
+	return f.err
+}
+
+func (f *fakeChannels) RemoveFromChannel(_ context.Context, id, user string) error {
+	i := slices.Index(f.people[id], user)
+	if i < 0 {
+		return domain.ErrNotFound
+	}
+	f.people[id] = slices.Delete(f.people[id], i, i+1)
+	return f.err
+}
+
+func (f *fakeChannels) Channels(_ context.Context, me, community string) ([]domain.Channel, error) {
 	var out []domain.Channel
 	for i, c := range f.chs {
-		if c.CommunityID == community {
+		if c.CommunityID == community && f.in(me, c) {
 			c.Position = i
 			out = append(out, c)
 		}
@@ -46,8 +76,8 @@ func (f *fakeChannels) find(id string) int {
 	return slices.IndexFunc(f.chs, func(c domain.Channel) bool { return c.ID == id })
 }
 
-func (f *fakeChannels) Channel(_ context.Context, id string) (domain.Channel, error) {
-	if i := f.find(id); i >= 0 {
+func (f *fakeChannels) Channel(_ context.Context, me, id string) (domain.Channel, error) {
+	if i := f.find(id); i >= 0 && f.in(me, f.chs[i]) {
 		return f.chs[i], f.err
 	}
 	return domain.Channel{}, domain.ErrNotFound
@@ -91,7 +121,7 @@ func is(t *testing.T, what string, err, want error) {
 }
 
 func newService() (*Service, *fakeChannels) {
-	repo := &fakeChannels{chs: []domain.Channel{{ID: "general", CommunityID: "club", Kind: domain.ChannelText, Name: "general"}}}
+	repo := &fakeChannels{people: map[string][]string{}, chs: []domain.Channel{{ID: "general", CommunityID: "club", Kind: domain.ChannelText, Name: "general"}}}
 	roles := map[string]domain.Role{"own": domain.RoleOwner, "adm": domain.RoleAdmin, "mem": domain.RoleMember}
 	return NewService(repo, communities.NewService(fakeMembers{roles: roles})), repo
 }
@@ -105,15 +135,15 @@ func TestChannels(t *testing.T) {
 	_, err := s.List(ctx, "out", "club")
 	is(t, "outsider lists", err, domain.ErrNotFound)
 
-	_, err = s.Create(ctx, "out", "club", domain.ChannelText, "x")
+	_, err = s.Create(ctx, "out", "club", domain.ChannelText, "x", false)
 	is(t, "outsider creates", err, domain.ErrNotFound)
-	_, err = s.Create(ctx, "mem", "club", domain.ChannelText, "x")
+	_, err = s.Create(ctx, "mem", "club", domain.ChannelText, "x", false)
 	is(t, "member creates", err, communities.ErrNotAllowed)
-	_, err = s.Create(ctx, "adm", "club", "video", "x")
+	_, err = s.Create(ctx, "adm", "club", "video", "x", false)
 	is(t, "kind", err, ErrInvalidKind)
-	_, err = s.Create(ctx, "adm", "club", domain.ChannelText, " ")
+	_, err = s.Create(ctx, "adm", "club", domain.ChannelText, " ", false)
 	is(t, "name", err, ErrInvalidName)
-	voice, err := s.Create(ctx, "adm", "club", domain.ChannelVoice, " Lounge ")
+	voice, err := s.Create(ctx, "adm", "club", domain.ChannelVoice, " Lounge ", false)
 	if err != nil || voice.Name != "Lounge" || voice.Kind != domain.ChannelVoice || voice.CommunityID != "club" || voice.ID == "" {
 		t.Fatalf("create = %+v, %v", voice, err)
 	}
@@ -143,4 +173,43 @@ func TestChannels(t *testing.T) {
 	repo.err = errors.New("disk full")
 	_, err = s.Order(ctx, "adm", "club", []string{"general"})
 	is(t, "store fails", err, repo.err)
+}
+
+// A private channel is not found for a member until an admin adds them, and again once taken out; its owner and admins
+// are always in it. Only admins say who is.
+func TestPrivateChannel(t *testing.T) {
+	s, _ := newService()
+	den, err := s.Create(ctx, "adm", "club", domain.ChannelText, "den", true)
+	if err != nil || !den.Private {
+		t.Fatalf("create = %+v, %v", den, err)
+	}
+	sees := func(who string, want bool) {
+		t.Helper()
+		chs, err := s.List(ctx, who, "club")
+		if got := slices.ContainsFunc(chs, func(c domain.Channel) bool { return c.ID == den.ID }); got != want || err != nil {
+			t.Errorf("%s sees it: %v, %v", who, got, err)
+		}
+		_, err = s.Members(ctx, who, den.ID)
+		if want {
+			is(t, who+" reads its members", err, nil)
+		} else {
+			is(t, who+" reads its members", err, domain.ErrNotFound)
+		}
+	}
+	sees("own", true)
+	sees("adm", true)
+	sees("mem", false)
+	_, err = s.Rename(ctx, "mem", den.ID, "x")
+	is(t, "kept out, renames", err, domain.ErrNotFound)
+	is(t, "kept out, deletes", s.Delete(ctx, "mem", den.ID), domain.ErrNotFound)
+	is(t, "kept out, adds themself", s.Add(ctx, "mem", den.ID, "mem"), domain.ErrNotFound)
+	is(t, "outsider adds", s.Add(ctx, "out", den.ID, "mem"), domain.ErrNotFound)
+
+	is(t, "admin adds", s.Add(ctx, "adm", den.ID, "mem"), nil)
+	sees("mem", true)
+	is(t, "member adds", s.Add(ctx, "mem", den.ID, "out"), communities.ErrNotAllowed)
+	is(t, "member removes", s.Remove(ctx, "mem", den.ID, "mem"), communities.ErrNotAllowed)
+	is(t, "admin removes", s.Remove(ctx, "own", den.ID, "mem"), nil)
+	sees("mem", false)
+	is(t, "removes again", s.Remove(ctx, "own", den.ID, "mem"), domain.ErrNotFound)
 }
