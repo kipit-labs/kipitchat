@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { MessagesSquare, Plus } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -12,7 +12,9 @@ import { badge, unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { communitiesApi, initials, keys } from "./api";
 import { NameDialog } from "./NameDialog";
 
-const railLink = "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground";
+/** What a rail link shows of a community, or of the messages: in the app's colour when it is the open one. */
+const tile =
+  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-sm font-semibold group-aria-[current=page]/button:bg-primary group-aria-[current=page]/button:text-primary-foreground";
 
 /** The communities on the rail, in the order joined, each with its unread badge, and the button making one. */
 export function CommunityRail() {
@@ -20,14 +22,14 @@ export function CommunityRail() {
   const list = useQuery({ queryKey: keys.communities, queryFn: communitiesApi.list });
   const unreads = useUnreads().data;
   return (
-    <ul aria-label={t("communities.title")} className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
+    // As wide as the rail, and a little taller than its links: it cuts what they draw around them (counts, focus rings).
+    <ul aria-label={t("communities.title")} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1 [scrollbar-width:none]">
       {list.data?.map((c) => {
         const b = badge(unreads, c.id);
         return (
-          <li key={c.id} className="relative flex w-full justify-center">
-            {b.unread && <span aria-hidden className="absolute top-1/2 left-0 h-2 w-1 -translate-y-1/2 rounded-r-full bg-foreground" />}
-            <RailLink to={`/c/${c.id}`} label={c.name} status={unreadStatus(t, b)}>
-              <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-muted text-sm font-semibold">
+          <li key={c.id} className="w-full">
+            <RailLink to={`/c/${c.id}`} label={c.name} status={unreadStatus(t, b)} unread={b.unread}>
+              <span aria-hidden className={tile}>
                 {initials(c.name)}
               </span>
               <Count n={b.mentions} />
@@ -42,11 +44,11 @@ export function CommunityRail() {
   );
 }
 
-/** How many messages wait, on the corner of a rail link; nothing for none. */
+/** How many messages wait, on the corner of a rail link, apart from its tile; nothing for none. */
 function Count({ n }: { n: number }) {
   return (
     n > 0 && (
-      <Badge aria-hidden className="absolute -right-1 -bottom-1 h-5 min-w-5 px-1 tabular-nums">
+      <Badge aria-hidden className="absolute -right-1 -bottom-1 h-5 min-w-5 px-1 tabular-nums ring-2 ring-sidebar">
         {n > 99 ? "99+" : n}
       </Badge>
     )
@@ -59,31 +61,51 @@ export function HomeLink() {
   const b = badge(useUnreads().data, "");
   const here = /^\/($|d\/|friends)/.test(useLocation().pathname);
   return (
-    <RailLink to="/" label={t("nav.home")} status={unreadStatus(t, b, true)} here={here}>
-      <img src="/icon.svg" alt="" className="size-10" />
+    <RailLink to="/" label={t("nav.home")} status={unreadStatus(t, b, true)} unread={b.unread} here={here}>
+      <span aria-hidden className={tile}>
+        <MessagesSquare className="size-5" />
+      </span>
       <Count n={b.mentions} />
     </RailLink>
   );
 }
 
-/** An icon link of the rail, named by label, which its tooltip shows; status follows the name for screen readers. here
- * says it leads to the page shown, when its address alone doesn't tell. */
-export function RailLink({ to, label, status, here, children }: { to: string; label: string; status?: string; here?: boolean; children: ReactNode }) {
+/** An icon link of the rail, named by label, which its tooltip shows; status follows the name for screen readers. The
+ * mark at the rail's edge is long beside the page shown, short beside what is unread. here says it leads to the page
+ * shown, when its address alone doesn't tell. */
+export function RailLink({
+  to,
+  label,
+  status,
+  unread,
+  here,
+  children,
+}: {
+  to: string;
+  label: string;
+  status?: string;
+  unread?: boolean;
+  here?: boolean;
+  children: ReactNode;
+}) {
   const name = status ? `${label}, ${status}` : label;
   return (
-    <Tip content={label} side="right">
-      <Button asChild size="icon-lg" variant="ghost" className={`relative ${railLink}`}>
-        {here === undefined ? (
-          <NavLink to={to} aria-label={name}>
-            {children}
-          </NavLink>
-        ) : (
-          <Link to={to} aria-label={name} aria-current={here ? "page" : undefined}>
-            {children}
-          </Link>
-        )}
-      </Button>
-    </Tip>
+    <div className="relative flex w-full justify-center">
+      <Tip content={label} side="right">
+        <Button asChild size="icon-lg" variant="ghost" className="peer relative aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
+          {here === undefined ? (
+            <NavLink to={to} aria-label={name}>
+              {children}
+            </NavLink>
+          ) : (
+            <Link to={to} aria-label={name} aria-current={here ? "page" : undefined}>
+              {children}
+            </Link>
+          )}
+        </Button>
+      </Tip>
+      <span aria-hidden className={`absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground peer-aria-[current=page]:h-8 ${unread ? "h-2" : ""}`} />
+    </div>
   );
 }
 
