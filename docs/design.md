@@ -34,7 +34,7 @@ Two layouts from one app, chosen by width.
   1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
   leads to adding one; without kipitid, it says why there is none and leads to making a community. A conversation's
   header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
-  calling you shows at the top of whatever page is open, ringing, with Decline and Answer.
+  calling you shows at the top of whatever page or dialog is open, ringing, with Decline and Answer.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
   the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
   a critter drawn from the user id until there are pictures) in a left column, then the name and time; the next ones line up

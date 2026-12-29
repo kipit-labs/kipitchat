@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { befriend, expect, mainNav, test } from "./fixtures";
+import { befriend, expect, mainNav, openSettings, orchard, say, test } from "./fixtures";
 
 const incoming = (page: Page) => page.getByRole("region", { name: "Incoming call" });
 const controls = (page: Page) => page.getByRole("group", { name: "Call controls" });
@@ -12,15 +12,10 @@ async function open(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
 }
 
-// The caller is a bare socket here: WebKit has no fake microphone, and the one called needs none to decline.
-test("a friend's call rings on any page, and can be declined", async ({ fromKipitid }) => {
-  const ana = await fromKipitid("Ana");
-  const bo = await fromKipitid("Bo");
-  await befriend(ana, bo);
-  await open(ana, "Bo");
-  await bo.goto("/settings");
-  await expect(bo.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
-  const ended = ana.evaluate(
+/** Calls the friend of the conversation open on page, from a bare socket: WebKit has no fake microphone. Resolves to the
+ * code the call ended with. */
+const ring = (page: Page) =>
+  page.evaluate(
     (channel_id) =>
       new Promise<string>((resolve) => {
         const ws = new WebSocket(`ws://${location.host}/api/ws`);
@@ -30,13 +25,83 @@ test("a friend's call rings on any page, and can be declined", async ({ fromKipi
           if (f.t === "voice.end") resolve(f.d.code);
         };
       }),
-    new URL(ana.url()).pathname.split("/").pop(),
+    new URL(page.url()).pathname.split("/").pop(),
   );
+
+// The one called needs no microphone to decline.
+test("a friend's call rings on any page, and can be declined", async ({ fromKipitid }) => {
+  const ana = await fromKipitid("Ana");
+  const bo = await fromKipitid("Bo");
+  await befriend(ana, bo);
+  await open(ana, "Bo");
+  await bo.goto("/settings");
+  await expect(bo.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+  const ended = ring(ana);
   await expect(incoming(bo).getByRole("alert")).toHaveText("Ana is calling you");
   await expect(incoming(bo).getByRole("button", { name: "Answer" })).toBeInViewport();
   await incoming(bo).getByRole("button", { name: "Decline" }).click();
   await expect(incoming(bo)).toBeHidden();
   expect(await ended).toBe("voice_declined");
+});
+
+// An open dialog, sheet or menu keeps the focus and the presses to itself, but not the call's: Answer and Decline work by
+// tap or click and by keyboard over it, whichever came first, and it stays open.
+test("a call can be declined over a dialog, a sheet and a menu", async ({ fromKipitid, phone }) => {
+  const ana = await fromKipitid("Ana");
+  const bo = await fromKipitid("Bo");
+  await befriend(ana, bo);
+  await open(ana, "Bo");
+  const { id, general } = await orchard(ana, bo);
+  await say(ana, general, "Plums");
+  await bo.goto(`/c/${id}/${general}`);
+  await expect(bo.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+  const decline = incoming(bo).getByRole("button", { name: "Decline" });
+  const press = () => (phone ? decline.tap() : decline.click());
+  let ended: Promise<string>;
+  /** The caller hears of it, maybe before Bo's page does: the next call waits for both. */
+  const declined = async () => {
+    expect(await ended).toBe("voice_declined");
+    await expect(incoming(bo)).toBeHidden();
+  };
+
+  // A dialog open before the call; the keyboard's way in is after its last button, and the way out leads back.
+  const search = bo.getByRole("button", { name: /^Search/ });
+  await search.click();
+  const dialog = bo.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  ended = ring(ana);
+  await expect(decline).toBeInViewport();
+  await press();
+  await declined();
+  await expect(dialog).toBeVisible();
+  ended = ring(ana);
+  await expect(decline).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).focus();
+  await bo.keyboard.press("Tab");
+  await expect(decline).toBeFocused();
+  await bo.keyboard.press("Tab");
+  await expect(incoming(bo).getByRole("button", { name: "Answer" })).toBeFocused();
+  await bo.keyboard.press("Tab");
+  await expect(dialog.locator(":focus")).toBeVisible();
+  await bo.keyboard.press("Shift+Tab");
+  await bo.keyboard.press("Shift+Tab");
+  await expect(decline).toBeFocused();
+  await bo.keyboard.press("Enter");
+  await declined();
+  await expect(dialog.locator(":focus"), "the focus is back in the dialog").toBeVisible();
+  await bo.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // A menu opened while it rings.
+  ended = ring(ana);
+  await expect(decline).toBeVisible();
+  await bo.getByRole("button", { name: "Actions on Ana's message" }).click();
+  await expect(bo.getByRole("menu")).toBeVisible();
+  await bo.keyboard.press("Tab");
+  await expect(decline).toBeFocused();
+  await press();
+  await declined();
+  await expect(bo.getByRole("menu")).toBeVisible();
 });
 
 test.describe("calls", () => {
@@ -72,6 +137,29 @@ test.describe("calls", () => {
     await expect(incoming(bo)).toBeHidden();
     await controls(ana).getByRole("button", { name: "Leave voice" }).click();
     await expect(bo.getByRole("button", { name: "Call Ana" })).toBeVisible();
+  });
+
+  // Answered over the microphone's panel, from the keyboard; muted before it, still muted in it.
+  test("answers over a dialog, still muted", async ({ fromKipitid }) => {
+    const ana = await fromKipitid("Ana");
+    const bo = await fromKipitid("Bo");
+    await befriend(ana, bo);
+    await open(ana, "Bo");
+    const { id } = await orchard(bo, ana);
+    expect((await bo.request.post("/api/channels", { data: { community_id: id, kind: "voice", name: "lounge" } })).ok()).toBeTruthy();
+    await bo.goto(`/c/${id}`);
+    await bo.getByRole("button", { name: "Join lounge" }).click();
+    const bar = bo.getByRole("region", { name: "Voice call" });
+    await expect(bar).toContainText("Connected");
+    await bar.getByRole("button", { name: "Mute" }).click();
+    await openSettings(bo);
+    await bar.getByRole("button", { name: "Microphone" }).click();
+    await expect(bo.getByRole("dialog", { name: "Microphone" })).toBeVisible();
+    await ana.getByRole("button", { name: "Call Bo" }).click();
+    await incoming(bo).getByRole("button", { name: "Answer" }).click();
+    await expect(bo.getByRole("heading", { name: "Ana", level: 2 })).toBeVisible();
+    await expect(controls(bo).getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => person(ana, "Bo").getAttribute("aria-label")).toBe("Bo, muted");
   });
 
   test("a call declined says so, and one answered shows both, at phone size", async ({ fromKipitid }) => {
