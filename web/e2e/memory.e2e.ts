@@ -16,7 +16,7 @@ const usedHeap = async (page: Page) => {
 };
 
 test("a channel of 10 000 messages stays under the client's memory budget", async ({ page, account: _ }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(480_000); // 400 pages to scroll through: 45 s on a laptop, over 3 minutes on a busy CI runner
   const { id, general } = await joinArchive(page);
 
   await page.goto(`/c/${id}/${general}`);
@@ -33,7 +33,7 @@ test("a channel of 10 000 messages stays under the client's memory budget", asyn
           await list.evaluate((el, top) => el.scrollTo({ top: top ? 0 : el.scrollHeight }), end === "top");
           return seen(i).count();
         },
-        { timeout: 150_000, intervals: [20] },
+        { timeout: 210_000, intervals: [20] },
       )
       .toBe(1);
     await expect(seen(i)).toBeVisible();
