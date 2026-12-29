@@ -21,6 +21,8 @@ export function CommunityRail() {
   const { t } = useTranslation();
   const list = useQuery({ queryKey: keys.communities, queryFn: communitiesApi.list });
   const unreads = useUnreads().data;
+  // The community whose channel is open: its link opens the same one again, so Back would stay there.
+  const open = /^\/c\/([^/]+)\/(?!settings$)/.exec(useLocation().pathname)?.[1];
   return (
     // As wide as the rail, and a little taller than its links: it cuts what they draw around them (counts, focus rings).
     <ul aria-label={t("communities.title")} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1 [scrollbar-width:none]">
@@ -28,7 +30,7 @@ export function CommunityRail() {
         const b = badge(unreads, c.id);
         return (
           <li key={c.id} className="w-full">
-            <RailLink to={`/c/${c.id}`} label={c.name} status={unreadStatus(t, b)} unread={b.unread}>
+            <RailLink to={`/c/${c.id}`} label={c.name} status={unreadStatus(t, b)} unread={b.unread} replace={open === c.id}>
               <span aria-hidden className={tile}>
                 {initials(c.name)}
               </span>
@@ -79,6 +81,7 @@ export function RailLink({
   status,
   unread,
   here,
+  replace,
   children,
 }: {
   to: string;
@@ -86,6 +89,7 @@ export function RailLink({
   status?: string;
   unread?: boolean;
   here?: boolean;
+  replace?: boolean;
   children: ReactNode;
 }) {
   const name = status ? `${label}, ${status}` : label;
@@ -94,7 +98,7 @@ export function RailLink({
       <Tip content={label} side="right">
         <Button asChild size="icon-lg" variant="ghost" className="peer relative aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
           {here === undefined ? (
-            <NavLink to={to} aria-label={name}>
+            <NavLink to={to} replace={replace} aria-label={name}>
               {children}
             </NavLink>
           ) : (

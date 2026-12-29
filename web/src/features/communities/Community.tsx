@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Hash, Lock, MessagesSquare, SearchX, ServerCrash, Settings, Users, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink, useParams } from "react-router";
+import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
@@ -28,13 +28,14 @@ import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
 import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { channelToOpen, keepChannel, type Opened } from "./lastChannel";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
 const wideQuery = "(min-width: 1024px)";
 
-/** Whether the screen is lg or wider: the members a column beside the channel rather than a sheet. */
+/** Whether the screen is lg or wider: a channel always open, the members a column beside it rather than a sheet. */
 function useWide() {
   return useSyncExternalStore(
     (onChange) => {
@@ -100,13 +101,24 @@ function CommunityGone() {
  */
 export function Community() {
   const { t } = useTranslation();
-  const { community: id = "", channel: channelId } = useParams();
+  const { community: id = "", channel: asked } = useParams();
+  const me = useMe().id;
   const q = useCommunity(id);
   const [members, setMembers] = useState(true);
   const [sheet, setSheet] = useState(false);
   const wide = useWide();
   const toggle = useRef<HTMLButtonElement>(null);
-  const channel = q.data?.channels.find((c) => c.id === channelId);
+  // From lg, opened without a channel, it opens one. That one gone since (the list was an old one), it opens another; an
+  // address someone followed stays, and shows no channel.
+  const opened = (useLocation().state as Opened | null)?.opened;
+  const found = q.data?.channels.find((c) => c.id === asked);
+  const other = wide && q.data && (!asked || (opened && !found)) ? channelToOpen(me, id, q.data.channels) : undefined;
+  const channel = other ?? found;
+  const channelId = channel?.id ?? asked;
+  const last = channel?.id;
+  useEffect(() => {
+    if (last) keepChannel(me, id, last);
+  }, [me, id, last]);
   const name = q.data?.name;
   usePageTitle(name && `${channel ? `${channel.name} · ` : ""}${name}`);
 
@@ -115,6 +127,8 @@ export function Community() {
   const c = q.data;
   return (
     <div className="flex min-h-0 flex-1">
+      {/* Replaced: Back leaves the community rather than coming through here again. */}
+      {other && <Navigate to={`/c/${c.id}/${other.id}`} state={{ opened: true }} replace />}
       <section
         aria-labelledby="community-title"
         className={`${channelId ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}

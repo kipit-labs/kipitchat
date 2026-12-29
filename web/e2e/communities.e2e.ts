@@ -111,6 +111,88 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await expect(page.getByRole("link", { name: "Book club" })).toHaveCount(0);
 });
 
+// From 1024px a community opens on the channel last open in it on this device, else its first text one; phones show its
+// channels. The address is replaced, so Back leaves the community.
+test("a community opens where you left it", async ({ page, account, phone }) => {
+  await createCommunity(page, "Book club");
+  const id = new URL(page.url()).pathname.split("/")[2];
+  const { channels } = await (await page.request.get(`/api/communities/${id}`)).json();
+  const path = () => new URL(page.url()).pathname;
+  const title = page.getByRole("heading", { name: "Book club", level: 1 });
+  const nav = page.getByRole("navigation", { name: "Channels" });
+  const open = (name: string) => page.getByRole("heading", { name, level: 2, exact: true });
+  const tile = mainNav(page).getByRole("link", { name: "Book club" });
+  const addPlums = async () => (await (await page.request.post("/api/channels", { data: { community_id: id, kind: "text", name: "plums" } })).json()).id as string;
+  if (phone) {
+    await expect(nav).toBeVisible();
+    expect(path()).toBe(`/c/${id}`);
+    await addPlums();
+    await page.reload();
+    await nav.getByRole("link", { name: "plums" }).click();
+    await expect(open("plums")).toBeVisible();
+    await page.getByRole("link", { name: "Back to channels" }).click();
+    await expect(title).toBeFocused();
+    await mainNav(page).getByRole("link", { name: "Messages" }).click();
+    await tile.click();
+    await expect(title).toBeFocused();
+    await expect(nav).toBeVisible();
+    expect(path()).toBe(`/c/${id}`);
+    return;
+  }
+  // Just made: its first text channel. Back leaves it.
+  await expect(open("general")).toBeVisible();
+  await expect.poll(path).toBe(`/c/${id}/${channels[0].id}`);
+  await page.goBack();
+  await expect(home(page)).toBeVisible();
+  expect(path()).toBe("/");
+
+  const plums = await addPlums();
+  await tile.click();
+  await nav.getByRole("link", { name: "plums" }).click();
+  await expect(open("plums")).toBeVisible();
+  await mainNav(page).getByRole("link", { name: "Messages" }).click();
+  await expect(home(page)).toBeFocused();
+  await tile.click();
+  await expect(open("plums")).toBeVisible();
+  await expect(title).toBeFocused();
+  await expect.poll(path).toBe(`/c/${id}/${plums}`);
+  // Its own link, followed from inside it, leads nowhere new: one Back still leaves.
+  await tile.click();
+  await expect(open("plums")).toBeVisible();
+  await expect.poll(path).toBe(`/c/${id}/${plums}`);
+  await page.goBack();
+  await expect(home(page)).toBeVisible();
+  // After a page load too.
+  await page.goto(`/c/${id}`);
+  await expect(open("plums")).toBeVisible();
+
+  // Deleted while elsewhere in the app, which still lists it: the first one.
+  await mainNav(page).getByRole("link", { name: "Messages" }).click();
+  await expect(home(page)).toBeVisible();
+  expect((await page.request.delete(`/api/channels/${plums}`)).ok(), "delete").toBeTruthy();
+  await tile.click();
+  await expect(open("general")).toBeVisible();
+  await expect.poll(path).toBe(`/c/${id}/${channels[0].id}`);
+  await expect(title).toBeFocused();
+  // An address someone followed isn't changed.
+  await page.goto(`/c/${id}/${plums}`);
+  await expect(open("No channel open")).toBeVisible();
+  expect(path()).toBe(`/c/${id}/${plums}`);
+
+  // Signed out, nothing of it stays on the device.
+  const kept = () => page.evaluate((id) => JSON.stringify(Object.values(localStorage)).includes(id), id);
+  expect(await kept()).toBe(true);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Sign out" }).first().click();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect.poll(kept).toBe(false);
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await tile.click();
+  await expect(open("general")).toBeVisible();
+});
+
 // Bo joins through an invite link; the owner makes Bo admin, bans Bo (who can't come back until the ban is lifted),
 // then kicks Bo, who may join again.
 test("people join through an invite link, and the owner manages them", async ({ page, account: _, bo }) => {

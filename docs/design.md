@@ -27,7 +27,9 @@ Two layouts from one app, chosen by width.
   edge, short for something unread, long for the one open), channel list (text channels, then voice channels
   with who is in each), the channel, member list (toggleable). Voice controls dock at the bottom of the channel list,
   and of every other page, while connected (mute, deafen, the microphone's panel, leave); not on the call's own page,
-  which has them.
+  which has them. A community opens on the channel last open there on this device, else on its first text channel; the
+  address is replaced, so Back leaves the community. localStorage keeps those channels' ids for the person signed in
+  only, and forgets them at sign-out.
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
   screen, members behind a button. The voice bar sits at the foot of the channel list and of every other page
   while connected, and in a strip at the top of an open channel or conversation; the voice channel's own page has the

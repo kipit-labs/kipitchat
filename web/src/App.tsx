@@ -26,6 +26,7 @@ import { useOnline } from "@/lib/online";
 import { pictureSrc } from "@/lib/picture";
 
 import { Layout } from "./features/layout/Layout";
+import { forgetOthers } from "./features/communities/lastChannel";
 import { clearDrafts } from "./features/messages/drafts";
 
 const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
@@ -74,6 +75,12 @@ function Screen() {
   }, [language]);
   // Signed out, or someone else signed in: nobody else sees what was being written.
   useEffect(() => clearDrafts, [auth.data?.user?.id]);
+  // Nor which channels they had open.
+  const known = !!auth.data;
+  const me = auth.data?.user?.id;
+  useEffect(() => {
+    if (known) forgetOthers(me);
+  }, [known, me]);
   // Opened offline (the shell kept by sw.js), the app starts once the connection is back.
   const { isError, refetch } = auth;
   useEffect(() => {

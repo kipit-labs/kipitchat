@@ -8,25 +8,29 @@ const channelLink = (page: Page, name: string) =>
 
 // Bo mentions Ana while she looks elsewhere: the rail, the channel list and the tab's title count it, on each of her
 // tabs. She opens the channel: the new messages are marked, and every tab of hers clears.
-test("mentions show until read, on every tab", async ({ page, account: _, bo }) => {
+test("mentions show until read, on every tab", async ({ page, account: _, bo, phone }) => {
   const { id, general } = await orchard(page, bo);
+  // Elsewhere: on a desktop another channel, one being always open there.
+  const plums = (await (await page.request.post("/api/channels", { data: { community_id: id, kind: "text", name: "plums" } })).json()).id;
+  const elsewhere = phone ? `/c/${id}` : `/c/${id}/${plums}`;
+  const orchardTitle = phone ? "Orchard · kipitchat" : "plums · Orchard · kipitchat";
   await say(page, general, "who's picking?"); // her own message: read up to it
   const other = await page.context().newPage();
   for (const p of [page, other]) {
-    await p.goto(`/c/${id}`);
+    await p.goto(elsewhere);
     await expect(channelLink(p, "general")).toBeVisible();
   }
   await say(bo, general, "the apples are in");
   for (const p of [page, other]) {
     await expect(railLink(p, "Orchard, unread")).toBeVisible();
     await expect(channelLink(p, "general, unread")).toBeVisible();
-    await expect(p).toHaveTitle(/^• Orchard · kipitchat$/);
+    await expect(p).toHaveTitle(`• ${orchardTitle}`);
   }
   await say(bo, general, "@Ana bring a basket");
   for (const p of [page, other]) {
     await expect(railLink(p, "Orchard, 1 mention")).toBeVisible();
     await expect(channelLink(p, "general, 1 mention")).toBeVisible();
-    await expect(p).toHaveTitle(/^\(1\) Orchard · kipitchat$/);
+    await expect(p).toHaveTitle(`(1) ${orchardTitle}`);
   }
 
   await channelLink(page, "general, 1 mention").click();
@@ -36,13 +40,13 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo }) 
   // Read there, read here: her other tab clears without a reload.
   await expect(railLink(other, "Orchard")).toBeVisible();
   await expect(channelLink(other, "general")).toBeVisible();
-  await expect(other).toHaveTitle("Orchard · kipitchat");
+  await expect(other).toHaveTitle(orchardTitle);
 
   // While she reads the channel, what comes in is read at once.
   await say(bo, general, "@Ana thanks");
   await expect(page.getByRole("list", { name: "Messages in #general" }).getByRole("listitem").filter({ hasText: "thanks" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0]).toMatchObject({ unread: false, mentions: 0 });
-  await expect(other).toHaveTitle("Orchard · kipitchat");
+  await expect(other).toHaveTitle(orchardTitle);
 });
 
 // Bo's messages count as read once the end of the list shows, not before: not when Ana opens the channel at an older
