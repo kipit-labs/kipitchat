@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Hash, Lock, MessagesSquare, SearchX, ServerCrash, Settings, Users, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowLeft, Hash, Lock, MessagesSquare, SearchX, ServerCrash, Settings, UserPlus, Users, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -28,6 +28,7 @@ import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
 import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { InvitePeople } from "./InvitePeople";
 import { channelToOpen, keepChannel, type Opened } from "./lastChannel";
 
 const channelLink =
@@ -137,6 +138,11 @@ export function Community() {
           <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
             {c.name}
           </h1>
+          {manages(c.role) && (
+            <InvitePeople community={c}>
+              <InviteButton />
+            </InvitePeople>
+          )}
           <CommunityNotify community={c} />
           <Tip content={t("community.settings")}>
             <Button asChild size="icon-sm" variant="ghost">
@@ -227,6 +233,17 @@ export function Community() {
   );
 }
 
+function InviteButton(props: ComponentProps<"button">) {
+  const { t } = useTranslation();
+  return (
+    <Tip content={t("invites.people")}>
+      <Button size="icon-sm" variant="ghost" aria-label={t("invites.people")} {...props}>
+        <UserPlus />
+      </Button>
+    </Tip>
+  );
+}
+
 /** A text channel of the community's, where admins delete anyone's messages and mention everyone. */
 function CommunityText({ community, channel }: { community: CommunityWithChannels; channel: Channel }) {
   const { t } = useTranslation();
@@ -239,6 +256,14 @@ function CommunityText({ community, channel }: { community: CommunityWithChannel
         empty: t("messages.emptyDescription", { channel: channel.name }),
         composer: t("messages.composer", { channel: channel.name }),
       }}
+      whenEmpty={
+        manages(community.role) &&
+        members?.length === 1 && (
+          <InvitePeople community={community}>
+            <Button>{t("invites.people")}</Button>
+          </InvitePeople>
+        )
+      }
       mayDelete={manages(community.role)}
       everyone={(author) => manages(members?.find((m) => m.user_id === author)?.role)}
     />

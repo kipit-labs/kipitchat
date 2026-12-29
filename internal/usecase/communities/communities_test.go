@@ -204,11 +204,17 @@ func TestInvites(t *testing.T) {
 	}
 
 	// Signed out, the link tells the community and its size.
-	p, err := s.Preview(ctx, i.Code)
+	p, err := s.Preview(ctx, "", i.Code)
 	if err != nil || p.Name != "Club" || p.Members != 3 {
 		t.Fatalf("preview = %+v, %v", p, err)
 	}
-	_, err = s.Preview(ctx, "nope")
+	if p, err := s.Preview(ctx, "mem", i.Code); err != nil || p.CommunityID != id {
+		t.Fatalf("a member's preview = %+v, %v", p, err)
+	}
+	if p, err := s.Preview(ctx, "out", i.Code); err != nil || p.CommunityID != "" {
+		t.Fatalf("an outsider's preview = %+v, %v", p, err)
+	}
+	_, err = s.Preview(ctx, "", "nope")
 	is(t, "preview no invite", err, ErrInvalidInvite)
 
 	// Joining twice gives the community, the use not counted; a used-up invite lets no one else in.
@@ -228,12 +234,12 @@ func TestInvites(t *testing.T) {
 	is(t, "admin revokes", s.RevokeInvite(ctx, "adm", id, j.Code), nil)
 	_, err = s.Join(ctx, "newer", j.Code)
 	is(t, "revoked", err, ErrInvalidInvite)
-	_, err = s.Preview(ctx, j.Code)
+	_, err = s.Preview(ctx, "", j.Code)
 	is(t, "preview revoked", err, ErrInvalidInvite)
 
 	k, _ := s.CreateInvite(ctx, "adm", id, InviteLimits{})
 	repo.err = errors.New("disk full")
-	_, err = s.Preview(ctx, k.Code)
+	_, err = s.Preview(ctx, "", k.Code)
 	is(t, "store fails", err, repo.err)
 }
 

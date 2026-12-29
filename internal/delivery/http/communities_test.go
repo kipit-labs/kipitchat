@@ -57,6 +57,12 @@ func TestCommunityRoutes(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"name":"Club","members":1`) {
 		t.Errorf("preview = %s", w.Body)
 	}
+	if strings.Contains(w.Body.String(), "community_id") {
+		t.Errorf("the preview tells someone signed out the community's id: %s", w.Body)
+	}
+	if w = do(a, "GET", "/api/invites/"+i.Code, "", ana, ""); !strings.Contains(w.Body.String(), `"community_id":"`+c.ID+`"`) {
+		t.Errorf("a member's preview = %s", w.Body)
+	}
 	expect("preview no invite", do(a, "GET", "/api/invites/nope", "", "", ""), http.StatusNotFound, "community_invite_invalid")
 	expect("join signed out", do(a, "POST", "/api/invites/"+i.Code, "", "", ""), http.StatusUnauthorized, "signed_out")
 	expect("join", do(a, "POST", "/api/invites/"+i.Code, "", bo, ""), http.StatusOK, "")

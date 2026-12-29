@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { MessagesSquare, Plus } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +9,7 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { badge, unreadStatus, useUnreads } from "@/features/messages/unreads";
 
-import { communitiesApi, initials, keys } from "./api";
+import { communitiesApi, initials, keys, useCommunities } from "./api";
 import { NameDialog } from "./NameDialog";
 
 /** What a rail link shows of a community, or of the messages: in the app's colour when it is the open one. */
@@ -19,7 +19,7 @@ const tile =
 /** The communities on the rail, in the order joined, each with its unread badge, and the button making one. */
 export function CommunityRail() {
   const { t } = useTranslation();
-  const list = useQuery({ queryKey: keys.communities, queryFn: communitiesApi.list });
+  const list = useCommunities();
   const unreads = useUnreads().data;
   // The community whose channel is open: its link opens the same one again, so Back would stay there.
   const open = /^\/c\/([^/]+)\/(?!settings$)/.exec(useLocation().pathname)?.[1];

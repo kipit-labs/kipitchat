@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MessagesSquare, SearchX, UserPlus } from "lucide-react";
+import { ArrowLeft, MessagesSquare, SearchX, Sprout, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, useParams } from "react-router";
@@ -15,6 +15,7 @@ import { BlockButton, useNotJoined } from "@kipit-labs/social";
 import { useFriendsOn } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { pictureSrc } from "@/lib/picture";
+import { useCommunities } from "@/features/communities/api";
 import { CreateCommunity } from "@/features/communities/Rail";
 import { FriendsLink } from "@/features/friends/Friends";
 import { friendPath } from "@/features/friends/link";
@@ -39,6 +40,8 @@ export function Directs() {
   const open = q.data?.find((d) => d.channel_id === channel && channel);
   const name = open && (open.name || t("messages.deletedUser"));
   usePageTitle(name ?? "");
+  // Neither a friend nor a community yet: how to start, over the list on phones, beside it from lg.
+  const fresh = useCommunities().data?.length === 0 && q.data?.length === 0;
 
   const aside = !!(channel || person);
   return (
@@ -66,6 +69,8 @@ export function Directs() {
             <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>
           ) : q.data.length ? (
             <List directs={q.data} />
+          ) : fresh ? (
+            <Start className="lg:hidden" />
           ) : (
             <NoFriend />
           )}
@@ -79,7 +84,7 @@ export function Directs() {
         ) : open ? (
           <Conversation key={open.channel_id} direct={open} name={name!} />
         ) : (
-          <Nothing gone={!!channel} loading={!!channel && q.isPending} />
+          <Nothing gone={!!channel} loading={!!channel && q.isPending} fresh={fresh} />
         )}
       </section>
     </div>
@@ -120,6 +125,30 @@ function List({ directs }: { directs: Direct[] }) {
         );
       })}
     </ul>
+  );
+}
+
+/** How to start, with no friend and no community: an invite link, a community of one's own, a friend. */
+function Start({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  const friends = useFriendsOn();
+  return (
+    <EmptyState
+      className={className}
+      icon={Sprout}
+      title={t("start.title")}
+      description={t(friends ? "start.description" : "start.descriptionNoFriends")}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <CreateCommunity trigger={<Button>{t("communities.create")}</Button>} />
+          {friends && (
+            <Button asChild variant="outline">
+              <Link to="/friends">{t("friends.addTitle")}</Link>
+            </Button>
+          )}
+        </div>
+      }
+    />
   );
 }
 
@@ -219,10 +248,10 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
   );
 }
 
-/** No conversation open, or one that isn't yours or is gone. */
-function Nothing({ gone, loading }: { gone: boolean; loading: boolean }) {
+/** No conversation open, or one that isn't yours or is gone; how to start for who has nothing yet (fresh). */
+function Nothing({ gone, loading, fresh }: { gone: boolean; loading: boolean; fresh: boolean }) {
   const { t } = useTranslation();
-  const title = t(gone ? "directs.notFound" : "directs.noneOpen");
+  const title = t(gone ? "directs.notFound" : fresh ? "start.title" : "directs.noneOpen");
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
@@ -235,11 +264,15 @@ function Nothing({ gone, loading }: { gone: boolean; loading: boolean }) {
         <Loading className="flex-1 items-center" />
       ) : (
         <div className="flex flex-1 items-center justify-center p-6">
-          <EmptyState
-            icon={gone ? SearchX : MessagesSquare}
-            title={title}
-            description={t(gone ? "directs.notFoundDescription" : "directs.noneOpenDescription")}
-          />
+          {fresh && !gone ? (
+            <Start />
+          ) : (
+            <EmptyState
+              icon={gone ? SearchX : MessagesSquare}
+              title={title}
+              description={t(gone ? "directs.notFoundDescription" : "directs.noneOpenDescription")}
+            />
+          )}
         </div>
       )}
     </>

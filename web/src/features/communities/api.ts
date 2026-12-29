@@ -15,7 +15,8 @@ export type CommunityWithChannels = Community & { channels: Channel[] };
 export type Member = { user_id: string; name: string; picture?: string; role: Role; joined_at: string; added?: boolean };
 export type Ban = { user_id: string; name: string; picture?: string; reason: string; created_at: string };
 export type Invite = { code: string; created_by: string; max_uses: number; uses: number; expires_at: string | null; created_at: string };
-export type Preview = { name: string; members: number };
+/** community_id is told to its members only. */
+export type Preview = { name: string; members: number; community_id?: string };
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 const c = (id: string) => `/communities/${encodeURIComponent(id)}`;
@@ -59,6 +60,12 @@ export const keys = {
   invites: (id: string) => ["community", id, "invites"] as const,
 };
 
+/** The communities you are in, in the order joined. */
+export const useCommunities = () => useQuery({ queryKey: keys.communities, queryFn: communitiesApi.list });
+
+/** What an invite leads to; me is who asks, as it tells its members more. */
+export const invitePreview = (code: string, me = "") => ({ queryKey: ["invite", code, me], queryFn: () => communitiesApi.preview(code) });
+
 /** The community with its channels and your role, shared by its pages. */
 export const useCommunity = (id: string) => useQuery({ queryKey: keys.community(id), queryFn: () => communitiesApi.get(id) });
 
@@ -93,6 +100,15 @@ export function useMembers(id: string, channel?: Channel) {
     select: (members) => sortMembers(members, i18n.language),
   });
 }
+
+const day = 24 * 3600 * 1000;
+
+/** The limits of a link made to share at once: a week, for anyone. */
+export const weekInvite = { max_uses: 0, expires_in: (7 * day) / 1000 };
+
+/** Of the live invites, one of me's to share again: for anyone, and good for a day at least. */
+export const linkToShare = (live: Invite[], me: string, now: number) =>
+  live.find((i) => i.created_by === me && !i.max_uses && (!i.expires_at || Date.parse(i.expires_at) - now > day));
 
 /** The link people join through. */
 export const inviteLink = (code: string) => `${location.origin}/i/${code}`;

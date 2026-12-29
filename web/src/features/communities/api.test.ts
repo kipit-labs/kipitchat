@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { grantable, initials, manages, outranks, sortMembers, type Member, type Role } from "./api";
+import { grantable, initials, linkToShare, manages, outranks, sortMembers, type Invite, type Member, type Role } from "./api";
 
 describe("communities rules", () => {
   it("lets only admins and the owner manage", () => {
@@ -33,5 +33,14 @@ describe("communities rules", () => {
     const m = (name: string, role: Role): Member => ({ user_id: name, name, role, joined_at: "" });
     const sorted = sortMembers([m("eve", "member"), m("Émile", "member"), m("Zoé", "admin"), m("adam", "member"), m("Ana", "owner")], "fr");
     expect(sorted.map((x) => x.name)).toEqual(["Ana", "Zoé", "adam", "Émile", "eve"]);
+  });
+
+  it("shares a link of one's own again, for anyone and with a day left at least", () => {
+    const now = Date.parse("2026-01-10T12:00:00Z");
+    const link = (code: string, more: Partial<Invite>): Invite => ({ code, created_by: "me", max_uses: 0, uses: 3, expires_at: null, created_at: "", ...more });
+    const others = [link("theirs", { created_by: "bo" }), link("once", { max_uses: 1 }), link("ending", { expires_at: "2026-01-11T11:00:00Z" })];
+    expect(linkToShare(others, "me", now)).toBeUndefined();
+    expect(linkToShare([...others, link("week", { expires_at: "2026-01-12T12:00:00Z" })], "me", now)?.code).toBe("week");
+    expect(linkToShare([...others, link("ever", {})], "me", now)?.code).toBe("ever");
   });
 });

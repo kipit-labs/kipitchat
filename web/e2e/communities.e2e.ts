@@ -253,7 +253,7 @@ test("people join through an invite link, and the owner manages them", async ({ 
   await expect(bo.getByRole("navigation", { name: "Channels" })).toBeVisible();
 });
 
-// An invite link opened signed out leads to the sign-in, which stays on the invite once signed in.
+// An invite link opened signed out says what it is and leads to the sign-in, which stays on the invite once signed in.
 test("an invite link opened signed out comes back after signing in", async ({ page, account, bo }) => {
   await createCommunity(bo, "Go club");
   await openSettings(bo);
@@ -264,6 +264,7 @@ test("an invite link opened signed out comes back after signing in", async ({ pa
 
   await page.context().clearCookies();
   await page.goto(path);
+  await page.getByRole("button", { name: "Sign in to join" }).click();
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await page.getByLabel("Email").fill(account.email);
   await page.getByLabel("Password").fill(PASSWORD);

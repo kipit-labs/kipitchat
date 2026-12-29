@@ -100,7 +100,7 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	if s.Web != nil { // the API's own tests run without it
 		a.mountHome(mux, s)
 	}
-	a.mountCommunities(mux, s.Communities, s.Channels)
+	a.mountCommunities(mux, s)
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)
 	a.mountGIFs(mux, s.GIFs)
