@@ -4,7 +4,8 @@
     "retry": "Réessayer",
     "save": "Enregistrer",
     "cancel": "Annuler",
-    "delete": "Supprimer"
+    "delete": "Supprimer",
+    "loading": "Chargement"
   },
   "nav": {
     "main": "Principal",
@@ -61,6 +62,8 @@
     "notFound": "Communauté introuvable",
     "notFoundDescription": "Elle n'existe pas, ou vous n'en faites pas partie.",
     "open": "Ouvrir {{name}}",
+    "removed": "Vous n'êtes plus dans {{name}}",
+    "removedDescription": "On vous en a fait sortir, ou elle a été supprimée.",
     "failed": "Impossible d'ouvrir la communauté",
     "settings": "Réglages de la communauté",
     "channels": "Salons",
@@ -174,6 +177,8 @@
     "deleteTitle": "Supprimer {{name}} ?",
     "deleteDescription": "Le salon disparaît pour tout le monde. C'est définitif.",
     "none": "Aucun salon pour l'instant.",
+    "notFound": "Salon introuvable",
+    "notFoundDescription": "Il a été supprimé, ou ne vous est pas ouvert.",
     "private": "Privé",
     "makePrivate": "Salon privé",
     "privateHint": "Seuls le propriétaire, les admins et les membres que vous ajoutez le voient.",
@@ -221,7 +226,13 @@
   "members": {
     "you": "Vous",
     "actions": "Actions pour {{name}}",
-    "done": "C'est fait",
+    "done": {
+      "admin": "{{name}} est maintenant admin",
+      "member": "{{name}} est maintenant membre",
+      "owner": "La communauté appartient maintenant à {{name}}",
+      "kick": "Vous avez expulsé {{name}}",
+      "ban": "Vous avez banni {{name}}"
+    },
     "make": {
       "admin": "Nommer admin",
       "member": "Rendre membre",

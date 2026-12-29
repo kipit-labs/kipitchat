@@ -59,7 +59,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
         : action === "kick"
           ? communitiesApi.removeMember(c.id, member.user_id)
           : communitiesApi.ban(c.id, member.user_id),
-    onSuccess: () => toast.success(t("members.done")),
+    onSuccess: (_, { action, member, role }) => toast.success(t(`members.done.${action === "role" ? role! : action}`, { name: member.name })),
     onSettled: refresh,
   });
   const run = ({ action, member }: Confirm) =>

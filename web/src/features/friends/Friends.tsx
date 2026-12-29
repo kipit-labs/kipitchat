@@ -38,7 +38,7 @@ export function Friends() {
       </Page>
     );
   return (
-    <Page>
+    <Page back={person ? "/friends" : "/"}>
       <PageHeader title={t("friends.title")} className="mb-6" />
       <div className="space-y-4">
         <AddFriend key={person} link={person} />

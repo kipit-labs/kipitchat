@@ -31,8 +31,13 @@ export function CommunitySettings() {
   const { community: id = "" } = useParams();
   const q = useCommunity(id);
   usePageTitle(q.data && `${t("community.settings")} · ${q.data.name}`);
-  if (q.isPending) return <Loading className="flex-1 items-center" />;
-  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} retry={() => void q.refetch()} />;
+  if (q.isPending)
+    return (
+      <Page back={`/c/${id}`}>
+        <Loading />
+      </Page>
+    );
+  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} name={q.data?.name} retry={() => void q.refetch()} />;
   const c = q.data;
   return (
     <Page back={`/c/${c.id}`}>

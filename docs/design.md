@@ -30,13 +30,19 @@ Two layouts from one app, chosen by width.
   which has them. A community opens on the channel last open there on this device, else on its first text channel; the
   address is replaced, so Back leaves the community. localStorage keeps those channels' ids for the person signed in
   only, and forgets them at sign-out.
+- **Tablet (from 768 px)** — the desktop's rail, channel list and channel side by side; the members in a dialog behind
+  their button. Below, the phone's.
 - **Phone (390×844 first)** — one column at a time: communities and channels on the first screen, a channel full
   screen, members behind a button. The voice bar sits at the foot of the channel list and of every other page
   while connected, and in a strip at the top of an open channel or conversation; the voice channel's own page has the
-  controls, push-to-talk a wide button to hold.
+  controls, push-to-talk a wide button to hold. Any other page has the way back over it, always in reach, which leads one
+  level up (an admin page to People, a community's settings to its channels).
+- **What went away** — a community you were taken out of while it was open says so, by its name; an address to a channel
+  that is gone or isn't for you, and an invite that stopped working, say it too, each with a way out. A community loads
+  with its columns in place.
 - **Home (`/`)** — your private messages, the communities staying on the rail: the way to the friends page, then the
   conversations, the latest first, with how many messages wait (on the rail too), then the friends without one. From
-  1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
+  768 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
   leads to adding one; without kipitid, it says why there is none and leads to making a community. With no community
   either, it says how to start: an invite link, a community of one's own, a friend. A conversation's
   header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
@@ -69,7 +75,7 @@ Two layouts from one app, chosen by width.
   else yet: a link ready to copy, one of theirs that lasts a day more at least, else a new one for a week, for anyone;
   other limits are in the settings. Opened signed out, a link says which community it leads to before the sign-in; to a
   member, that they are in it already, with the way there.
-- **Community settings** — name, icon, channels (add, rename, reorder, delete, who is in the private ones), members and roles, invite links.
+- **Community settings** — name, icon, channels (add, rename, reorder within text and voice as the list shows them, delete, who is in the private ones), members and roles, invite links.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
   what the server takes as talking, and hearing yourself. The switch of the app's sounds is there too.

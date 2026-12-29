@@ -12,7 +12,7 @@ test("a private channel shows to those added to it alone", async ({ page, accoun
   await add.getByRole("checkbox", { name: "Private channel" }).click();
   await add.getByRole("button", { name: "Add channel" }).click();
   await expect(add).toBeHidden();
-  const row = page.getByRole("list", { name: "Channels" }).getByRole("listitem").filter({ hasText: "den" });
+  const row = page.getByRole("list", { name: "Text channels" }).getByRole("listitem").filter({ hasText: "den" });
   await expect(row.getByRole("img", { name: "Private" })).toBeVisible();
   const { channels } = await (await page.request.get(`/api/communities/${id}`)).json();
   const den = channels.find((c: { name: string }) => c.name === "den").id;
@@ -20,7 +20,7 @@ test("a private channel shows to those added to it alone", async ({ page, accoun
 
   // Kept out: its address leads nowhere, and the list goes without it.
   await bo.goto(`/c/${id}/${den}`);
-  await expect(bo.getByRole("heading", { name: "Aucun salon ouvert", level: 2 })).toBeAttached();
+  await expect(bo.getByRole("heading", { name: "Salon introuvable", level: 2 })).toBeAttached();
   await bo.goto(`/c/${id}`);
   const list = bo.getByRole("navigation", { name: "Salons" });
   await expect(list.getByRole("link", { name: "general" })).toBeVisible();

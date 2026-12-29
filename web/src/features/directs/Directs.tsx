@@ -31,7 +31,7 @@ import { VoiceBar } from "@/features/voice/Voice";
 import { directsApi, directsKey, directWith, useDirects, type Direct } from "./api";
 
 /**
- * Home: your private conversations and friends, the open conversation beside them from lg. On phones the list alone, a
+ * Home: your private conversations and friends, the open conversation beside them from md. On phones the list alone, a
  * conversation opening full screen with its way back.
  */
 export function Directs() {
@@ -41,13 +41,13 @@ export function Directs() {
   const open = q.data?.find((d) => d.channel_id === channel && channel);
   const name = open && (open.name || t("messages.deletedUser"));
   usePageTitle(name ?? "");
-  // Neither a friend nor a community yet: how to start, over the list on phones, beside it from lg.
+  // Neither a friend nor a community yet: how to start, over the list on phones, beside it from md.
   const fresh = useCommunities().data?.length === 0 && q.data?.length === 0;
 
   const aside = !!(channel || person);
   return (
     <div className="flex min-h-0 flex-1">
-      <section aria-labelledby="directs-title" className={`${aside ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}>
+      <section aria-labelledby="directs-title" className={`${aside ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col md:w-60 md:border-r`}>
         <header className="flex h-12 shrink-0 items-center border-b px-4">
           <h1 id="directs-title" className="truncate font-heading font-semibold">
             {t("directs.title")}
@@ -71,14 +71,14 @@ export function Directs() {
           ) : q.data.length ? (
             <List directs={q.data} />
           ) : fresh ? (
-            <Start className="lg:hidden" />
+            <Start className="md:hidden" />
           ) : (
             <NoFriend />
           )}
         </div>
         <VoiceBar />
       </section>
-      <section aria-labelledby="channel-title" className={`${aside ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+      <section aria-labelledby="channel-title" className={`${aside ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
         <VoiceBar strip />
         {person ? (
           <Open key={person} person={person} />
@@ -199,7 +199,7 @@ function Open({ person }: { person: string }) {
 function Back() {
   const { t } = useTranslation();
   return (
-    <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
+    <Button asChild size="icon-sm" variant="ghost" className="md:hidden">
       <Link to="/" aria-label={t("directs.back")}>
         <ArrowLeft />
       </Link>
@@ -225,7 +225,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
   else if (!direct.friends) closed = t(direct.user_id ? "directs.notFriends" : "directs.deleted", { name });
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:px-4">
         <Back />
         <PersonAvatar person={{ id: direct.user_id || "deleted", name }} src={pictureSrc(direct.user_id, direct.picture)} aria-hidden className="size-6" />
         <h2 id="channel-title" className="flex-1 truncate font-semibold">
@@ -257,7 +257,7 @@ function Nothing({ gone, loading, fresh }: { gone: boolean; loading: boolean; fr
   const title = t(gone ? "directs.notFound" : fresh ? "start.title" : "directs.noneOpen");
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:px-4">
         <Back />
         <h2 id="channel-title" className="flex-1 truncate font-semibold">
           {!loading && title}

@@ -1,6 +1,6 @@
 import { ADMIN, expect, home, mainNav, orchard, say, signInAtProvider, test } from "./fixtures";
 
-// From 1024px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
+// From 768px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
 test("the shell shows the columns the screen has room for", async ({ page, account: _, phone }) => {
   const conversation = page.getByRole("heading", { name: "Welcome to kipitchat", level: 2 });
