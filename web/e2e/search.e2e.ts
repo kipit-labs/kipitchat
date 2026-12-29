@@ -59,6 +59,20 @@ test("a message found opens in its channel, however old, and the newest are one 
   await expect(bo.getByText("This message was deleted")).toBeVisible();
 });
 
+// A message found at the end of a channel, a reply here, opens with the page where it was: only the list scrolls.
+test("a message found at the end leaves the page in place", async ({ page, account: _, bo }) => {
+  const { id, plums, apples } = await joinArchive(page, bo);
+  const unique = crypto.randomUUID().replaceAll("-", "");
+  const last = (await (await page.request.get(`/api/channels/${plums}/messages`)).json()).at(-1).id;
+  const reply = { nonce: unique, body: `jam ${unique}`, reply_to: last };
+  expect((await page.request.post(`/api/channels/${plums}/messages`, { data: reply })).ok()).toBeTruthy();
+  await bo.goto(`/c/${id}/${apples}`);
+  await search(bo, unique);
+  await results(bo).click();
+  await expect(bo.getByRole("list", { name: "Messages in #plums" }).getByRole("listitem").filter({ hasText: unique })).toBeFocused();
+  await expect(bo.getByRole("heading", { name: "plums", level: 2 })).toBeInViewport();
+});
+
 test("a search shows older results on request, and folds those of someone blocked", async ({ admin, bo }) => {
   const { id, apples } = await joinArchive(bo);
   await bo.goto(`/c/${id}/${apples}`);
