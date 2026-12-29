@@ -23,12 +23,15 @@ func (k *caller) open(t *testing.T, n int) *sfutest.Screen {
 	return sc
 }
 
-// share has k share its screen, playing.
+// share has k share its screen, playing, and waits until it does: another's frame could overtake its own.
 func (k *caller) share(t *testing.T) *sfutest.Screen {
 	t.Helper()
 	sc := k.open(t, 1)
 	k.s.send(`{"t":"screen.share","d":{"n":1}}`)
 	sc.Play(500)
+	for p := (participant{}); !p.Sharing || p.UserID != k.id; {
+		_ = json.Unmarshal(k.until(t, ws.VoiceState).D, &p)
+	}
 	return sc
 }
 
