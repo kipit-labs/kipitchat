@@ -172,6 +172,7 @@
     "privateHint": "Only the owner, the admins and the members you add see it.",
     "people": "Who is in {{name}}",
     "peopleHint": "The owner and the admins always are.",
+    "adminAdded": "Admin, and added here: stays in when no longer an admin.",
     "noPeople": "No other member to add yet."
   },
   "invites": {

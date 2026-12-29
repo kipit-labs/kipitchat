@@ -71,6 +71,11 @@ Two layouts from one app, chosen by width.
   add themselves), and by the members an admin adds. Made private from the start: none turns public later, which would
   show its past to everyone. To anyone else, an instance admin included, it is `not_found`, and nothing they read, hear
   or are pushed names it. Taken out of it, or no longer an admin, someone is out at once, their call too.
+  What they saved just before stands, and the others are told of it. An admin who was also added stays in once demoted:
+  who is in the channel, in the settings, lists them and says so.
+- **Known and accepted for now:** whoever inherits a community, its owner's account gone, sees its private channels and
+  their past as any owner does. `screens_full`, the limit being the whole server's, can hint that a screen is shared
+  somewhere the person isn't.
 
 ### Messages
 - Send, edit (author), delete (author, or an admin), reply to a message. Body up to 4000 characters.
@@ -427,10 +432,10 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `bans` | community_id, user_id, banned_by, reason | |
 | `community_invites` | code, community_id, created_by, max_uses, uses, expires_at, revoked_at | the link is the credential; revoked for good when its maker stops being an admin |
 | `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position, private | |
-| `channel_people` | channel_id, community_id, user_id | the members added to a private channel; a foreign key to `members`, so whoever leaves the community leaves them; its owner and admins aren't written there |
+| `channel_people` | channel_id, community_id, user_id | the members added to a private channel; a foreign key to `members`, so whoever leaves the community leaves them; its owner and admins are in without a row, and one who has one stays in without their role |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, only the owner, the admins and `channel_people` for a private one, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
-| `messages` | channel_id, author_id, nonce, body, gif, picture, file, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; a delete keeps the row with an empty body, no gif, no picture and no file, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, gif, picture, file, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, channel_id, nonce), the sender's idempotency key in the channel: across them, it told whether another still exists; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; a delete keeps the row with an empty body, no gif, no picture and no file, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `previews` | message_id, preview, picture_id, due_at | a message's link preview as JSON `{url, site, title, text, picture, picture_id}`, until due_at; its picture's file is under picture_id; goes with its message, by a trigger when that is only emptied (see Link previews) |
 | `loose_pictures` | id, due_at | pictures and files to remove from due_at on: written by triggers on `messages`, and before one is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
@@ -468,7 +473,7 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/search?in=&q=&before=` | member of the community or conversation `in`: the 25 newest messages with the words of `q`, or the 25 before message `before`; `invalid_search` with no word or over 100 characters; 30 a minute a person |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
-| POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
+| POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent there before (a resend after a dropped network); the server makes the id |
 | POST | `/api/channels/{id}/pictures` | member: a form of `message`, that JSON with no gif, then `picture`, the file; answers as sending a message does |
 | GET | `/api/channels/{id}/pictures/{msg}` | member: the message's picture, from the disk or S3 |
 | POST | `/api/channels/{id}/files` | member: the same with `file`, any file with its name, up to `KIPITCHAT_MAX_FILE_MB` |
