@@ -62,7 +62,7 @@ export function Directs() {
           <FriendsLink />
           {q.isPending ? (
             <Loading />
-          ) : q.isError ? (
+          ) : q.isLoadingError ? (
             <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>
           ) : q.data.length ? (
             <List directs={q.data} />

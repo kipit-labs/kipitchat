@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Hash, MessagesSquare, SearchX, Settings, Users, Volume2 } from "lucide-react";
+import { ArrowLeft, Hash, MessagesSquare, SearchX, ServerCrash, Settings, Users, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useParams } from "react-router";
@@ -27,7 +27,7 @@ import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
-import { keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
 
 const channelLink =
   "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
@@ -46,11 +46,32 @@ function useWide() {
   );
 }
 
+/** What shows in place of a community that has nothing loaded, or is gone. */
+export function CommunityFailed({ error, retry }: { error: Error; retry: () => void }) {
+  const { t } = useTranslation();
+  if (isGone(error)) return <CommunityGone />;
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center p-6">
+      <h1 className="sr-only">{t("community.failed")}</h1>
+      <EmptyState
+        icon={ServerCrash}
+        title={t("community.failed")}
+        description={errorMessage(error)}
+        action={
+          <Button variant="outline" onClick={retry}>
+            {t("common.retry")}
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
 /**
  * What a community the user can't see shows: not found, whatever the reason (never in it, kicked, banned, deleted).
  * Their list of communities is refreshed, so the rail drops it.
  */
-export function CommunityGone() {
+function CommunityGone() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   useEffect(() => {
@@ -90,7 +111,7 @@ export function Community() {
   usePageTitle(name && `${channel ? `${channel.name} · ` : ""}${name}`);
 
   if (q.isPending) return <Loading className="flex-1 items-center" />;
-  if (q.isError) return <CommunityGone />;
+  if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} retry={() => void q.refetch()} />;
   const c = q.data;
   return (
     <div className="flex min-h-0 flex-1">
@@ -278,7 +299,7 @@ function MemberLink({ id, children }: { id: string; children: ReactNode }) {
 export function MemberList({ id }: { id: string }) {
   const { t } = useTranslation();
   const q = useMembers(id);
-  if (q.isError) return <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
+  if (q.isLoadingError) return <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
   if (!q.data) return <Loading />;
   return (
     <ul aria-label={t("home.members")} className="space-y-3">

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { request } from "@/lib/api";
+import { ApiError, request } from "@/lib/api";
 import type { NotifyLevel } from "@/features/messages/unreads";
 
 export type Role = "owner" | "admin" | "member";
@@ -56,6 +56,9 @@ export const keys = {
 
 /** The community with its channels and your role, shared by its pages. */
 export const useCommunity = (id: string) => useQuery({ queryKey: keys.community(id), queryFn: () => communitiesApi.get(id) });
+
+/** Whether the server says there is no such community for the user: any other error passes, and what is loaded stays. */
+export const isGone = (error: Error | null) => error instanceof ApiError && error.status === 404;
 
 /** Whether role may manage the community (channels, invites, members). */
 export const manages = (role?: Role) => role === "owner" || role === "admin";

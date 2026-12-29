@@ -79,7 +79,8 @@ function Screen() {
 
   const offline = !online && !auth.data;
   if (auth.isPending && !offline) return <Loading className="min-h-svh items-center" />;
-  if (auth.isError || !auth.data)
+  // A check that fails later (the server restarting) leaves the app, a call and a draft in it as they are.
+  if (!auth.data)
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 text-center">
         <p role={offline ? "status" : undefined}>{t(offline ? "errors.offline" : "errors.network")}</p>
