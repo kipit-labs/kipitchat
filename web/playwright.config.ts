@@ -1,10 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E_PORT moves the servers when 8097 is taken (another checkout running its tests); the sign-in, GIF and mail ones follow. Not
+// E2E_PORT moves the servers when 8097 is taken (another checkout running its tests); the sign-in, GIF, linked site and mail ones follow. Not
 // kipitfit's (8092), kipitrek's (8091) nor kipitid's (8093), whose suites may run at the same time.
 const port = Number(process.env.E2E_PORT ?? 8097);
 export const OIDC_PORT = port - 5400;
 const GIF_PORT = port - 5300;
+/** A site to link to (e2e/site.mjs), at the one local address the server may read. */
+export const SITE = `127.0.0.1:${port - 5200}`;
 export const SETUP_TOKEN = "e2e-setup-token";
 /** A second kipitchat, sending email (to e2e/mail.mjs, which keeps it in MAILBOX), for what goes by a mailed link. */
 export const MAIL_APP = `http://localhost:${OIDC_PORT + 1}`;
@@ -46,6 +48,7 @@ export default defineConfig({
     { command: `exec node e2e/oidc.mjs ${OIDC_PORT} http://localhost:${port}`, port: OIDC_PORT, reuseExistingServer: false },
     // A fake KLIPY (e2e/gifs.mjs) for the GIF picker: the server proxies it, browsers never reach it.
     { command: `exec node e2e/gifs.mjs ${GIF_PORT}`, port: GIF_PORT, reuseExistingServer: false },
+    { command: `exec node e2e/site.mjs ${port - 5200}`, port: port - 5200, reuseExistingServer: false },
     {
       command: "rm -rf e2e-data && exec ../bin/kipitchat",
       url: `http://localhost:${port}/api/health`,
@@ -66,6 +69,8 @@ export default defineConfig({
         KIPITCHAT_SECRET_KEY: "e2e-secret-key-0123456789abcdef0123456789",
         KIPITCHAT_GIF_API_KEY: "e2e-gif-key",
         KIPITCHAT_GIF_API_URL: `http://localhost:${GIF_PORT}`,
+        KIPITCHAT_LINK_PREVIEWS: "true",
+        KIPITCHAT_LINK_PREVIEW_TEST_ADDR: SITE,
         // Each test's browsers send an address of their own (e2e/fixtures.ts).
         KIPITCHAT_REAL_IP_HEADER: "X-Real-IP",
         KIPITCHAT_TRUSTED_PROXIES: "127.0.0.1,::1",

@@ -367,6 +367,11 @@
     "remove": "Retirer le fichier",
     "download": "Télécharger {{name}}, {{size}}"
   },
+  "previews": {
+    "of": "Aperçu de {{site}}",
+    "remove": "Retirer l'aperçu",
+    "removeFailed": "Impossible de retirer l'aperçu"
+  },
   "gifs": {
     "gif": "GIF",
     "open": "Envoyer un GIF",

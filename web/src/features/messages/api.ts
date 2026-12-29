@@ -11,6 +11,8 @@ export type Reply = { id: string; author_id: string; author_name: string; author
 export type FileData = { name: string; size: number };
 /** A person's emoji on a message. */
 export type Reaction = { emoji: string; user_id: string; name: string };
+/** What the page of a message's link says of itself; picture_id names its picture's file. */
+export type Preview = { url: string; site: string; title: string; text: string; picture: Picture | null; picture_id: string };
 export type Message = {
   id: string;
   channel_id: string;
@@ -25,6 +27,7 @@ export type Message = {
   gif: Gif | null;
   picture: Picture | null;
   file: FileData | null;
+  preview: Preview | null;
   reply_to: Reply | null;
   /** Oldest first; none is left out. */
   reactions?: Reaction[];
@@ -65,6 +68,7 @@ export const messagesApi = {
   edit: (channel: string, id: string, body: string) => request<Message>(`${path(channel)}/${id}`, json("PATCH", { body })),
   react: (channel: string, id: string, emoji: string, on: boolean) =>
     request<void>(`${path(channel)}/${id}/reactions/${encodeURIComponent(emoji)}`, { method: on ? "PUT" : "DELETE" }),
+  removePreview: (channel: string, id: string) => request<void>(`${path(channel)}/${id}/preview`, { method: "DELETE" }),
   remove: (channel: string, id: string) => request<void>(`${path(channel)}/${id}`, { method: "DELETE" }),
 };
 
@@ -135,11 +139,15 @@ function mapMessages(data: Pages | undefined, f: (m: Message) => Message | null)
   };
 }
 
-/** data with m in place of its old self, and the replies to it showing its new start. Its reactions stay: their own frames change them. */
+/** data with m in place of its old self, and the replies to it showing its new start. Its reactions stay: their own frames change them.
+ * So does its preview when m, read before it came, has the same text. */
 export const updateMessage = (data: Pages | undefined, m: Message) =>
   mapMessages(data, (o) =>
-    o.id === m.id ? { ...m, reactions: o.reactions } : o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, body: [...m.body].slice(0, PREVIEW).join("") } } : o,
+    o.id === m.id ? { ...m, reactions: o.reactions, preview: m.preview ?? (o.body === m.body ? o.preview : null) } : o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, body: [...m.body].slice(0, PREVIEW).join("") } } : o,
   );
+
+/** data with the preview of message id, or without for null. */
+export const setPreview = (data: Pages | undefined, id: string, preview: Preview | null) => mapMessages(data, (o) => (o.id === id ? { ...o, preview } : o));
 
 /** data with r on message id, or off it: what it was already changes nothing. */
 export const react = (data: Pages | undefined, id: string, r: Reaction, on: boolean) =>
