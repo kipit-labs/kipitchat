@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -32,7 +33,7 @@ func newFixture() *fixture {
 		"d1": {ID: "d1", Kind: domain.ChannelText},
 	}, directs: map[string][2]string{"d1": {"ana", "bo"}}, members: map[string]bool{"c1/ana": true, "c1/bo": true, "c2/cy": true}}
 	f := &fixture{sfu: newFakeSFU(), st: st, ev: &events{}}
-	f.s = NewService(f.sfu, st, communities.NewService(st), directs.NewService(st), f.ev.Events())
+	f.s = NewService(f.sfu, st, communities.NewService(st), directs.NewService(st), 2, f.ev.Events())
 	return f
 }
 
@@ -42,14 +43,32 @@ type tab struct {
 	mu     sync.Mutex
 	offers []string
 	ends   []error
+	// screens are what it was told of its screens: "share offer", "watch end: <error>"
+	screens []string
 }
 
 func newTab(id, user string) *tab {
 	t := &tab{}
 	t.Client = Client{ID: id, User: user, Name: user,
-		Offer: func(sdp string) { t.mu.Lock(); t.offers = append(t.offers, sdp); t.mu.Unlock() },
-		Ended: func(err error) { t.mu.Lock(); t.ends = append(t.ends, err); t.mu.Unlock() }}
+		Offer:       func(sdp string) { t.mu.Lock(); t.offers = append(t.offers, sdp); t.mu.Unlock() },
+		Ended:       func(err error) { t.mu.Lock(); t.ends = append(t.ends, err); t.mu.Unlock() },
+		ScreenOffer: func(side Side, sdp string) { t.heard(string(side) + " " + sdp) },
+		ScreenEnded: func(side Side, err error) { t.heard(fmt.Sprintf("%s end: %v", side, err)) }}
 	return t
+}
+
+func (t *tab) heard(what string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.screens = append(t.screens, what)
+}
+
+// told is what the tab was told of its screens since last asked.
+func (t *tab) told() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	defer func() { t.screens = nil }()
+	return strings.Join(t.screens, ", ")
 }
 
 func (t *tab) ended() []error {

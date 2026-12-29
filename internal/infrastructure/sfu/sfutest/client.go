@@ -43,15 +43,7 @@ func New(networks ...webrtc.NetworkType) (*Client, error) {
 	if err := m.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: sdp.AudioLevelURI}, webrtc.RTPCodecTypeAudio); err != nil {
 		return nil, err
 	}
-	se := webrtc.SettingEngine{LoggerFactory: &logging.DefaultLoggerFactory{DefaultLogLevel: logging.LogLevelDisabled, Writer: io.Discard}}
-	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
-	se.SetNetworkTypes(networks)
-	// From the loopback only, as a phone has a candidate or two: every address of a test machine would make it check
-	// dozens of paths.
-	se.SetIncludeLoopbackCandidate(true)
-	se.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
-	pc, err := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se),
-		webrtc.WithInterceptorRegistry(&interceptor.Registry{})).NewPeerConnection(webrtc.Configuration{})
+	pc, err := connection(m, networks)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +68,20 @@ func New(networks ...webrtc.NetworkType) (*Client, error) {
 		}
 	})
 	return c, nil
+}
+
+// connection is a browser's, with m's codecs, on networks.
+func connection(m *webrtc.MediaEngine, networks []webrtc.NetworkType) (*webrtc.PeerConnection, error) {
+	se := webrtc.SettingEngine{LoggerFactory: &logging.DefaultLoggerFactory{DefaultLogLevel: logging.LogLevelDisabled, Writer: io.Discard}}
+	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
+	se.SetNetworkTypes(networks)
+	// From the loopback only, as a phone has a candidate or two: every address of a test machine would make it check
+	// dozens of paths.
+	se.SetIncludeLoopbackCandidate(true)
+	se.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
+	se.DisableSRTPReplayProtection(true) // a packet sent again is counted
+	return webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se),
+		webrtc.WithInterceptorRegistry(&interceptor.Registry{})).NewPeerConnection(webrtc.Configuration{})
 }
 
 // Answer answers the server's offer, sending the microphone the first time; the answer carries the client's
@@ -108,16 +114,21 @@ func (c *Client) Answer(offer string) (string, error) {
 			}
 		}()
 	}
-	answer, err := c.PC.CreateAnswer(nil)
+	return answer(c.PC)
+}
+
+// answer is pc's answer to the offer it has.
+func answer(pc *webrtc.PeerConnection) (string, error) {
+	a, err := pc.CreateAnswer(nil)
 	if err != nil {
 		return "", err
 	}
-	gathered := webrtc.GatheringCompletePromise(c.PC)
-	if err := c.PC.SetLocalDescription(answer); err != nil {
+	gathered := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(a); err != nil {
 		return "", err
 	}
 	<-gathered
-	return c.PC.LocalDescription().SDP, nil
+	return pc.LocalDescription().SDP, nil
 }
 
 // Send sends one 20 ms packet, loud or quiet.

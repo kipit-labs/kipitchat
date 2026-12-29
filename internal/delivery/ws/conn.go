@@ -153,11 +153,11 @@ func (c *conn) read(ctx context.Context) {
 			c.fail(errInvalidFrame)
 			continue
 		}
-		if int64(len(b)) > c.h.o.ReadLimit && f.T != VoiceAnswer { // only an SDP answer may be bigger
+		if int64(len(b)) > c.h.o.ReadLimit && f.T != VoiceAnswer && f.T != ScreenAnswer { // only an SDP answer may be bigger
 			c.close(websocket.StatusMessageTooBig, "frame too big")
 			continue // the read fails once the close is done
 		}
-		if strings.HasPrefix(f.T, "voice.") && c.h.o.Voice != nil {
+		if (strings.HasPrefix(f.T, "voice.") || strings.HasPrefix(f.T, "screen.")) && c.h.o.Voice != nil {
 			c.voice(ctx, f.T, f.D)
 			continue
 		}

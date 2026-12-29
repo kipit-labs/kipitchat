@@ -1,6 +1,6 @@
 // Package sfu is the voice SFU, on pion: each peer sends one Opus stream up, and it goes to the other peers of its room
 // as it came, never decoded. All peers share one UDP port and one TCP port (ICE muxes), the server always offers, and
-// only audio is negotiated.
+// only audio is negotiated. Screens go the same way, on connections of their own (screen.go).
 package sfu
 
 import (
@@ -51,6 +51,8 @@ type Config struct {
 	// host's addresses.
 	PublicIP string
 	Log      *slog.Logger
+	// ScreenKbps is the most a shared screen may send, in kbit/s (2500).
+	ScreenKbps int
 	// ConnectTimeout is how long a peer has to connect (15 s); NoMedia how long it may send no audio (30 s).
 	ConnectTimeout, NoMedia time.Duration
 }
@@ -69,6 +71,8 @@ type SFU struct {
 	mu    sync.Mutex
 	rooms map[string]*room
 	peers map[string]*peer
+
+	screens *screens
 }
 
 // room is the peers who hear each other.
@@ -108,6 +112,7 @@ type out struct {
 func New(c Config) (*SFU, error) {
 	c.ConnectTimeout = cmpOr(c.ConnectTimeout, 15*time.Second)
 	c.NoMedia = cmpOr(c.NoMedia, 30*time.Second)
+	c.ScreenKbps = cmpOr(c.ScreenKbps, 2500)
 	if c.Log == nil {
 		c.Log = slog.Default()
 	}
@@ -149,10 +154,15 @@ func New(c Config) (*SFU, error) {
 		local := localIP(ip.IsLoopback())
 		se.SetIPFilter(func(a net.IP) bool { return a.Equal(local) })
 	}
+	scr, err := newScreens(se)
+	if err != nil {
+		_, _ = udp.Close(), tcp.Close()
+		return nil, err
+	}
 	return &SFU{api: webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se),
 		// No interceptors: no NACKs nor reports for audio, and fewer goroutines per track.
 		webrtc.WithInterceptorRegistry(&interceptor.Registry{})), udp: udp, tcp: tcp, o: c, public: public(c.PublicIP),
-		rooms: map[string]*room{}, peers: map[string]*peer{}}, nil
+		rooms: map[string]*room{}, peers: map[string]*peer{}, screens: scr}, nil
 }
 
 // localIP is the host address the public one stands for: its first IPv4 that isn't a loopback, or the loopback.
@@ -199,6 +209,7 @@ func (s *SFU) Close() error {
 	for _, id := range ids {
 		s.Leave(id)
 	}
+	s.stopScreens()
 	return errors.Join(s.udp.Close(), s.tcp.Close())
 }
 
@@ -309,20 +320,28 @@ func (p *peer) negotiate() error {
 		p.again = true
 		return nil
 	}
-	offer, err := p.pc.CreateOffer(nil)
+	sdp, err := offer(p.pc)
+	if err == nil {
+		p.ev.Offer(sdp)
+	}
+	return err
+}
+
+// offer is pc's next offer, with the server's candidates: it sends none apart.
+func offer(pc *webrtc.PeerConnection) (string, error) {
+	o, err := pc.CreateOffer(nil)
 	if err != nil {
-		return err
+		return "", err
 	}
-	gathered := webrtc.GatheringCompletePromise(p.pc)
-	if err := p.pc.SetLocalDescription(offer); err != nil {
-		return err
+	gathered := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(o); err != nil {
+		return "", err
 	}
-	select { // the offer carries the server's candidates: it sends none apart
+	select {
 	case <-gathered:
 	case <-time.After(gatherWait):
 	}
-	p.ev.Offer(p.pc.LocalDescription().SDP)
-	return nil
+	return pc.LocalDescription().SDP, nil
 }
 
 func (s *SFU) peer(id string) (*peer, error) {
@@ -363,14 +382,18 @@ func (s *SFU) Candidate(id string, c domain.ICECandidate) error {
 	if err != nil {
 		return err
 	}
-	if p.candidates.Add(1) > maxCandidates || (s.public && !outside(c.Candidate)) {
-		return nil
+	s.addCandidate(p.pc, &p.candidates, c)
+	return nil
+}
+
+func (s *SFU) addCandidate(pc *webrtc.PeerConnection, had *atomic.Int32, c domain.ICECandidate) {
+	if had.Add(1) > maxCandidates || (s.public && !outside(c.Candidate)) {
+		return
 	}
-	if err := p.pc.AddICECandidate(webrtc.ICECandidateInit{Candidate: c.Candidate, SDPMid: c.SDPMid,
+	if err := pc.AddICECandidate(webrtc.ICECandidateInit{Candidate: c.Candidate, SDPMid: c.SDPMid,
 		SDPMLineIndex: c.SDPMLineIndex, UsernameFragment: c.UsernameFragment}); err != nil {
 		s.o.Log.Debug("sfu: candidate", "err", err)
 	}
-	return nil
 }
 
 // Mute sets what of p's is forwarded: nothing of its audio when muted, nothing to it when deafened.

@@ -51,6 +51,18 @@ const (
 	// VoiceState and VoiceLeft go to those in the channel, or a conversation's two: someone joining or changing, someone leaving.
 	VoiceState = "voice.state"
 	VoiceLeft  = "voice.left"
+
+	// Screen frames from a client, for the screen its call shares or watches: ScreenShare and ScreenWatch open them, the
+	// others name which by its side.
+	ScreenShare     = "screen.share"
+	ScreenWatch     = "screen.watch"
+	ScreenAnswer    = "screen.answer"
+	ScreenCandidate = "screen.candidate"
+	ScreenStop      = "screen.stop"
+	// ScreenOffer and ScreenEnd go to that client: the SFU's offer, and the screen ending without it asking, with a code
+	// unless whoever shared it stopped.
+	ScreenOffer = "screen.offer"
+	ScreenEnd   = "screen.end"
 )
 
 var (

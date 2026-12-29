@@ -101,6 +101,24 @@ func TestVoice(t *testing.T) {
 	}
 }
 
+func TestScreens(t *testing.T) {
+	if c, err := Load(); err != nil || c.MaxScreens != 4 || c.ScreenKbps != 2500 {
+		t.Errorf("defaults: %d %d %v", c.MaxScreens, c.ScreenKbps, err)
+	}
+	for _, bad := range []struct{ screens, kbps string }{{"-1", ""}, {"101", ""}, {"all", ""}, {"", "199"}, {"", "20001"}, {"", "fast"}} {
+		t.Setenv("KIPITCHAT_MAX_SCREENS", bad.screens)
+		t.Setenv("KIPITCHAT_SCREEN_KBPS", bad.kbps)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q screens at %q accepted", bad.screens, bad.kbps)
+		}
+	}
+	t.Setenv("KIPITCHAT_MAX_SCREENS", "0")
+	t.Setenv("KIPITCHAT_SCREEN_KBPS", "1000")
+	if c, err := Load(); err != nil || c.MaxScreens != 0 || c.ScreenKbps != 1000 {
+		t.Errorf("set: %d %d %v", c.MaxScreens, c.ScreenKbps, err)
+	}
+}
+
 // Admins need a second factor unless told "false": a typo keeps it on.
 func TestAdminMFA(t *testing.T) {
 	for set, want := range map[string]bool{"": true, "true": true, "off": true, "False": true, "false": false} {
