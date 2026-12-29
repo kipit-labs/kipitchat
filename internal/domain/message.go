@@ -59,6 +59,10 @@ type MessageRepository interface {
 	// Messages are the channel's that aren't deleted, oldest first: the limit newest before before ("" for the
 	// newest), or with after the limit oldest after it.
 	Messages(ctx context.Context, channelID, before, after string, limit int) ([]Message, error)
+	// SearchMessages are the messages of room (Room) whose text has every word of q, the last one maybe only begun,
+	// whatever their case and accents, newest first: limit of them, those sent before message before ("" for the newest).
+	// None when me isn't in room.
+	SearchMessages(ctx context.Context, me, room, q, before string, limit int) ([]Message, error)
 	// EditMessage has by, its author and a member of the community still, change its body and its mentions to those of
 	// mentioned still members: ErrNotFound otherwise, for a deleted message too. It returns who it newly mentions and
 	// who it no longer does.

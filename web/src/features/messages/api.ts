@@ -61,14 +61,22 @@ export const messagesApi = {
 
 export const messagesKey = (channel: string) => ["messages", channel] as const;
 
+/** The message each channel is to open at rather than at its newest, until it shows. */
+export const openAt = new Map<string, string>();
+
 /**
  * A channel's messages as a window of at most CAP: pages of PAGE going up (before) and down (after); past CAP the page
- * at the other end goes, and comes back from the server when scrolled to again.
+ * at the other end goes, and comes back from the server when scrolled to again. It starts at the newest, or at the
+ * message openAt has for the channel.
  */
 export const messagesQuery = (channel: string) =>
   infiniteQueryOptions({
     queryKey: messagesKey(channel),
-    queryFn: ({ pageParam }) => messagesApi.page(channel, pageParam),
+    queryFn: ({ pageParam }) => {
+      const at = !pageParam.before && !pageParam.after && openAt.get(channel);
+      // Ids are 26 characters: one more comes right after this message, and before any other.
+      return messagesApi.page(channel, at ? { before: `${at}0` } : pageParam);
+    },
     initialPageParam: {} as Param,
     getPreviousPageParam: (first: Page): Param | undefined =>
       first.older && first.messages.length ? { before: first.messages[0].id } : undefined,

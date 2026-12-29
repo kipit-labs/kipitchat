@@ -279,6 +279,7 @@ type messageRow struct {
 	CreatedAt time.Time
 	EditedAt  *time.Time
 	DeletedAt *time.Time
+	Seq       int64 `bun:"seq,scanonly"` // set by a trigger: its place in the search index
 	// From the channel, the authors and the message replied to.
 	CommunityID        string `bun:"community_id,scanonly"`
 	AuthorName         string `bun:"author_name,scanonly"`

@@ -22,6 +22,7 @@ import { errorMessage } from "@/lib/errors";
 import { pictureSrc } from "@/lib/picture";
 import { friendPath } from "@/features/friends/link";
 import { TextChannel } from "@/features/messages/Channel";
+import { SearchMessages } from "@/features/messages/Search";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
@@ -127,6 +128,7 @@ export function Community() {
           <h2 id="channel-title" className="flex-1 truncate font-semibold">
             {channel?.name ?? t("home.noChannel")}
           </h2>
+          <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
           {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
           <Tip content={t("home.members")}>
             <Button

@@ -3,6 +3,7 @@ package messages
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -145,6 +146,11 @@ func (f *fakeMessages) Messages(_ context.Context, channel, before, after string
 		return out[:min(limit, len(out))], f.err
 	}
 	return out[max(0, len(out)-limit):], f.err
+}
+
+// SearchMessages records what was asked, "me room q before limit", as a message's body.
+func (f *fakeMessages) SearchMessages(_ context.Context, me, room, q, before string, limit int) ([]domain.Message, error) {
+	return []domain.Message{{Body: fmt.Sprintf("%s %s %s %s %d", me, room, q, before, limit)}}, f.err
 }
 
 func (f *fakeMessages) EditMessage(_ context.Context, channel, id, by, body string, mentioned []string) (added, removed []string, err error) {

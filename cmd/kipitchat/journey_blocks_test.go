@@ -114,6 +114,16 @@ func TestBlockedReads(t *testing.T) {
 					}
 					return out
 				}},
+				{Name: "search", Names: true, Read: func(viewer, other string) (out string) {
+					var ms []message
+					want(t, "search", people[viewer].do("GET", "/api/search?q=hello&in="+club.ID, nil, &ms), http.StatusOK)
+					for _, m := range ms {
+						if m.AuthorID == other {
+							out += m.AuthorID + m.AuthorName + m.Body
+						}
+					}
+					return out
+				}},
 				{Name: "members", Names: true, Read: func(viewer, other string) (out string) {
 					var ms []domain.Member
 					want(t, "members", people[viewer].do("GET", "/api/communities/"+club.ID+"/members", nil, &ms), http.StatusOK)

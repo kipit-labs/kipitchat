@@ -22,6 +22,11 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		out, err := m.History(r.Context(), a.me(r), r.PathValue("id"), q.Get("before"), q.Get("after"))
 		a.reply(w, http.StatusOK, nonNil(out), err)
 	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		out, err := m.Search(r.Context(), a.me(r), q.Get("in"), q.Get("q"), q.Get("before"))
+		a.reply(w, http.StatusOK, nonNil(out), err)
+	})
 	send := func(w http.ResponseWriter, r *http.Request, in messages.Draft) {
 		out, created, err := m.Send(r.Context(), a.me(r), r.PathValue("id"), in)
 		status := http.StatusOK // sent before, with this nonce

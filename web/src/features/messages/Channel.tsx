@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { MessagesSquare } from "lucide-react";
+import { ArrowDown, MessagesSquare } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router";
+import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@kipit-labs/kipitidy/alert-dialog";
+import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { focusHeading } from "@kipit-labs/kipitidy/page-focus";
@@ -21,7 +24,7 @@ import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { parse, plain } from "@/lib/markdown";
 
-import { flatten, messagesApi, messagesKey, messagesQuery, removeMessage, type Message, type Pages } from "./api";
+import { flatten, messagesApi, messagesKey, messagesQuery, openAt, removeMessage, type Message, type Pages } from "./api";
 import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
@@ -38,7 +41,8 @@ const nobody = () => false;
 
 /**
  * A text channel, a community's or a private conversation: its messages, newest at the bottom and loading more either way as it scrolls (at most CAP held), what
- * is said in it read out politely, who is typing, and the composer, or why there is none (closed).
+ * is said in it read out politely, who is typing, and the composer, or why there is none (closed). ?m= in the address
+ * opens it at that message, however old, with a way back to the newest.
  */
 export function TextChannel({
   id: channel,
@@ -59,6 +63,11 @@ export function TextChannel({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useMe().id;
+  const navigate = useNavigate();
+  const { key: visit, pathname, search } = useLocation();
+  // The message to open at, until it shows: each visit to the address asks again, the same one too.
+  const named = new URLSearchParams(search).get("m");
+  const target = useRef({ visit: "", fetched: false });
   const q = useInfiniteQuery(messagesQuery(channel));
   const messages = useMemo(() => flatten(q.data), [q.data]);
   const [reply, setReply] = useState<Message | null>(null);
@@ -74,7 +83,7 @@ export function TextChannel({
   const box = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   const anchor = useRef<{ id: string; top: number } | null>(null);
-  const { hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
+  const { isSuccess, isFetching, hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
   useReading(channel, hasNextPage ? undefined : messages.at(-1)?.id);
   // The line over the first message that came, from someone else, since the channel was last read.
   const since = useNewSince(channel);
@@ -101,6 +110,38 @@ export function TextChannel({
     }
     onScroll(); // a short list doesn't scroll: it may need more at once
   }, [messages, onScroll]);
+  // Scrolls to a message, takes the focus there (screen readers read it) and flashes it; false when it isn't loaded.
+  const jump = (id: string, atOnce = false) => {
+    const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`);
+    if (!li) return false;
+    stick.current = false;
+    li.scrollIntoView({ block: "center", behavior: atOnce || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    li.focus({ preventScroll: true });
+    li.animate?.([{ backgroundColor: "color-mix(in oklch, var(--primary) 25%, transparent)" }, { backgroundColor: "transparent" }], {
+      duration: 1600,
+      easing: "ease-out",
+    });
+    return true;
+  };
+  // Shows the message the address names once it is loaded, fetching around it when it isn't.
+  useLayoutEffect(() => {
+    if (target.current.visit !== visit) {
+      target.current = { visit, fetched: false };
+      if (named) openAt.set(channel, named);
+      else openAt.delete(channel);
+    }
+    const to = openAt.get(channel);
+    if (!to || !isSuccess) return;
+    if (jump(to, true)) openAt.delete(channel);
+    else if (isFetching) return;
+    else if (!target.current.fetched) {
+      target.current.fetched = true;
+      void qc.resetQueries({ queryKey: messagesKey(channel) });
+    } else {
+      openAt.delete(channel);
+      toast.error(t("search.gone"));
+    }
+  }, [visit, named, messages, isSuccess, isFetching, qc, channel, t]);
 
   const remove = useMutation({
     mutationFn: (m: Message) => messagesApi.remove(channel, m.id),
@@ -108,18 +149,6 @@ export function TextChannel({
     onSuccess: (_, m) => qc.setQueryData<Pages>(messagesKey(channel), (d) => removeMessage(d, m.id)),
   });
   const loaded = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
-  // Scrolls to a message, takes the focus there (screen readers read it) and flashes it.
-  const jump = (id: string) => {
-    const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`);
-    if (!li) return;
-    stick.current = false;
-    li.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    li.focus({ preventScroll: true });
-    li.animate?.([{ backgroundColor: "color-mix(in oklch, var(--primary) 25%, transparent)" }, { backgroundColor: "transparent" }], {
-      duration: 1600,
-      easing: "ease-out",
-    });
-  };
   const actions: Actions = {
     jumpTo: (id) => (loaded.has(id) ? () => jump(id) : undefined),
     onReply: (m) => {
@@ -150,10 +179,12 @@ export function TextChannel({
       setEditing(m);
     }
   };
-  const sent = () => {
+  const newest = () => {
     stick.current = true;
-    // Written from far up: back to the newest, which has it.
-    if (hasNextPage) void qc.resetQueries({ queryKey: messagesKey(channel) });
+    if (!hasNextPage) return;
+    openAt.delete(channel);
+    void navigate(pathname, { replace: true }); // the address no longer names a message
+    void qc.resetQueries({ queryKey: messagesKey(channel) });
   };
 
   let list;
@@ -167,7 +198,7 @@ export function TextChannel({
     );
   else
     list = (
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {isFetchingPreviousPage && <Spinner className="mx-auto my-2" />}
         <ol
           ref={box}
@@ -194,6 +225,20 @@ export function TextChannel({
           ))}
         </ol>
         {isFetchingNextPage && <Spinner className="mx-auto my-2" />}
+        {hasNextPage && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md"
+            onClick={() => {
+              newest();
+              focusHeading(); // the button goes
+            }}
+          >
+            <ArrowDown data-icon="inline-start" />
+            {t("search.newest")}
+          </Button>
+        )}
       </div>
     );
 
@@ -211,7 +256,7 @@ export function TextChannel({
           editing={editing}
           input={input}
           onEditLast={editLast}
-          onSent={sent}
+          onSent={newest} // written from far up: the newest have it
           onDone={() => {
             setReply(null);
             setEditing(null);
