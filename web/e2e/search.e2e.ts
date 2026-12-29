@@ -74,6 +74,25 @@ test("a message found at the end leaves the page in place", async ({ page, accou
   await expect(bo.getByRole("heading", { name: "plums", level: 2 })).toBeInViewport();
 });
 
+// The message replied to is far above what is loaded: its quote loads around it.
+test("the quote of an old message leads to it", async ({ page, account: _, bo }) => {
+  const { id, plums } = await joinArchive(page, bo);
+  const path = `/api/channels/${plums}/messages`;
+  let old: { id: string; body: string }[] = await (await page.request.get(path)).json();
+  while (!old.some((m) => m.body === "line 21")) old = await (await page.request.get(`${path}?before=${old[0]!.id}`)).json();
+  const unique = crypto.randomUUID();
+  const data = { nonce: unique, body: unique, reply_to: old.find((m) => m.body === "line 21")!.id };
+  expect((await page.request.post(path, { data })).ok()).toBeTruthy();
+  await page.goto(`/c/${id}/${plums}`);
+  const list = page.getByRole("list", { name: "Messages in #plums" });
+  await list.getByRole("listitem").filter({ hasText: unique }).getByRole("button", { name: "In reply to Admin: line 21" }).click();
+  const original = list.getByRole("listitem").filter({ hasText: /line 21$/ });
+  await expect(original).toBeFocused();
+  await expect(original).toBeInViewport();
+  await page.getByRole("button", { name: /^Back to the newest/ }).click();
+  await expect(list.getByText(unique)).toBeInViewport();
+});
+
 test("a search shows older results on request, and folds those of someone blocked", async ({ admin, bo }) => {
   const { id, apples } = await joinArchive(bo);
   await bo.goto(`/c/${id}/${apples}`);

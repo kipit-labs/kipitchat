@@ -33,8 +33,8 @@ export type Actions = {
   onReacted: (m: Message) => void;
   /** The menu closed: moves the focus where its choice goes (the composer, a dialog); false to leave it on the button. */
   afterMenu: () => boolean;
-  /** Shows the message id, when it is loaded: undefined otherwise. */
-  jumpTo: (id: string) => (() => void) | undefined;
+  /** Shows the message id, loading it when it isn't. */
+  jumpTo: (id: string) => void;
 };
 
 /** The start of a body, as plain text: what tells a message's menu from the next one's. */
@@ -118,7 +118,7 @@ export function MessageItem({
       )}
       {(!blocked || open) && (
         <div className={`group ${row} rounded-md py-0.5 hover:bg-accent/40 focus-within:bg-accent/40 in-[li:focus]:bg-accent/60`}>
-          {m.reply_to && <Quote r={m.reply_to} blocked={quoteBlocked} jump={actions.jumpTo(m.reply_to.id)} />}
+          {m.reply_to && <Quote r={m.reply_to} blocked={quoteBlocked} jump={() => actions.jumpTo(m.reply_to!.id)} />}
           {head ? (
             <PersonAvatar person={{ id: m.author_id || "deleted", name }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="mt-0.5 size-8 lg:size-10" />
           ) : (
@@ -227,9 +227,9 @@ function Menu({
 
 /**
  * What a message replies to, above it: a curved line from the avatar column, the author's small avatar, name and the
- * start of their message on one line, or that it was deleted or is from someone you blocked. A button that shows the message when it is loaded.
+ * start of their message on one line, or that it was deleted or is from someone you blocked. A button that shows the message.
  */
-function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump?: () => void }) {
+function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump: () => void }) {
   const { t } = useTranslation();
   const name = r.author_name || t("messages.deletedUser");
   const text = r.gif ? t("gifs.gif") : inWords(t, r.picture, r.file, plain(parse(r.body)));
@@ -262,7 +262,7 @@ function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump?: () => 
       <span aria-hidden className="relative">
         <span className="absolute top-1/2 right-0 bottom-0 left-[calc(50%-1px)] -mr-1 rounded-tl-md border-t-2 border-l-2 border-border lg:-mr-3" />
       </span>
-      {jump && !r.deleted ? (
+      {!r.deleted ? (
         <button type="button" onClick={jump} className={`${line} rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring`}>
           {content}
         </button>

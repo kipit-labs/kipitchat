@@ -57,6 +57,13 @@ export const messagesApi = {
     const full = messages.length === PAGE;
     return { messages, older: p.after ? true : full, newer: p.after ? full : !!p.before };
   },
+  /** A page with message id in its middle, or where it was once deleted. */
+  around: async (channel: string, id: string): Promise<Page> => {
+    // Ids are 26 characters: one more comes right after this message, and before any other.
+    const [to, from] = await Promise.all([messagesApi.page(channel, { before: `${id}0` }), messagesApi.page(channel, { after: id })]);
+    const half = PAGE / 2;
+    return { messages: [...to.messages.slice(-half), ...from.messages.slice(0, half)], older: to.messages.length > half, newer: from.messages.length > half };
+  },
   send: (channel: string, m: { nonce: string; body: string; gif?: string; reply_to?: string }) => request<Message>(path(channel), json("POST", m)),
   /** Sends m with a picture or a file: in this order, the server reads m before it takes the file. */
   sendWith: (channel: string, m: { nonce: string; body: string; reply_to?: string }, a: Attached) => {
@@ -74,7 +81,7 @@ export const messagesApi = {
 
 export const messagesKey = (channel: string) => ["messages", channel] as const;
 
-/** The message each channel is to open at rather than at its newest, until it shows. */
+/** The message each channel is to open at rather than at its newest, until it shows: one named, or the last one read. */
 export const openAt = new Map<string, string>();
 
 /**
@@ -87,8 +94,7 @@ export const messagesQuery = (channel: string) =>
     queryKey: messagesKey(channel),
     queryFn: ({ pageParam }) => {
       const at = !pageParam.before && !pageParam.after && openAt.get(channel);
-      // Ids are 26 characters: one more comes right after this message, and before any other.
-      return messagesApi.page(channel, at ? { before: `${at}0` } : pageParam);
+      return at ? messagesApi.around(channel, at) : messagesApi.page(channel, pageParam);
     },
     initialPageParam: {} as Param,
     getPreviousPageParam: (first: Page): Param | undefined =>

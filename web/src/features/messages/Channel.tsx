@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, MessagesSquare } from "lucide-react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ import { inWords } from "./pictures";
 import { WhoReacted } from "./Reactions";
 import { tally } from "./tally";
 import { useNewSince, useReading } from "./reading";
+import { useUnreads } from "./unreads";
 
 /** How near an end of the list, in pixels, the next page loads. */
 const near = 600;
@@ -43,8 +44,8 @@ const nobody = () => false;
 
 /**
  * A text channel, a community's or a private conversation: its messages, newest at the bottom and loading more either way as it scrolls (at most CAP held), what
- * is said in it read out politely, who is typing, and the composer, or why there is none (closed). ?m= in the address
- * opens it at that message, however old, with a way back to the newest.
+ * is said in it read out politely, who is typing, and the composer, or why there is none (closed). It opens at the first
+ * message not read, or at the one ?m= in the address names, however old, with a way back to the newest.
  */
 export function TextChannel({
   id: channel,
@@ -69,8 +70,12 @@ export function TextChannel({
   const { key: visit, pathname, search } = useLocation();
   // The message to open at, until it shows: each visit to the address asks again, the same one too.
   const named = new URLSearchParams(search).get("m");
-  const target = useRef({ visit: "", fetched: false });
-  const q = useInfiniteQuery(messagesQuery(channel));
+  const target = useRef({ visit: "", fetched: false, unread: false });
+  // Whether the end shows: only then is what came read.
+  const [atEnd, setAtEnd] = useState(false);
+  // Where you left it is known first: the messages are fetched around it.
+  const known = !useUnreads().isPending;
+  const q = useInfiniteQuery({ ...messagesQuery(channel), enabled: known });
   const messages = useMemo(() => flatten(q.data), [q.data]);
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -87,14 +92,17 @@ export function TextChannel({
 
   const box = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
-  // Whether the end shows: only then is what came read.
-  const [atEnd, setAtEnd] = useState(false);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { isSuccess, isFetching, hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
   useReading(channel, atEnd ? messages.at(-1)?.id : undefined);
+  const { since, last, unread } = useNewSince(channel, messages.filter((m) => m.author_id === me).at(-1)?.id ?? "", atEnd);
+  const missed = (after: string) => messages.filter((m) => m.id > after && m.author_id !== me && !blocked(m));
+  /** Whether some of what came after message id is above what is loaded. */
+  const cutAbove = (id: string) => hasPreviousPage && !!messages[0] && messages[0].id > id;
   // The line over the first message that came, from someone else, since the channel was last read.
-  const since = useNewSince(channel);
-  const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me && !blocked(m))?.id : undefined;
+  const firstNew = since && !cutAbove(since) ? missed(since)[0]?.id : undefined;
+  const count = unread && last ? missed(last).length : 0;
+  const newestLabel = !unread || !last || (!count && !hasNextPage) ? t("search.newest") : !count ? t("unreads.newest") : hasNextPage || cutAbove(last) ? t("unreads.newestMore", { n: count }) : t("unreads.newestCount", { count });
   // Loads the next page at an end it is near; notes where it is, to stay there when pages come and go.
   const onScroll = useCallback(() => {
     const el = box.current;
@@ -105,8 +113,9 @@ export function TextChannel({
     const top = el.getBoundingClientRect().top;
     const first = [...el.querySelectorAll<HTMLElement>("li[data-id]")].find((li) => li.getBoundingClientRect().bottom > top);
     anchor.current = first ? { id: first.dataset.id!, top: first.getBoundingClientRect().top - top } : null;
-    if (el.scrollTop < near && hasPreviousPage && !isFetchingPreviousPage) void fetchPreviousPage();
-    else if (below < near && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    if (isFetchingPreviousPage || isFetchingNextPage) return; // one at a time: a fetch stops the other
+    if (el.scrollTop < near && hasPreviousPage) void fetchPreviousPage();
+    else if (below < near && hasNextPage) void fetchNextPage();
   }, [hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage]);
   useLayoutEffect(() => {
     const el = box.current;
@@ -117,7 +126,7 @@ export function TextChannel({
       if (li) el.scrollTop += li.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.top;
     }
     onScroll(); // a short list doesn't scroll: it may need more at once
-  }, [messages, onScroll]);
+  }, [messages, firstNew, onScroll]);
   // Scrolls to a message, takes the focus there (screen readers read it) and flashes it; false when it isn't loaded.
   const jump = (id: string, atOnce = false) => {
     const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`);
@@ -131,27 +140,43 @@ export function TextChannel({
     });
     return true;
   };
-  // Shows the message the address names once it is loaded, fetching around it when it isn't.
+  // Shows where the messages after id start, with a few before; false when they aren't loaded.
+  const leftAt = useEffectEvent((id: string) => {
+    if (cutAbove(id) || (hasNextPage && messages.at(-1)!.id <= id)) return false;
+    const line = box.current?.querySelector<HTMLElement>("[data-new]");
+    if (line) {
+      stick.current = false;
+      box.current!.scrollTop = line.offsetTop - box.current!.clientHeight / 4;
+    }
+    return true;
+  });
+  // Shows the message the address names, or where you left the channel as it opens, once it is loaded, fetching around it
+  // when it isn't.
   useLayoutEffect(() => {
+    if (!known) return;
     if (target.current.visit !== visit) {
-      target.current = { visit, fetched: false };
-      if (named) openAt.set(channel, named);
+      // Still opening when a community's address becomes its channel's.
+      const opening = !target.current.visit || (target.current.unread && openAt.has(channel));
+      const at = named || (opening && since);
+      target.current = { visit, fetched: false, unread: !named };
+      if (at) openAt.set(channel, at);
       else openAt.delete(channel);
     }
     const to = openAt.get(channel);
     if (!to || !isSuccess) return;
-    if (jump(to, true)) {
+    if (target.current.unread ? leftAt(to) : jump(to, true)) {
       openAt.delete(channel);
       onScroll(); // before what the end holds counts as read
     } else if (isFetching) return;
     else if (!target.current.fetched) {
       target.current.fetched = true;
+      setAtEnd(false);
       void qc.resetQueries({ queryKey: messagesKey(channel) });
     } else {
       openAt.delete(channel);
       toast.error(t("search.gone"));
     }
-  }, [visit, named, messages, isSuccess, isFetching, qc, channel, t, onScroll]);
+  }, [visit, named, known, since, messages, isSuccess, isFetching, qc, channel, t, onScroll]);
 
   const remove = useMutation({
     mutationFn: (m: Message) => messagesApi.remove(channel, m.id),
@@ -164,9 +189,10 @@ export function TextChannel({
     onSuccess: (_, { id, emoji, on }) => qc.setQueryData<Pages>(messagesKey(channel), (d) => react(d, id, { emoji, user_id: me, name: myName }, on)),
   });
   const reactedTo = messages.find((m) => m.id === reacted);
-  const loaded = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const actions: Actions = {
-    jumpTo: (id) => (loaded.has(id) ? () => jump(id) : undefined),
+    jumpTo: (id) => {
+      if (!jump(id)) void navigate(`${pathname}?m=${id}`, { replace: true });
+    },
     onReply: (m) => {
       leaves.current = "composer";
       setEditing(null);
@@ -260,7 +286,7 @@ export function TextChannel({
             }}
           >
             <ArrowDown data-icon="inline-start" />
-            {t("search.newest")}
+            {newestLabel}
           </Button>
         )}
       </div>
@@ -326,7 +352,7 @@ function NewLine() {
   const { t } = useTranslation();
   return (
     // an item of the list like the messages around it (a list holds only items), read out as its text
-    <li className="flex items-center gap-2 px-4 py-1 text-xs font-medium text-primary">
+    <li data-new className="flex items-center gap-2 px-4 py-1 text-xs font-medium text-primary">
       <span aria-hidden className="h-px flex-1 bg-primary" />
       <span>{t("unreads.new")}</span>
     </li>

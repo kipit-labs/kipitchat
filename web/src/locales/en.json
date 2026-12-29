@@ -397,6 +397,10 @@
   },
   "unreads": {
     "new": "New messages",
+    "newest": "Back to the newest (new messages)",
+    "newestMore": "Back to the newest ({{n}}+ new)",
+    "newestCount_one": "Back to the newest ({{count}} new)",
+    "newestCount_other": "Back to the newest ({{count}} new)",
     "unread": "unread",
     "mentions_one": "{{count}} mention",
     "mentions_other": "{{count}} mentions",
