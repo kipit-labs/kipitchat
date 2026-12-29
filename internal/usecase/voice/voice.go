@@ -44,10 +44,10 @@ type Client struct {
 	Offer func(sdp string)
 	// Ended tells the socket its call ended without it asking: why, as a coded error.
 	Ended func(err error)
-	// ScreenOffer and ScreenEnded are the same for the screen it shares, or watches; one watched may end for no fault, err
+	// ScreenOffer and ScreenEnded are the same for its screen n, shared or watched; one watched may end for no fault, err
 	// nil: it isn't shared anymore.
-	ScreenOffer func(side Side, sdp string)
-	ScreenEnded func(side Side, err error)
+	ScreenOffer func(n int, sdp string)
+	ScreenEnded func(n int, err error)
 }
 
 // Events tell those in a voice channel, online, what changes in it, and a conversation's two in its call.
@@ -67,8 +67,8 @@ type call struct {
 	peer   string
 	p      domain.Participant
 	joined time.Time
-	// share and watch are the SFU's ids of the screens it shares and watches, watched that of the one shared it watches.
-	share, watch, watched string
+	// share and watch are the screens it shares and watches.
+	share, watch screen
 }
 
 // Service keeps the calls.

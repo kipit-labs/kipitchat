@@ -44,11 +44,9 @@ func (c *conn) voice(ctx context.Context, t string, raw json.RawMessage) {
 			// A join refused ends the call it would have been, so the client knows which frame failed; and the one it was
 			// moving from, which the client lets go of then.
 			if err := v.Join(ctx, voice.Client{ID: c.id, User: c.user, Name: name, Picture: picture,
-				Offer: func(sdp string) { c.send(encode(VoiceOffer, map[string]string{"sdp": sdp})) },
-				Ended: ended,
-				ScreenOffer: func(side voice.Side, sdp string) {
-					c.send(encode(ScreenOffer, map[string]any{"side": side, "sdp": sdp}))
-				},
+				Offer:       func(sdp string) { c.send(encode(VoiceOffer, map[string]string{"sdp": sdp})) },
+				Ended:       ended,
+				ScreenOffer: func(n int, sdp string) { c.send(encode(ScreenOffer, map[string]any{"n": n, "sdp": sdp})) },
 				ScreenEnded: c.screenEnded,
 			}, d.ChannelID); err != nil {
 				v.Leave(c.id)
@@ -91,7 +89,7 @@ func (c *conn) voice(ctx context.Context, t string, raw json.RawMessage) {
 func (c *conn) screen(t string, raw json.RawMessage) error {
 	v := c.h.o.Voice
 	var d struct {
-		Side   voice.Side
+		N      int
 		UserID string `json:"user_id"`
 		SDP    string
 		domain.ICECandidate
@@ -101,38 +99,30 @@ func (c *conn) screen(t string, raw json.RawMessage) error {
 	}
 	switch t {
 	case ScreenShare:
-		if err := v.Share(c.id); err != nil {
-			c.screenEnded(voice.Shared, err)
+		if err := v.Share(c.id, d.N); err != nil {
+			c.screenEnded(d.N, err)
 		}
-		return nil
 	case ScreenWatch:
-		if err := v.Watch(c.id, d.UserID); err != nil {
-			c.screenEnded(voice.Watched, err)
+		if err := v.Watch(c.id, d.N, d.UserID); err != nil {
+			c.screenEnded(d.N, err)
 		}
-		return nil
-	}
-	if d.Side != voice.Shared && d.Side != voice.Watched {
+	case ScreenAnswer:
+		return v.AnswerScreen(c.id, d.N, d.SDP)
+	case ScreenCandidate:
+		return v.ScreenCandidate(c.id, d.N, d.ICECandidate)
+	case ScreenStop:
+		v.StopScreen(c.id, d.N)
+	default:
 		return errInvalidFrame
 	}
-	switch t {
-	case ScreenAnswer:
-		return v.AnswerScreen(c.id, d.Side, d.SDP)
-	case ScreenCandidate:
-		return v.ScreenCandidate(c.id, d.Side, d.ICECandidate)
-	case ScreenStop:
-		v.StopScreen(c.id, d.Side)
-		return nil
-	}
-	return errInvalidFrame
+	return nil
 }
 
-func (c *conn) screenEnded(side voice.Side, err error) {
-	d := struct {
-		Side voice.Side `json:"side"`
-		codedError
-	}{Side: side}
+func (c *conn) screenEnded(n int, err error) {
+	d := map[string]any{"n": n}
 	if err != nil {
-		d.codedError = c.coded(err)
+		e := c.coded(err)
+		d["code"], d["params"] = e.Code, e.Params
 	}
 	c.send(encode(ScreenEnd, d))
 }
