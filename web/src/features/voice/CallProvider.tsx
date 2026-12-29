@@ -20,12 +20,6 @@ import { CallContext, ScreensContext } from "./useCall";
 export function CallProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const socket = useSocket();
-  const [call] = useState(
-    // No STUN nor TURN server: the SFU's address is a host candidate (docs/design.md, Voice).
-    () => new Call({ send: (t, d) => socket?.send(t, d), microphone, peer: () => new RTCPeerConnection() }),
-  );
-  useCues(call);
-  useEffect(unlockSounds, []);
   const [screens] = useState(
     () =>
       new Screens({
@@ -35,9 +29,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
         failed: (code) => toast.error(code === "no_screen" ? t("screen.noScreen") : errorMessage(new ApiError(0, t("errors.generic"), code))),
       }),
   );
-  // The server ends the screens with the call, and a call that joins again starts without.
+  const [call] = useState(
+    // No STUN nor TURN server: the SFU's address is a host candidate (docs/design.md, Voice).
+    () =>
+      new Call({
+        send: (t, d) => socket?.send(t, d),
+        microphone,
+        // The server ends the screens with the call, and one joined again starts without; a drop that comes back keeps them.
+        peer: () => {
+          screens.close();
+          return new RTCPeerConnection();
+        },
+      }),
+  );
+  useCues(call);
+  useEffect(unlockSounds, []);
   useEffect(() => {
-    const off = call.subscribe(() => call.get().status !== "connected" && screens.close());
+    const off = call.subscribe(() => !call.get().channel && screens.close());
     return () => void off();
   }, [call, screens]);
   useEffect(() => {

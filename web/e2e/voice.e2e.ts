@@ -228,6 +228,13 @@ test.describe("voice", () => {
 
     await watch.click();
     await expect.poll(() => screen.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 15_000 }).toBeGreaterThan(300);
+    // A drop that comes back by itself leaves the screen shared, and watched.
+    await page.evaluate(() => dispatchEvent(new Event("offline")));
+    await expect(share).toBeDisabled();
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await expect(share).toBeEnabled();
+    await expect(share).toHaveAttribute("aria-pressed", "true");
+    await expect(screen).toBeVisible();
     await page.getByRole("button", { name: "Stop sharing" }).click();
     await expect(screen).toHaveCount(0);
     await expect(watch).toHaveCount(0);
