@@ -17,7 +17,7 @@ One Go binary with SQLite and the React app embedded, in the spirit of Discord, 
 desktops. One instance holds many communities. Invite-only unless you open registration, English and French.
 
 **Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
-profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
+profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels, private ones too),
 messages (send, with a picture or not, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
 small markdown, history and search), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
@@ -237,7 +237,7 @@ internal/
   domain/                  entities, repository ports, coded errors
   usecase/users/           kipitchat's own profile rules (name, language)
   usecase/communities/     communities, members and roles, kicks, bans, invite links
-  usecase/channels/        a community's channels
+  usecase/channels/        a community's channels, and who is in the private ones
   usecase/directs/         private conversations: between friends, who may write
   usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing, mentions, unreads
   usecase/push/            Web Push of messages: subscriptions, the queue and its workers
@@ -250,7 +250,7 @@ internal/
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
-  delivery/ws/             the WebSocket hub: sockets per person, events to a community's members or a conversation's two, typing, voice signalling
+  delivery/ws/             the WebSocket hub: sockets per person, events to those in a channel or a community, typing, voice signalling
   config/                  KIPITCHAT_* settings
 web/                       React app (src/features/<area>, src/lib), the home page (src/home); web/embed.go embeds web/dist
 ```
@@ -259,7 +259,8 @@ web/                       React app (src/features/<area>, src/lib), the home pa
 
 JSON over HTTP with a session cookie (`kipitchat_session`, `__Host-kipitchat_session` over HTTPS). Mutations from
 another origin are refused. In the Auth column, member, admin and owner are roles in the community: anyone else,
-banned and kicked people included, gets `404 not_found` for it, and a member short of the role `403 not_allowed`. Errors answer `{"error": "...", "code": "...", "params": {...}}`; the app shows
+banned and kicked people included, gets `404 not_found` for it, and a member short of the role `403 not_allowed`. A
+private channel is `404 not_found` for a member not in it. Errors answer `{"error": "...", "code": "...", "params": {...}}`; the app shows
 `errors.<code>` from its catalogs.
 
 | Method | Path | Auth | Does |
@@ -276,7 +277,7 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | POST | `/api/kipitid/poke` | none | Connected to kipitid: kipitid saying its people changed; `202`, and kipitchat pulls. |
 | GET | `/api/communities` | session | Your communities, in the order you joined, each with your `role`. |
 | POST | `/api/communities` | session | `{name}` (1 to 100 characters): a community you own, with a first text channel, `general`. |
-| GET | `/api/communities/{id}` | member | The community, your `role` and its `channels` in order. |
+| GET | `/api/communities/{id}` | member | The community, your `role` and the `channels` you are in, in order. |
 | PATCH | `/api/communities/{id}` | admin | `{name}`. |
 | DELETE | `/api/communities/{id}` | owner | Deletes it with its channels, members, bans and invites. |
 | GET | `/api/communities/{id}/members` | member | The members: the owner, the admins, then the others, by name. |
@@ -288,13 +289,15 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | DELETE | `/api/communities/{id}/invites/{code}` | admin | Revokes it. |
 | GET | `/api/invites/{code}` | none | The invite link's preview: `{name, members}`; `community_invite_invalid` once used up, expired or revoked; `too_many_attempts` after 30 codes that don't exist from one network in 15 minutes. |
 | POST | `/api/invites/{code}` | session | Joins (`banned_from_community` for a banned person); a member already lands in it without using the invite. 10 tries an hour per person (`rate_limited`). |
-| POST | `/api/channels` | admin | `{community_id, kind, name}`: `kind` `text` or `voice`; added last. |
+| POST | `/api/channels` | admin | `{community_id, kind, name, private?}`: `kind` `text` or `voice`; added last. A `private` one is seen by the owner, the admins and the members added to it. |
 | PATCH DELETE | `/api/channels/{id}` | admin | `{name}`; or deletes it. |
+| GET | `/api/channels/{id}/members` | member | Who is in the channel, as the community's members. |
+| PUT DELETE | `/api/channels/{id}/members/{user}` | admin | Adds a member of the community to a private channel, or takes them out of it, their call there too; the owner and the admins are always in it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
 | GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]`; `picture`, here and wherever a person shows, is its version, left out without one. |
 | PUT | `/api/directs/{user}` | session | Your conversation with a friend, made when there is none (`not_friends` for anyone else). Its `channel_id` takes the `/api/channels/{id}/…` message routes below; writing there needs you to be friends still. |
 | GET | `/api/directs/voice` | session | Who is in the calls of your private conversations, as below; `ringing` is who calls and has no answer yet. |
-| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
+| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels you are in: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | POST | `/api/channels/{id}/pictures` | member | Sends a message with a picture: a `multipart/form-data` of `message`, the JSON above without `gif` and whose `body` may be empty, then `picture`, the file. JPEG, PNG, WebP or GIF (`invalid_picture`), 10 MB (`picture_too_big`), 50 megapixels and 12 000 pixels a side (`picture_too_large`) at most; 30 per 10 minutes besides the messages' limits. Answers as above. |
