@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -242,9 +241,6 @@ func TestJourneyPrivateScreens(t *testing.T) {
 	a.heard(t, b.id, 5)
 	a.heard(t, c.id, 5)
 	b.share(t)
-	for p := (struct{ Sharing bool }{}); !p.Sharing; {
-		_ = json.Unmarshal(a.until(t, ws.VoiceState).D, &p)
-	}
 	byA, byC := a.watch(t, b.id), c.watch(t, b.id)
 	sees(t, byA, 20)
 	sees(t, byC, 20)
