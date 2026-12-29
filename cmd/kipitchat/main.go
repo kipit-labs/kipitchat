@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/linkpreview"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/pictures"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
@@ -293,7 +295,6 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		log.Info("pictures and files in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
 	}
 	ms := messages.NewService(st, st, st, cs, ds, gs, store, st, cfg.MaxFile)
-	go ms.Run(ctx, log)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {
 		return wired{}, err
@@ -324,6 +325,15 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		Typing:   ms.Typing,
 		Voice:    calls,
 		Log:      log})
+	if cfg.LinkPreviews {
+		var own []netip.Addr // a container's host: not on its own interfaces
+		if ip, err := netip.ParseAddr(cfg.PublicIP); err == nil {
+			own = append(own, ip)
+		}
+		ms.PreviewLinks(linkpreview.New(own, cfg.LinkPreviewTestAddr), func(m domain.Message, p domain.Preview) { hub.Preview(ctx, m, &p) })
+		log.Info("link previews on: the server reads the pages people link to")
+	}
+	go ms.Run(ctx, log) // once the hub is there, for it to tell
 	pushes = push.NewService(push.Options{Subs: st, Settings: st, Sender: sender, Secrets: opts.Secrets, AppURL: cfg.AppURL,
 		ExternalOnly: cfg.LocalLoginOff, Log: log, Watching: hub.Watching})
 	go pushes.Run(ctx)

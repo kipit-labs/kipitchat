@@ -23,9 +23,11 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
 		ColumnExpr("r.gif IS NOT NULL AS reply_gif, r.picture IS NOT NULL AS reply_has_picture, coalesce(r.file ->> 'name', '') AS reply_file").
+		ColumnExpr("coalesce(pv.preview, '') AS preview").
 		ColumnExpr(reactionsOf).
 		Join("JOIN channels AS ch ON ch.id = msg.channel_id").
 		Join("LEFT JOIN users AS u ON u.id = msg.author_id").
+		Join("LEFT JOIN previews AS pv ON pv.message_id = msg.id").
 		Join("LEFT JOIN messages AS r ON r.id = msg.reply_to").
 		Join("LEFT JOIN users AS ru ON ru.id = r.author_id")
 }

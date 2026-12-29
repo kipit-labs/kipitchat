@@ -181,6 +181,26 @@ func (f *fakeMessages) DeleteMessage(_ context.Context, channel, id, by string) 
 	return removed, f.err
 }
 
+func (f *fakeMessages) SavePreview(_ context.Context, m domain.Message, p domain.Preview, _ time.Time) error {
+	i := f.find(m.ChannelID, m.ID)
+	if i < 0 || f.msgs[i].Body != m.Body {
+		return domain.ErrNotFound
+	}
+	f.msgs[i].Preview = &p
+	return f.err
+}
+
+func (f *fakeMessages) RemovePreview(_ context.Context, channel, id, _ string) error {
+	i := f.find(channel, id)
+	if i < 0 || f.msgs[i].Preview == nil {
+		return domain.ErrNotFound
+	}
+	f.msgs[i].Preview = nil
+	return f.err
+}
+
+func (f *fakeMessages) DropPreviews(context.Context) error { return f.err }
+
 func (f *fakeMessages) reaction(channel, id, by, emoji string) (i, at int) {
 	if i = f.find(channel, id); i < 0 {
 		return i, -1

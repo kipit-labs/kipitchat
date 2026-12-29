@@ -23,6 +23,8 @@ type Message struct {
 	GIF     *GIF     `json:"gif"`
 	Picture *Picture `json:"picture"`
 	File    *File    `json:"file"`
+	// Preview is of the page its first link leads to, nil without one.
+	Preview *Preview `json:"preview"`
 	ReplyTo *Reply   `json:"reply_to"`
 	// Reactions are oldest first.
 	Reactions []Reaction `json:"reactions,omitempty"`
@@ -33,6 +35,8 @@ type Message struct {
 	// people its mention counts change for. Their own business: never sent to the others.
 	Mentioned   []string `json:"-"`
 	Unmentioned []string `json:"-"`
+	// Link is the link the write that returns the message gave it, to preview; "" when it has none, or had it already.
+	Link string `json:"-"`
 }
 
 // Reaction is a person's emoji on a message: one of each at most.
@@ -61,6 +65,7 @@ type Reply struct {
 // MessageRepository keeps the messages. Each call names the channel, and who asks: a message of another channel is not
 // found, nor is one of a channel they aren't in.
 type MessageRepository interface {
+	PreviewRepository
 	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members who didn't block its author, whom it
 	// returns, and read by its author; ErrConflict when its author already sent one with its nonce, ErrNotFound when they are no longer in the channel. The file it holds
 	// is its own from then on: ErrNotFound when it was to be removed already (PictureRepository).

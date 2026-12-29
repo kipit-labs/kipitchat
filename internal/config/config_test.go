@@ -143,6 +143,24 @@ func TestMaxFile(t *testing.T) {
 	}
 }
 
+// The server reads the pages people link to only when told "true".
+func TestLinkPreviews(t *testing.T) {
+	for set, want := range map[string]bool{"": false, "yes": false, "true": true} {
+		t.Setenv("KIPITCHAT_LINK_PREVIEWS", set)
+		if c, err := Load(); err != nil || c.LinkPreviews != want || c.LinkPreviewTestAddr.IsValid() {
+			t.Errorf("%q: %v, %v", set, c.LinkPreviews, err)
+		}
+	}
+	t.Setenv("KIPITCHAT_LINK_PREVIEW_TEST_ADDR", "127.0.0.1:2797")
+	if c, err := Load(); err != nil || c.LinkPreviewTestAddr.String() != "127.0.0.1:2797" {
+		t.Errorf("test address: %v, %v", c.LinkPreviewTestAddr, err)
+	}
+	t.Setenv("KIPITCHAT_LINK_PREVIEW_TEST_ADDR", "localhost")
+	if _, err := Load(); err == nil {
+		t.Error("a name was accepted")
+	}
+}
+
 func TestLoadS3(t *testing.T) {
 	if c, err := Load(); err != nil || c.S3 != nil {
 		t.Errorf("no endpoint: %+v, %v", c.S3, err)

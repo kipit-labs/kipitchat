@@ -37,12 +37,18 @@ func (a *API) mountPictures(mux *http.ServeMux, m *messages.Service, send func(h
 	}
 	mux.HandleFunc("POST /api/channels/{id}/pictures", upload("picture", domain.MaxPictureBytes, messages.PictureTime))
 	mux.HandleFunc("POST /api/channels/{id}/files", upload("file", m.MaxFile(), messages.FileTime))
-	serve := func(w http.ResponseWriter, r *http.Request, f io.ReadSeekCloser) {
+	serve := func(w http.ResponseWriter, r *http.Request, f io.ReadSeekCloser, id string) {
 		defer f.Close()
 		h := w.Header()
-		h.Set("ETag", `"`+r.PathValue("msg")+`"`)
+		h.Set("ETag", `"`+id+`"`)
 		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		http.ServeContent(w, r, "", time.Time{}, f)
+	}
+	show := func(w http.ResponseWriter, r *http.Request, p domain.Picture, f io.ReadSeekCloser, id string) {
+		w.Header().Set("Content-Type", p.Type)
+		// Kept by the browser, but asked for each time: gone from the channel, or its reader, it shows no more.
+		w.Header().Set("Cache-Control", "private, no-cache")
+		serve(w, r, f, id)
 	}
 	mux.HandleFunc("GET /api/channels/{id}/pictures/{msg}", func(w http.ResponseWriter, r *http.Request) {
 		p, f, err := m.Picture(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
@@ -50,10 +56,15 @@ func (a *API) mountPictures(mux *http.ServeMux, m *messages.Service, send func(h
 			a.fail(w, err)
 			return
 		}
-		w.Header().Set("Content-Type", p.Type)
-		// Kept by the browser, but asked for each time: gone from the channel, or its reader, it shows no more.
-		w.Header().Set("Cache-Control", "private, no-cache")
-		serve(w, r, f)
+		show(w, r, p, f, r.PathValue("msg"))
+	})
+	mux.HandleFunc("GET /api/channels/{id}/previews/{msg}", func(w http.ResponseWriter, r *http.Request) {
+		p, f, err := m.PreviewPicture(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		show(w, r, *p.Picture, f, p.PictureID)
 	})
 	mux.HandleFunc("GET /api/channels/{id}/files/{msg}", func(w http.ResponseWriter, r *http.Request) {
 		file, f, err := m.File(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
@@ -65,7 +76,7 @@ func (a *API) mountPictures(mux *http.ServeMux, m *messages.Service, send func(h
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
 		w.Header().Set("Cache-Control", "private, no-store")
-		serve(w, r, f)
+		serve(w, r, f, r.PathValue("msg"))
 	})
 }
 

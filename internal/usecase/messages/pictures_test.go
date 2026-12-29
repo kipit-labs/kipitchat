@@ -26,6 +26,9 @@ func (f *fakePictures) Save(_ context.Context, id string, r io.Reader) (domain.P
 		return domain.Picture{}, domain.ErrInvalidPicture
 	}
 	f.files[id] = string(b)
+	if string(b) == "wide" {
+		return domain.Picture{Type: "image/png", Width: 1200, Height: 630}, nil
+	}
 	return domain.Picture{Type: "image/png", Width: 4, Height: 3}, nil
 }
 

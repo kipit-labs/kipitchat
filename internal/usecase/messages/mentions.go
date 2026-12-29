@@ -20,9 +20,23 @@ var bidi = strings.NewReplacer("\u200e", "", "\u200f", "", "\u202a", "", "\u202b
 	"\u202e", "", "\u2066", "", "\u2067", "", "\u2068", "", "\u2069", "")
 
 // Mentions are the names body mentions (@name), "everyone" included, in order, repeats kept.
-func Mentions(body string) []string {
+func Mentions(body string) []string { return find(body).mentions }
+
+// Link is the first web link of body, "" without one.
+func Link(body string) string {
+	for _, l := range find(body).links {
+		if !strings.EqualFold(l[:len("mailto:")], "mailto:") {
+			return l
+		}
+	}
+	return ""
+}
+
+// found is what a body holds, in order.
+type found struct{ mentions, links []string }
+
+func find(body string) (out found) {
 	src := bidi.Replace(body)
-	var out []string
 	at := 0
 	for at < len(src) {
 		open := index(src, "```", at)
@@ -72,10 +86,10 @@ func at(s string, i int) rune {
 	return r
 }
 
-// inline finds the mentions of s as the parser's inline() makes its nodes, at depth; links only where links is true.
-func inline(s string, depth int, links bool, out *[]string) {
-	type found struct{ from, at int }
-	cache := map[string]found{}
+// inline finds the mentions and links of s as the parser's inline() makes its nodes, at depth; links only where links is true.
+func inline(s string, depth int, links bool, out *found) {
+	type place struct{ from, at int }
+	cache := map[string]place{}
 	// find is the first needle at or after from that ok takes; the parser's cache, so each needle reads s once.
 	find := func(needle string, from int, ok func(int) bool) int {
 		if c, hit := cache[needle]; hit && from >= c.from && (c.at < 0 || c.at >= from) {
@@ -85,7 +99,7 @@ func inline(s string, depth int, links bool, out *[]string) {
 		for i >= 0 && ok != nil && !ok(i) {
 			i = index(s, needle, i+1)
 		}
-		cache[needle] = found{from, i}
+		cache[needle] = place{from, i}
 		return i
 	}
 	boundary := func(i int) bool { return i == 0 || space(before(s, i)) || s[i-1] == '(' }
@@ -139,6 +153,7 @@ func inline(s string, depth int, links bool, out *[]string) {
 			}
 			nl := find("\n", i+1, nil)
 			if end >= 0 && checked.ok && mid > i+1 && (nl < 0 || nl > mid) {
+				out.links = append(out.links, strings.TrimFunc(s[mid+2:end], space))
 				inline(s[i+1:mid], depth+1, false, out)
 				i = end + 1
 				continue
@@ -159,6 +174,7 @@ func inline(s string, depth int, links bool, out *[]string) {
 				end--
 			}
 			if safeHref(s[i:end]) {
+				out.links = append(out.links, s[i:end])
 				i = end
 				continue
 			}
@@ -175,7 +191,7 @@ func inline(s string, depth int, links bool, out *[]string) {
 			}
 			name := strings.TrimRight(s[i+1:i+n], ".") // a sentence's full stop isn't the name's
 			if name != "" {
-				*out = append(*out, name)
+				out.mentions = append(out.mentions, name)
 				i += 1 + len(name)
 				continue
 			}

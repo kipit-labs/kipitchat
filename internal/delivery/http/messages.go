@@ -35,6 +35,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			publish(r, out, ws.MessageNew, out)
 			mentions(hub, out)
 			pushes.Message(out.ID)
+			m.Preview(out)
 		}
 		a.reply(w, status, out, err)
 	}
@@ -54,6 +55,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		if err == nil {
 			publish(r, out, ws.MessageEdit, out)
 			mentions(hub, out)
+			m.Preview(out)
 		}
 		a.reply(w, http.StatusOK, out, err)
 	})
@@ -63,6 +65,13 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			publish(r, out, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
 				"community_id": out.CommunityID})
 			mentions(hub, out)
+		}
+		a.reply(w, http.StatusNoContent, nil, err)
+	})
+	mux.HandleFunc("DELETE /api/channels/{id}/messages/{msg}/preview", func(w http.ResponseWriter, r *http.Request) {
+		out, err := m.RemovePreview(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"))
+		if err == nil {
+			hub.Preview(context.WithoutCancel(r.Context()), out, nil)
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
 	})

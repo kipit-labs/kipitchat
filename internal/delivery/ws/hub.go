@@ -21,7 +21,9 @@ const (
 	MessageDelete = "message.delete"
 	// MessageReact is a reaction added to a message (on), or taken back.
 	MessageReact = "message.react"
-	Typing       = "typing"
+	// MessagePreview is a message's link preview, once its page is read, or null once taken away.
+	MessagePreview = "message.preview"
+	Typing         = "typing"
 	// Focus, from a tab, is the channel it shows while visible ("" for none): its person gets no push of it.
 	Focus        = "focus"
 	MemberRemove = "member.remove"
@@ -199,6 +201,11 @@ func (h *Hub) Publish(ctx context.Context, room, t string, d any, except string)
 			c.send(b)
 		}
 	}
+}
+
+// Preview tells m's channel its link preview, nil for none any more.
+func (h *Hub) Preview(ctx context.Context, m domain.Message, p *domain.Preview) {
+	h.Publish(ctx, m.ChannelID, MessagePreview, map[string]any{"id": m.ID, "channel_id": m.ChannelID, "community_id": m.CommunityID, "preview": p}, "")
 }
 
 // ToUser sends the event to every socket of the user's.
