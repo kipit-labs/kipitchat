@@ -322,6 +322,26 @@ func TestRemovalOrder(t *testing.T) {
 	}
 }
 
+// PublishTo reaches those named who are in the room still, and no one else.
+func TestPublishTo(t *testing.T) {
+	h, srv := testHub(t, Options{})
+	alice, bob, eve := dial(t, srv, "alice"), dial(t, srv, "bob"), dial(t, srv, "eve")
+	h.o.Audience = func(context.Context, string) ([]string, error) { return []string{"alice", "bob"}, nil }
+	h.PublishTo(t.Context(), "c", Mention, nil, []string{"bob", "eve"})
+	h.PublishTo(t.Context(), "c", Mention, nil, nil)
+	for _, u := range []string{"alice", "bob", "eve"} {
+		h.ToUser(u, Channels, nil)
+	}
+	if f := next(t, bob); f.T != Mention {
+		t.Errorf("bob got %s", f.T)
+	}
+	for who, c := range map[string]*websocket.Conn{"alice": alice, "bob": bob, "eve": eve} {
+		if f := next(t, c); f.T != Channels {
+			t.Errorf("%s got %s", who, f.T)
+		}
+	}
+}
+
 // A tab says which channel it shows (focus): its person is watching it, until the tab shows another, none, or closes.
 // A frame naming an id too long is refused; past focusPerSecond in a second, frames are dropped.
 func TestFocus(t *testing.T) {

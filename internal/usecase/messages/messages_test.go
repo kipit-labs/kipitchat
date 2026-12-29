@@ -58,6 +58,11 @@ func TestSend(t *testing.T) {
 	}
 	_, _, err = s.Send(ctx, "own", "gen", Draft{Nonce: "n1", Body: "mine"})
 	is(t, "someone else's nonce is theirs", err, nil)
+	_, created, err = s.Send(ctx, "mem", "chat", Draft{Nonce: "n1", Body: "hello"})
+	is(t, "the same nonce in another channel", err, nil)
+	if !created {
+		t.Error("another channel gave the first message")
+	}
 
 	for name, c := range map[string]struct {
 		me, channel string

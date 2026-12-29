@@ -229,7 +229,7 @@ func TestChannels(t *testing.T) {
 	ana := newUser(t, s, "Ana")
 	club := newCommunity(t, s, ana)
 	add := func(kind domain.ChannelKind, name string) domain.Channel {
-		c, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: kind, Name: name})
+		c, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: kind, Name: name}, ana)
 		isKind(t, "create "+name, err, nil)
 		return c
 	}
@@ -237,7 +237,7 @@ func TestChannels(t *testing.T) {
 	if voice.Position != 1 || news.Position != 2 {
 		t.Fatalf("positions %d, %d", voice.Position, news.Position)
 	}
-	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: "nope", Kind: domain.ChannelText, Name: "x"})
+	_, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: "nope", Kind: domain.ChannelText, Name: "x"}, ana)
 	isKind(t, "create in no community", err, domain.ErrNotFound)
 
 	chs, _ := s.Channels(ctx, ana, club)
@@ -245,26 +245,26 @@ func TestChannels(t *testing.T) {
 	if len(chs) != 3 || general.Name != "general" || general.Kind != domain.ChannelText || chs[1].ID != voice.ID {
 		t.Fatalf("channels = %+v", chs)
 	}
-	isKind(t, "order", s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID}), nil)
+	isKind(t, "order", s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID}, ana), nil)
 	if chs, _ := s.Channels(ctx, ana, club); chs[0].ID != news.ID || chs[2].ID != voice.ID {
 		t.Fatalf("ordered = %+v", chs)
 	}
 	for _, order := range [][]string{{news.ID, general.ID}, {news.ID, news.ID, voice.ID}, nil} {
-		isKind(t, "bad order", s.OrderChannels(ctx, club, order), domain.ErrInvalid)
+		isKind(t, "bad order", s.OrderChannels(ctx, club, order, ana), domain.ErrInvalid)
 	}
 	bo := newUser(t, s, "Bo")
 	otherChs, _ := s.Channels(ctx, bo, newCommunity(t, s, bo))
 	for _, foreign := range []string{"x", otherChs[0].ID} {
-		isKind(t, "order with "+foreign, s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID, foreign}), domain.ErrNotFound)
+		isKind(t, "order with "+foreign, s.OrderChannels(ctx, club, []string{news.ID, general.ID, voice.ID, foreign}, ana), domain.ErrNotFound)
 	}
 
-	isKind(t, "rename", s.RenameChannel(ctx, news.ID, "announcements"), nil)
+	isKind(t, "rename", s.RenameChannel(ctx, news.ID, "announcements", ana), nil)
 	if c, err := s.Channel(ctx, ana, news.ID); err != nil || c.Name != "announcements" || c.CommunityID != club {
 		t.Fatalf("channel = %+v, %v", c, err)
 	}
-	isKind(t, "delete", s.DeleteChannel(ctx, news.ID), nil)
-	isKind(t, "delete again", s.DeleteChannel(ctx, news.ID), domain.ErrNotFound)
-	isKind(t, "rename gone", s.RenameChannel(ctx, news.ID, "x"), domain.ErrNotFound)
+	isKind(t, "delete", s.DeleteChannel(ctx, news.ID, ana), nil)
+	isKind(t, "delete again", s.DeleteChannel(ctx, news.ID, ana), domain.ErrNotFound)
+	isKind(t, "rename gone", s.RenameChannel(ctx, news.ID, "x", ana), domain.ErrNotFound)
 	isKind(t, "read gone", func() error { _, err := s.Channel(ctx, ana, news.ID); return err }(), domain.ErrNotFound)
 }
 

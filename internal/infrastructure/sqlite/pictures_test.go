@@ -108,7 +108,7 @@ func TestPicturesGo(t *testing.T) {
 	ctx := context.Background()
 	for name, del := range map[string]func(s *Store, club, gen, ana, bo, id string) error{
 		"message":   func(s *Store, _, gen, ana, _, id string) error { return del(s, gen, id, ana) },
-		"channel":   func(s *Store, _, gen, _, _, _ string) error { return s.DeleteChannel(ctx, gen) },
+		"channel":   func(s *Store, _, gen, _, _, _ string) error { return deleteChannel(s, gen) },
 		"community": func(s *Store, club, _, _, _, _ string) error { return s.DeleteCommunity(ctx, club) },
 		"account":   func(s *Store, _, _, ana, _, _ string) error { return s.DeleteUser(ctx, ana) },
 		"at kipitid": func(s *Store, _, _, _, _, _ string) error {

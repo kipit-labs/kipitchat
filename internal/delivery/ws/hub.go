@@ -195,6 +195,22 @@ func (h *Hub) Count() int {
 // Publish sends the event to the people of the room (Options.Audience) online but except: who they are is read now, so someone who
 // left, was kicked or banned gets nothing more of it.
 func (h *Hub) Publish(ctx context.Context, room, t string, d any, except string) {
+	h.publish(ctx, room, t, d, func(user string) bool { return user != except })
+}
+
+// PublishTo is Publish to those of users alone who are in the room.
+func (h *Hub) PublishTo(ctx context.Context, room, t string, d any, users []string) {
+	if len(users) == 0 {
+		return
+	}
+	to := make(map[string]bool, len(users)) // up to the whole room, for @everyone
+	for _, u := range users {
+		to[u] = true
+	}
+	h.publish(ctx, room, t, d, func(user string) bool { return to[user] })
+}
+
+func (h *Hub) publish(ctx context.Context, room, t string, d any, to func(user string) bool) {
 	h.order.Lock()
 	defer h.order.Unlock()
 	ids, err := h.o.Audience(ctx, room)
@@ -206,7 +222,7 @@ func (h *Hub) Publish(ctx context.Context, room, t string, d any, except string)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, id := range ids {
-		if id == except {
+		if !to(id) {
 			continue
 		}
 		for c := range h.users[id] {

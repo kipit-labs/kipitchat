@@ -20,14 +20,14 @@ func TestPrivateChannel(t *testing.T) {
 		member(t, s, club, ana, u)
 	}
 	isKind(t, "bo an admin", s.SetRole(ctx, club, bo, domain.RoleAdmin, ana), nil)
-	den, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "den", Private: true})
+	den, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "den", Private: true}, ana)
 	isKind(t, "create", err, nil)
-	last, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "last"})
+	last, err := s.CreateChannel(ctx, domain.Channel{ID: ids.New(), CommunityID: club, Kind: domain.ChannelText, Name: "last"}, ana)
 	isKind(t, "create", err, nil)
-	isKind(t, "add cy", s.AddToChannel(ctx, den.ID, cy), nil)
-	isKind(t, "add cy again", s.AddToChannel(ctx, den.ID, cy), nil)
-	isKind(t, "add no member", s.AddToChannel(ctx, den.ID, newUser(t, s, "Out")), domain.ErrNotFound)
-	isKind(t, "add to a public channel", s.AddToChannel(ctx, last.ID, cy), domain.ErrNotFound)
+	isKind(t, "add cy", s.AddToChannel(ctx, den.ID, cy, ana), nil)
+	isKind(t, "add cy again", s.AddToChannel(ctx, den.ID, cy, ana), nil)
+	isKind(t, "add no member", s.AddToChannel(ctx, den.ID, newUser(t, s, "Out"), ana), domain.ErrNotFound)
+	isKind(t, "add to a public channel", s.AddToChannel(ctx, last.ID, cy, ana), domain.ErrNotFound)
 	said := post(t, s, den.ID, ana, "secret plan", "")
 
 	in := func(who string, want bool) {
@@ -93,8 +93,8 @@ func TestPrivateChannel(t *testing.T) {
 
 	// Out: an edit of what mentioned them has no one to tell.
 	byCy, byBo := mentioned(cy), mentioned(bo)
-	isKind(t, "take cy out", s.RemoveFromChannel(ctx, den.ID, cy), nil)
-	isKind(t, "take cy out again", s.RemoveFromChannel(ctx, den.ID, cy), domain.ErrNotFound)
+	isKind(t, "take cy out", s.RemoveFromChannel(ctx, den.ID, cy, ana), nil)
+	isKind(t, "take cy out again", s.RemoveFromChannel(ctx, den.ID, cy, ana), domain.ErrNotFound)
 	isKind(t, "bo no longer an admin", s.SetRole(ctx, club, bo, domain.RoleMember, ana), nil)
 	in(cy, false)
 	in(bo, false)
@@ -111,12 +111,12 @@ func TestPrivateChannel(t *testing.T) {
 	}
 
 	// Back in a community, not in its private channels.
-	isKind(t, "add cy", s.AddToChannel(ctx, den.ID, cy), nil)
+	isKind(t, "add cy", s.AddToChannel(ctx, den.ID, cy, ana), nil)
 	in(cy, true)
 	isKind(t, "cy leaves", s.RemoveMember(ctx, club, cy, cy), nil)
 	member(t, s, club, ana, cy)
 	in(cy, false)
-	isKind(t, "add dy", s.AddToChannel(ctx, den.ID, dy), nil)
+	isKind(t, "add dy", s.AddToChannel(ctx, den.ID, dy, ana), nil)
 	isKind(t, "dy's account goes", s.DeleteUser(ctx, dy), nil)
-	isKind(t, "delete", s.DeleteChannel(ctx, den.ID), nil)
+	isKind(t, "delete", s.DeleteChannel(ctx, den.ID, ana), nil)
 }

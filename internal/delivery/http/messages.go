@@ -33,7 +33,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		if err == nil && created {
 			status = http.StatusCreated
 			publish(r, out, ws.MessageNew, out)
-			mentions(hub, out)
+			mentions(r, hub, out)
 			pushes.Message(out.ID)
 			m.Preview(out)
 		}
@@ -54,7 +54,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		out, err := m.Edit(r.Context(), a.me(r), r.PathValue("id"), r.PathValue("msg"), in.Body)
 		if err == nil {
 			publish(r, out, ws.MessageEdit, out)
-			mentions(hub, out)
+			mentions(r, hub, out)
 			m.Preview(out)
 		}
 		a.reply(w, http.StatusOK, out, err)
@@ -64,7 +64,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		if err == nil {
 			publish(r, out, ws.MessageDelete, map[string]string{"id": out.ID, "channel_id": out.ChannelID,
 				"community_id": out.CommunityID})
-			mentions(hub, out)
+			mentions(r, hub, out)
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
 	})
@@ -143,14 +143,11 @@ type mentionEvent struct {
 }
 
 // mentions tells each person a write newly mentions, or no longer does, on their own sockets: their mention count in
-// the channel changes, if they read it before the message.
-func mentions(hub *ws.Hub, m domain.Message) {
-	for _, u := range m.Mentioned {
-		hub.ToUser(u, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, true})
-	}
-	for _, u := range m.Unmentioned {
-		hub.ToUser(u, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, false})
-	}
+// the channel changes, if they read it before the message. Someone taken out since is told nothing.
+func mentions(r *http.Request, hub *ws.Hub, m domain.Message) {
+	ctx := context.WithoutCancel(r.Context())
+	hub.PublishTo(ctx, m.ChannelID, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, true}, m.Mentioned)
+	hub.PublishTo(ctx, m.ChannelID, ws.Mention, mentionEvent{m.CommunityID, m.ChannelID, m.ID, false}, m.Unmentioned)
 }
 
 // removed tells the community's members, and the one who left, was kicked or banned, that they are out: their app

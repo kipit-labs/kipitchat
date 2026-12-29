@@ -77,7 +77,7 @@ func (fakeDirects) Direct(_ context.Context, me, channel string) (domain.Direct,
 	return domain.Direct{}, domain.ErrNotFound
 }
 
-// fakeMessages keeps messages in memory, in the order sent, with the store's guards: the nonce once per author, edits
+// fakeMessages keeps messages in memory, in the order sent, with the store's guards: the nonce once per author and channel, edits
 // by the author, deletes by the author or whoever del allows.
 type fakeMessages struct {
 	msgs []domain.Message
@@ -96,7 +96,9 @@ func (f *fakeMessages) CreateMessage(_ context.Context, m domain.Message, mentio
 	if f.err != nil {
 		return nil, f.err
 	}
-	if slices.ContainsFunc(f.msgs, func(o domain.Message) bool { return o.AuthorID == m.AuthorID && o.Nonce == m.Nonce }) {
+	if slices.ContainsFunc(f.msgs, func(o domain.Message) bool {
+		return o.AuthorID == m.AuthorID && o.ChannelID == m.ChannelID && o.Nonce == m.Nonce
+	}) {
 		return nil, domain.ErrConflict
 	}
 	m.CreatedAt = time.Now()
@@ -130,9 +132,13 @@ func (f *fakeMessages) Message(_ context.Context, _, channel, id string) (domain
 	return domain.Message{}, domain.ErrNotFound
 }
 
-func (f *fakeMessages) MessageByNonce(_ context.Context, author, nonce string) (domain.Message, error) {
+func (f *fakeMessages) SavedMessage(ctx context.Context, channel, id string) (domain.Message, error) {
+	return f.Message(ctx, "", channel, id)
+}
+
+func (f *fakeMessages) MessageByNonce(_ context.Context, author, channel, nonce string) (domain.Message, error) {
 	for _, m := range f.msgs {
-		if m.AuthorID == author && m.Nonce == nonce {
+		if m.AuthorID == author && m.ChannelID == channel && m.Nonce == nonce {
 			return m, f.err
 		}
 	}

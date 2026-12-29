@@ -209,11 +209,13 @@ type memberRow struct {
 	Notify  string `bun:"notify,scanonly"`
 	Name    string `bun:"name,scanonly"`
 	Picture string `bun:"picture,scanonly"`
+	// Added is ChannelMembers' alone.
+	Added bool `bun:"added,scanonly"`
 }
 
 func (r memberRow) domain() domain.Member {
 	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
-		Notify: domain.NotifyLevel(r.Notify)}
+		Notify: domain.NotifyLevel(r.Notify), Added: r.Added}
 }
 
 type banRow struct {
