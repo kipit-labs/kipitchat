@@ -45,6 +45,41 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo }) 
   await expect(other).toHaveTitle("Orchard · kipitchat");
 });
 
+// Bo's messages count as read once the end of the list shows, not before: not when Ana opens the channel at an older
+// message, nor while she is scrolled up. One button leads to the end.
+test("messages below what shows stay unread", async ({ page, account: _, bo }) => {
+  const { id, general } = await orchard(page, bo);
+  const unread = async () => (await (await page.request.get("/api/unreads")).json())[0];
+  const list = page.getByRole("list", { name: "Messages in #general" });
+  const newest = page.getByRole("button", { name: "Back to the newest" });
+  await say(page, general, "the very first word");
+  for (let i = 0; i < 3; i++) await say(page, general, Array.from({ length: 40 }, (_, j) => `line ${j}`).join("\n"));
+  await say(bo, general, "@Ana bring a basket");
+  const first = (await (await page.request.get(`/api/channels/${general}/messages`)).json())[0].id;
+
+  await page.goto(`/c/${id}/${general}?m=${first}`);
+  await expect(list.getByText("the very first word")).toBeInViewport();
+  await expect(newest).toBeVisible();
+  await expect(page).toHaveTitle("(1) general · Orchard · kipitchat");
+  expect(await unread()).toMatchObject({ unread: true, mentions: 1 });
+  await newest.click();
+  await expect(list.getByText("bring a basket")).toBeInViewport();
+  await expect(newest).toHaveCount(0);
+  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect.poll(unread).toMatchObject({ unread: false, mentions: 0 });
+
+  await list.evaluate((el) => el.scrollTo({ top: 0 }));
+  await expect(newest).toBeVisible();
+  await say(bo, general, "@Ana and a ladder");
+  await expect(list.getByText("and a ladder")).toBeAttached();
+  await expect(page).toHaveTitle("(1) general · Orchard · kipitchat");
+  expect(await unread()).toMatchObject({ unread: true, mentions: 1 });
+  await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(newest).toHaveCount(0);
+  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect.poll(unread).toMatchObject({ unread: false, mentions: 0 });
+});
+
 // The bells set what pushes, by keyboard: a channel follows its community until given its own level.
 test("notification levels are set from the bells by keyboard", async ({ page, account: _, bo, phone }) => {
   const { id, general } = await orchard(page, bo);

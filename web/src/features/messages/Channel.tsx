@@ -87,9 +87,11 @@ export function TextChannel({
 
   const box = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
+  // Whether the end shows: only then is what came read.
+  const [atEnd, setAtEnd] = useState(false);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { isSuccess, isFetching, hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
-  useReading(channel, hasNextPage ? undefined : messages.at(-1)?.id);
+  useReading(channel, atEnd ? messages.at(-1)?.id : undefined);
   // The line over the first message that came, from someone else, since the channel was last read.
   const since = useNewSince(channel);
   const firstNew = since ? messages.find((m) => m.id > since && m.author_id !== me && !blocked(m))?.id : undefined;
@@ -99,6 +101,7 @@ export function TextChannel({
     if (!el) return;
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
     stick.current = below < 40 && !hasNextPage;
+    setAtEnd(stick.current);
     const top = el.getBoundingClientRect().top;
     const first = [...el.querySelectorAll<HTMLElement>("li[data-id]")].find((li) => li.getBoundingClientRect().bottom > top);
     anchor.current = first ? { id: first.dataset.id!, top: first.getBoundingClientRect().top - top } : null;
@@ -137,8 +140,10 @@ export function TextChannel({
     }
     const to = openAt.get(channel);
     if (!to || !isSuccess) return;
-    if (jump(to, true)) openAt.delete(channel);
-    else if (isFetching) return;
+    if (jump(to, true)) {
+      openAt.delete(channel);
+      onScroll(); // before what the end holds counts as read
+    } else if (isFetching) return;
     else if (!target.current.fetched) {
       target.current.fetched = true;
       void qc.resetQueries({ queryKey: messagesKey(channel) });
@@ -146,7 +151,7 @@ export function TextChannel({
       openAt.delete(channel);
       toast.error(t("search.gone"));
     }
-  }, [visit, named, messages, isSuccess, isFetching, qc, channel, t]);
+  }, [visit, named, messages, isSuccess, isFetching, qc, channel, t, onScroll]);
 
   const remove = useMutation({
     mutationFn: (m: Message) => messagesApi.remove(channel, m.id),
@@ -198,7 +203,7 @@ export function TextChannel({
   };
   const newest = () => {
     stick.current = true;
-    if (!hasNextPage) return;
+    if (!hasNextPage) return box.current?.scrollTo({ top: box.current.scrollHeight });
     openAt.delete(channel);
     void navigate(pathname, { replace: true }); // the address no longer names a message
     void qc.resetQueries({ queryKey: messagesKey(channel) });
@@ -244,7 +249,7 @@ export function TextChannel({
           ))}
         </ol>
         {isFetchingNextPage && <Spinner className="mx-auto my-2" />}
-        {hasNextPage && (
+        {!atEnd && (
           <Button
             size="sm"
             variant="secondary"

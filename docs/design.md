@@ -68,7 +68,8 @@ Two layouts from one app, chosen by width.
 - A small markdown subset rendered by our own parser: bold, italic, strikethrough, inline code, code blocks, links,
   mentions (`@user`, `@everyone` for admins). No HTML, ever.
 - Unread state per channel (last read message id), mention counts on the channel, the community icon and the tab's
-  title; a channel shown in a visible tab is read up to its newest message, on every tab and device of yours.
+  title; a channel in a visible tab is read up to its newest message once the end of the list shows, on every tab and
+  device of yours. Scrolled up, what comes stays unread, though not pushed, and a button leads back to the newest.
 - History loads 50 at a time going up; the client keeps at most 200 per channel in memory (see Memory budgets).
 - Typing indicators.
 
