@@ -51,6 +51,15 @@ describe("apply", () => {
     expect(qc.getQueryState(keys.communities)?.isInvalidated).toBe(true);
   });
 
+  it("refreshes the communities when my channels change, and forgets the messages of those not open", () => {
+    const qc = client();
+    for (const k of [keys.community("k"), keys.channelMembers("k", "c")]) qc.setQueryData(k, []);
+    apply(qc, "me", { t: "channels", d: {} });
+    expect(qc.getQueryState(keys.community("k"))?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(keys.channelMembers("k", "c"))?.isInvalidated).toBe(true);
+    expect(qc.getQueryData(messagesKey("c"))).toBeUndefined();
+  });
+
   it("refreshes the conversations on a private message, a friend made or lost, and an account gone", () => {
     const qc = client();
     const stale = (f: Parameters<typeof apply>[2]) => {

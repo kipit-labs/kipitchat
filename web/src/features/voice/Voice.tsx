@@ -54,7 +54,7 @@ export function VoiceChannelButton({ community, channel, className, children }: 
   return (
     <button
       type="button"
-      aria-label={t(here ? "voice.openChannel" : "voice.joinChannel", { name: channel.name })}
+      aria-label={t(here ? "voice.openChannel" : "voice.joinChannel", { name: channel.name }) + (channel.private ? `, ${t("channels.private")}` : "")}
       aria-current={open === channel.id ? "page" : undefined}
       className={`${className} w-full text-left`}
       onClick={() => void (here ? navigate(`/c/${community}/${channel.id}`) : call.join(community, channel.id, channel.name))}

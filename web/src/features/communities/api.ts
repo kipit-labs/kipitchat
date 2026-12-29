@@ -9,7 +9,7 @@ export type Role = "owner" | "admin" | "member";
 /** notify is your level for the community, as GET /communities/{id} gives it. */
 export type Community = { id: string; name: string; owner_id: string; role: Role; notify?: NotifyLevel };
 export type ChannelKind = "text" | "voice";
-export type Channel = { id: string; community_id: string; kind: ChannelKind; name: string; position: number };
+export type Channel = { id: string; community_id: string; kind: ChannelKind; name: string; position: number; private: boolean };
 export type CommunityWithChannels = Community & { channels: Channel[] };
 export type Member = { user_id: string; name: string; picture?: string; role: Role; joined_at: string };
 export type Ban = { user_id: string; name: string; picture?: string; reason: string; created_at: string };
@@ -37,10 +37,13 @@ export const communitiesApi = {
   revokeInvite: (id: string, code: string) => request<void>(`${c(id)}/invites/${code}`, { method: "DELETE" }),
   preview: (code: string) => request<Preview>(`/invites/${encodeURIComponent(code)}`),
   join: (code: string) => request<Community>(`/invites/${encodeURIComponent(code)}`, { method: "POST" }),
-  createChannel: (community_id: string, kind: ChannelKind, name: string) =>
-    request<Channel>("/channels", json("POST", { community_id, kind, name })),
+  createChannel: (community_id: string, kind: ChannelKind, name: string, hidden: boolean) =>
+    request<Channel>("/channels", json("POST", { community_id, kind, name, private: hidden })),
   renameChannel: (id: string, name: string) => request<Channel>(`/channels/${id}`, json("PATCH", { name })),
   deleteChannel: (id: string) => request<void>(`/channels/${id}`, { method: "DELETE" }),
+  channelMembers: (id: string) => request<Member[]>(`/channels/${id}/members`),
+  /** Lets user in a private channel, or takes them out. */
+  setChannelMember: (id: string, user: string, on: boolean) => request<void>(`/channels/${id}/members/${user}`, { method: on ? "PUT" : "DELETE" }),
   notify: (id: string, level: NotifyLevel) => request<void>(`${c(id)}/notify`, json("PUT", { level })),
   orderChannels: (id: string, ids: string[]) => request<Channel[]>(`${c(id)}/channels/order`, json("PUT", { ids })),
 };
@@ -50,6 +53,7 @@ export const keys = {
   communities: ["communities"] as const,
   community: (id: string) => ["community", id] as const,
   members: (id: string) => ["community", id, "members"] as const,
+  channelMembers: (id: string, channel: string) => ["community", id, "members", channel] as const,
   bans: (id: string) => ["community", id, "bans"] as const,
   invites: (id: string) => ["community", id, "invites"] as const,
 };
@@ -78,12 +82,13 @@ export function sortMembers(members: Member[], lang: string): Member[] {
   return [...members].sort((a, b) => rank[b.role] - rank[a.role] || byName.compare(a.name, b.name));
 }
 
-/** The community's members, sorted in the reader's language. */
-export function useMembers(id: string) {
+/** The community's members, or only those in a private channel of its, sorted in the reader's language. */
+export function useMembers(id: string, channel?: Channel) {
   const { i18n } = useTranslation();
+  const of = channel?.private ? channel.id : undefined;
   return useQuery({
-    queryKey: keys.members(id),
-    queryFn: () => communitiesApi.members(id),
+    queryKey: of ? keys.channelMembers(id, of) : keys.members(id),
+    queryFn: () => (of ? communitiesApi.channelMembers(of) : communitiesApi.members(id)),
     select: (members) => sortMembers(members, i18n.language),
   });
 }
