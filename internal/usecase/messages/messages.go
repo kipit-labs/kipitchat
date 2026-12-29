@@ -55,6 +55,11 @@ type Service struct {
 	pictureSends *limit.Limiter
 	// maxFile is how large a file other than a picture may be, in bytes; 0 takes none.
 	maxFile int64
+	// pages reads what messages link to, nil with link previews off; previewing are those waiting for it.
+	pages       domain.PageReader
+	previewing  chan domain.Message
+	tellPreview func(domain.Message, domain.Preview)
+	previewed   *limit.Limiter
 }
 
 func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
@@ -64,7 +69,8 @@ func NewService(repo domain.MessageRepository, reads domain.ReadRepository, chan
 		sends:    limit.New(sends, sendWindow),
 		searches: limit.New(searches, time.Minute),
 		reacts:   limit.New(reacts, reactWindow),
-		allSends: limit.New(allSends, sendWindow), pictureSends: limit.New(pictureSends, pictureWindow)}
+		allSends: limit.New(allSends, sendWindow), pictureSends: limit.New(pictureSends, pictureWindow),
+		previewed: limit.New(previews, previewWindow)}
 }
 
 // channel is the text channel id and me in its community, a plain member in a private conversation: not found when I'm
@@ -189,7 +195,7 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 		return domain.Message{}, false, err
 	}
 	m, err = s.repo.Message(ctx, me, channelID, m.ID)
-	m.Mentioned = mentioned
+	m.Mentioned, m.Link = mentioned, Link(m.Body)
 	return m, err == nil, err
 }
 
@@ -245,8 +251,14 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if err != nil {
 		return domain.Message{}, err
 	}
+	link := Link(b)
+	if link == Link(m.Body) { // its preview stays, or stays away once removed
+		link = ""
+	} else if err := s.repo.RemovePreview(ctx, channelID, id, me); err != nil && !domain.IsKind(err, domain.ErrNotFound) {
+		return domain.Message{}, err
+	}
 	m, err = s.repo.Message(ctx, me, channelID, id)
-	m.Mentioned, m.Unmentioned = added, removed
+	m.Mentioned, m.Unmentioned, m.Link = added, removed, link
 	return m, err
 }
 

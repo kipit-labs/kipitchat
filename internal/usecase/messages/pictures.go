@@ -2,6 +2,7 @@ package messages
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"time"
@@ -76,6 +77,19 @@ func (s *Service) File(ctx context.Context, me, channelID, id string) (domain.Fi
 	return *m.File, f, err
 }
 
+// PreviewPicture is the picture of a message's link preview, for whoever reads its channel, and its file.
+func (s *Service) PreviewPicture(ctx context.Context, me, channelID, id string) (domain.Preview, io.ReadSeekCloser, error) {
+	m, _, err := s.message(ctx, me, channelID, id)
+	if err == nil && (m.Preview == nil || m.Preview.Picture == nil) {
+		err = domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Preview{}, nil, err
+	}
+	f, err := s.pictures.Open(ctx, m.Preview.PictureID)
+	return *m.Preview, f, err
+}
+
 // SweepPictures removes the files no message holds any more, or none came to hold. One that can't be is tried again
 // the next time.
 func (s *Service) SweepPictures(ctx context.Context) error {
@@ -95,12 +109,17 @@ func (s *Service) SweepPictures(ctx context.Context) error {
 	}
 }
 
-// Run sweeps the pictures until ctx ends.
+// Run sweeps the pictures and the previews past their time, and reads the links to preview, until ctx ends.
 func (s *Service) Run(ctx context.Context, log *slog.Logger) {
+	if s.pages != nil {
+		for range previewWorkers {
+			go s.previewLinks(ctx, log)
+		}
+	}
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
 	for {
-		if err := s.SweepPictures(ctx); err != nil && ctx.Err() == nil {
+		if err := errors.Join(s.repo.DropPreviews(ctx), s.SweepPictures(ctx)); err != nil && ctx.Err() == nil {
 			log.Warn("removing pictures", "err", err)
 		}
 		select {

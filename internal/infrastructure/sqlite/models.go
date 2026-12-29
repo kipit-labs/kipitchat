@@ -295,6 +295,7 @@ type messageRow struct {
 	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
 	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
 	ReplyFile          string `bun:"reply_file,scanonly"`
+	Preview            string `bun:"preview,scanonly"`   // JSON, domain.Preview
 	Reactions          string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
 }
 
@@ -321,6 +322,12 @@ func (r messageRow) domain() domain.Message {
 		var f domain.File
 		if json.Unmarshal([]byte(r.File), &f) == nil { // written by CreateMessage only
 			m.File = &f
+		}
+	}
+	if r.Preview != "" {
+		var p domain.Preview
+		if json.Unmarshal([]byte(r.Preview), &p) == nil { // written by SavePreview only
+			m.Preview = &p
 		}
 	}
 	_ = json.Unmarshal([]byte(r.Reactions), &m.Reactions) // written by reactionsOf only

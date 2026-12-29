@@ -62,6 +62,11 @@ type Config struct {
 	// MaxFile is how large a file other than a picture may be, in bytes (KIPITCHAT_MAX_FILE_MB, 25); 0 takes none.
 	MaxFile int64
 
+	// LinkPreviews (KIPITCHAT_LINK_PREVIEWS) has the server read the pages people link to, off by default.
+	// LinkPreviewTestAddr (KIPITCHAT_LINK_PREVIEW_TEST_ADDR) is an address it may reach though it isn't public, for tests.
+	LinkPreviews        bool
+	LinkPreviewTestAddr netip.AddrPort
+
 	// S3 is the bucket the messages' pictures and files go to; nil keeps them in PicturesPath.
 	S3 *S3
 
@@ -101,6 +106,7 @@ func Load() (Config, error) {
 		AdminMFA:         env("KIPITCHAT_ADMIN_MFA", "true") != "false",
 		PublicIP:         strings.TrimSpace(env("KIPITCHAT_PUBLIC_IP", "")),
 		GIFAPIKey:        strings.TrimSpace(env("KIPITCHAT_GIF_API_KEY", "")),
+		LinkPreviews:     env("KIPITCHAT_LINK_PREVIEWS", "false") == "true",
 		GIFAPIURL:        strings.TrimSpace(env("KIPITCHAT_GIF_API_URL", "")),
 	}
 	if endpoint := strings.TrimRight(env("KIPITCHAT_S3_ENDPOINT", ""), "/"); endpoint != "" {
@@ -122,6 +128,11 @@ func Load() (Config, error) {
 		return c, errors.New("KIPITCHAT_MAX_FILE_MB must be a number of megabytes, up to 1024, or 0 to take no files but pictures")
 	}
 	c.MaxFile = mb << 20
+	if test := env("KIPITCHAT_LINK_PREVIEW_TEST_ADDR", ""); test != "" {
+		if c.LinkPreviewTestAddr, err = netip.ParseAddrPort(test); err != nil {
+			return c, errors.New("KIPITCHAT_LINK_PREVIEW_TEST_ADDR must be an IP address and a port")
+		}
+	}
 	days, err := strconv.Atoi(env("KIPITCHAT_AUDIT_RETENTION_DAYS", "365"))
 	if err != nil || days < 0 || days > 36500 { // a duration holds 292 years: past that it would turn negative
 		return c, errors.New("KIPITCHAT_AUDIT_RETENTION_DAYS must be a number of days, up to 36500, or 0 to keep the audit log for ever")
