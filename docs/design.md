@@ -181,7 +181,7 @@ Two layouts from one app, chosen by width.
   (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
 
 ### Pictures (decided with #57)
-A message holds one picture, with a text or without; not other files, nor several.
+A message holds one picture, or one other file (see Files), with a text or without; not both, nor several.
 
 - **What is taken:** JPEG, PNG, WebP and GIF, told apart by the file's bytes, never by its name nor the client's word;
   SVG is a page, not a picture, and is refused. 10 MB, 50 megapixels and 12 000 pixels a side at most, 30 pictures per
@@ -207,10 +207,30 @@ A message holds one picture, with a text or without; not other files, nor severa
   takes it: one cut midway goes too. Nothing ever lists the directory to delete what it doesn't know, so a wrong or older
   database can't take the pictures with it.
 
+### Files (decided with #68)
+A message holds one file of any type, with a text or without. It is sent, kept, moved to S3 and removed as pictures are,
+by the same code, under the same name (`pictures/<message id>`) and through the same `loose_pictures`.
+
+- **Never opened in the app:** `GET /api/channels/{id}/files/{msg}` always answers `application/octet-stream` as an
+  `attachment`, with `nosniff` and a `sandbox` CSP: a page or an SVG run in the app's origin would act as its reader. So
+  no PDF nor video shows in the app. The type isn't kept, since nothing would use it.
+- **Name:** its last part only, without control and invisible characters (a right-to-left override hides an `.exe`) nor
+  those Windows refuses, 200 bytes at most (`domain.FileName`). It is only ever shown and sent back: on the disk, the
+  file has its message's id.
+- **As it is:** unlike a picture's, its metadata stays: a file is sent to be had whole. A picture sent by the file
+  button, too.
+- **Limits:** `KIPITCHAT_MAX_FILE_MB`, 25 by default, 0 for no files, 1024 at most; 30 pictures and files per 10 minutes
+  a person; 45 minutes to come. The app knows the limit (`max_file` in `/api/auth/state`) and says so before sending.
+- **A full disk** stops the database too, so files stop first: the free space is read before a file and every megabyte
+  of it, and under 256 MB it is refused (`disk_full`) and what was written goes. Pictures too, and with S3 as well,
+  since both are made on the disk.
+- **Memory:** streamed both ways, 32 KB at a time; to S3 in one request, as an upload in parts cut short stays in the
+  bucket unseen.
+
 ### Search
 - **What:** the messages of the community or the private conversation you are in, by the button in a channel's top bar;
   newest first, 25 at a time. Every word has to be there, whatever its case and accents; the last one may be only begun
-  (from two characters). No operators: whatever is typed is words. GIFs and pictures without text aren't found.
+  (from two characters). No operators: whatever is typed is words. GIFs, pictures and files without text aren't found, nor files by their name.
 - **Opening one** goes to `?m=<id>` on its channel, which starts at that message instead of the newest and has a button
   back to them; a message deleted since says so. Someone blocked is folded in the results as in the channel.
 - **The index** is an FTS5 table without the text (`messages_fts`, `content=''`), kept by triggers on `messages`, so that
@@ -236,7 +256,7 @@ A message holds one picture, with a text or without; not other files, nor severa
 
 ### Later, not in v1
 - Group conversations, and private messages to people who aren't friends.
-- Other files than pictures, several pictures a message, a still
+- Several pictures or files a message, a PDF or a video shown in the app, a bar for an upload's progress, a still
   first frame of an uploaded GIF for reduced motion.
 - Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; per-channel permissions, and a channel turned private or public; other emoji to react with; threads;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
@@ -321,7 +341,7 @@ web/                 React app, go:embed web/dist
   node-agent don't run on it, so Velero's daily backup can't take the volume. A nightly CronJob on the same node
   replaces it: `VACUUM INTO` a copy (consistent while the app writes) and upload it to a Garage S3 bucket, whose
   copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts.
-  **The pictures are files beside the database** (`/data/pictures`), which `VACUUM INTO` doesn't hold, nor the snapshot
+  **The pictures and files people send are beside the database** (`/data/pictures`), which `VACUUM INTO` doesn't hold, nor the snapshot
   taken before a migration: the job must copy that directory too, after the database, so every picture the copy names is
   in it (but for those deleted in between). Files never change once written: copying the new ones is enough. A message
   restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. With S3 (see Pictures), the bucket holds them instead. The
@@ -357,8 +377,8 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `channel_people` | channel_id, community_id, user_id | the members added to a private channel; a foreign key to `members`, so whoever leaves the community leaves them; its owner and admins aren't written there |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, only the owner, the admins and `channel_people` for a private one, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
-| `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
-| `loose_pictures` | id, due_at | files of pictures to remove from due_at on: written by triggers on `messages`, and before a picture is stored until its message is (see Pictures) |
+| `messages` | channel_id, author_id, nonce, body, gif, picture, file, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; a delete keeps the row with an empty body, no gif, no picture and no file, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `loose_pictures` | id, due_at | pictures and files to remove from due_at on: written by triggers on `messages`, and before one is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
 | `reactions` | message_id, user_id, emoji, created_at | primary key (message_id, user_id, emoji); goes with its message, deleted by a trigger when that is only emptied; no cascade from the user (see Reactions) |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
@@ -397,7 +417,9 @@ JSON, session cookie, as kipitfit.
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
 | POST | `/api/channels/{id}/pictures` | member: a form of `message`, that JSON with no gif, then `picture`, the file; answers as sending a message does |
 | GET | `/api/channels/{id}/pictures/{msg}` | member: the message's picture, from the disk or S3 |
-| PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}`, which may be `""` beside a picture |
+| POST | `/api/channels/{id}/files` | member: the same with `file`, any file with its name, up to `KIPITCHAT_MAX_FILE_MB` |
+| GET | `/api/channels/{id}/files/{msg}` | member: the message's file, as an attachment |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}`, which may be `""` beside a picture or a file |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
 | GET | `/api/unreads` | signed in: yours in every text channel of your communities and conversations (`community_id` `""`, each unread message of theirs a mention), `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
 | PUT | `/api/channels/{id}/read` | member: `{last_read_id}`, a message of that text channel; never moves back; answers your unread there, and sends it as `read` to your sockets |
@@ -625,7 +647,7 @@ One PR stack per phase.
    Tested on a real iPhone and Android phone before it's called done.
    `Permissions-Policy` in `internal/delivery/http/headers.go` says `microphone=()` until then: open it to `(self)`.
 6. **PWA polish** — install card, offline shell, server memory benchmarks.
-7. **After v1** — private messages and calls between friends (done), pictures (done), then other files.
+7. **After v1** — private messages and calls between friends (done), pictures (done), other files (done).
 
 ## Open questions
 
