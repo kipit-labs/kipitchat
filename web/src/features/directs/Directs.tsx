@@ -19,6 +19,7 @@ import { useCommunities } from "@/features/communities/api";
 import { CreateCommunity } from "@/features/communities/Rail";
 import { FriendsLink } from "@/features/friends/Friends";
 import { friendPath } from "@/features/friends/link";
+import { PersonCards } from "@/features/friends/PersonCard";
 import { TextChannel } from "@/features/messages/Channel";
 import { useBlocked } from "@/features/messages/blocked";
 import { SearchMessages } from "@/features/messages/Search";
@@ -235,15 +236,17 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
         {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
       </header>
       <DirectCall channel={direct.channel_id} name={name} />
-      <TextChannel
-        id={direct.channel_id}
-        labels={{
-          list: t("directs.list", { name }),
-          empty: t("directs.emptyDescription", { name }),
-          composer: t("directs.composer", { name }),
-        }}
-        closed={closed}
-      />
+      <PersonCards>
+        <TextChannel
+          id={direct.channel_id}
+          labels={{
+            list: t("directs.list", { name }),
+            empty: t("directs.emptyDescription", { name }),
+            composer: t("directs.composer", { name }),
+          }}
+          closed={closed}
+        />
+      </PersonCards>
     </>
   );
 }

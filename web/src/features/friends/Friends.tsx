@@ -1,26 +1,25 @@
 import { Users } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, NavLink, useParams } from "react-router";
+import { Navigate, NavLink, useParams } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@kipit-labs/kipitidy/badge";
-import { Button } from "@kipit-labs/kipitidy/button";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Section } from "@kipit-labs/kipitidy/section";
-import { BlockButton, ConnectionsList, FriendButton, useConnections, useProfile } from "@kipit-labs/social";
+import { ConnectionsList, useConnections, useProfile } from "@kipit-labs/social";
 
 import { ApiError } from "@/lib/api";
 import { useFriendsOn, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { pictureSrc } from "@/lib/picture";
-import { directWith } from "@/features/directs/api";
 import { Page } from "@/features/layout/Layout";
 
 import { friendPath, idIn } from "./link";
+import { PersonActions } from "./PersonCard";
 
 /** Your friends and requests, your link to share and a friend's to paste; opened by a link, its person first. With
  * friends off, only a member, to block or unblock. */
@@ -74,7 +73,6 @@ function AddFriend({ link }: { link: string }) {
 
 function Found({ id }: { id?: string }) {
   const { t } = useTranslation();
-  const on = useFriendsOn();
   const own = useMe().id === id;
   const q = useProfile(own ? undefined : id);
   const note = !id
@@ -89,19 +87,11 @@ function Found({ id }: { id?: string }) {
       </p>
     );
   if (!q.data) return <Loading />;
-  const { user, relation } = q.data;
+  const { user } = q.data;
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
       <PersonRow person={user} src={pictureSrc(user.id, user.picture)} className="min-w-0 flex-[1_1_12rem]" />
-      <div className="flex flex-wrap justify-end gap-2">
-        {relation === "friends" && (
-          <Button asChild size="sm">
-            <Link to={directWith(user.id)}>{t("directs.write")}</Link>
-          </Button>
-        )}
-        {on && <FriendButton person={user} relation={relation} />}
-        <BlockButton person={user} relation={relation} />
-      </div>
+      <PersonActions profile={q.data} />
     </div>
   );
 }

@@ -88,7 +88,7 @@ test("in a community, the messages of someone blocked are folded and mark nothin
 });
 
 // The server that sends email has no kipitid: no friends there, but a block works and is listed on the account page.
-test("without kipitid, a member's page is there to block them", async ({ page, browser, phone }) => {
+test("without kipitid, a member's card is there to block them", async ({ page, browser, phone }) => {
   await signUp(page, "Ana");
   const context = await browser.newContext({ baseURL: MAIL_APP });
   const bo = await context.newPage();
@@ -96,8 +96,8 @@ test("without kipitid, a member's page is there to block them", async ({ page, b
   const { id, general } = await orchard(page, bo, MAIL_APP);
   await page.goto(`${MAIL_APP}/c/${id}/${general}`);
   if (phone) await page.getByRole("button", { name: "Members" }).click();
-  await page.getByRole("list", { name: "Members" }).getByRole("link", { name: "Bo" }).click();
-  await expect(page.getByRole("heading", { name: "Member", level: 1 })).toBeVisible();
+  await page.getByRole("list", { name: "Members" }).getByRole("button", { name: "Bo" }).click();
+  await expect(page.getByRole("dialog", { name: "Bo", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add friend" })).toHaveCount(0);
   await block(page, "Bo");
   await expect(page.getByRole("button", { name: "Unblock" })).toBeVisible();

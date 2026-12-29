@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Hash, Lock, MessagesSquare, SearchX, ServerCrash, Settings, UserPlus, Users, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -20,14 +20,15 @@ import { Tip } from "@kipit-labs/kipitidy/tooltip";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { pictureSrc } from "@/lib/picture";
-import { friendPath } from "@/features/friends/link";
+import { PersonCards } from "@/features/friends/PersonCard";
+import { usePersonCard } from "@/features/friends/usePersonCard";
 import { TextChannel } from "@/features/messages/Channel";
 import { SearchMessages } from "@/features/messages/Search";
 import { ChannelNotify, CommunityNotify } from "@/features/messages/Notify";
 import { unreadStatus, useUnreads } from "@/features/messages/unreads";
 import { VoiceBar, VoiceChannel, VoiceChannelButton, VoicePeople } from "@/features/voice/Voice";
 
-import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels } from "./api";
+import { isGone, keys, manages, useCommunity, useMembers, type Channel, type CommunityWithChannels, type Member } from "./api";
 import { InvitePeople } from "./InvitePeople";
 import { channelToOpen, keepChannel, type Opened } from "./lastChannel";
 
@@ -127,110 +128,119 @@ export function Community() {
   if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} retry={() => void q.refetch()} />;
   const c = q.data;
   return (
-    <div className="flex min-h-0 flex-1">
-      {/* Replaced: Back leaves the community rather than coming through here again. */}
-      {other && <Navigate to={`/c/${c.id}/${other.id}`} state={{ opened: true }} replace />}
-      <section
-        aria-labelledby="community-title"
-        className={`${channelId ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}
-      >
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-          <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
-            {c.name}
-          </h1>
-          {manages(c.role) && (
-            <InvitePeople community={c}>
-              <InviteButton />
-            </InvitePeople>
-          )}
-          <CommunityNotify community={c} />
-          <Tip content={t("community.settings")}>
-            <Button asChild size="icon-sm" variant="ghost">
-              <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
-                <Settings />
+    <CommunityCards id={c.id}>
+      <div className="flex min-h-0 flex-1">
+        {/* Replaced: Back leaves the community rather than coming through here again. */}
+        {other && <Navigate to={`/c/${c.id}/${other.id}`} state={{ opened: true }} replace />}
+        <section
+          aria-labelledby="community-title"
+          className={`${channelId ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col lg:w-60 lg:border-r`}
+        >
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+            <h1 id="community-title" className="flex-1 truncate font-heading font-semibold">
+              {c.name}
+            </h1>
+            {manages(c.role) && (
+              <InvitePeople community={c}>
+                <InviteButton />
+              </InvitePeople>
+            )}
+            <CommunityNotify community={c} />
+            <Tip content={t("community.settings")}>
+              <Button asChild size="icon-sm" variant="ghost">
+                <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
+                  <Settings />
+                </Link>
+              </Button>
+            </Tip>
+          </header>
+          <nav aria-label={t("community.channels")} className="flex-1 space-y-4 overflow-y-auto p-2">
+            <Channels title={t("community.textChannels")} community={c} kind="text" />
+            <Channels title={t("community.voiceChannels")} community={c} kind="voice" />
+          </nav>
+          <VoiceBar />
+        </section>
+        <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
+          <VoiceBar strip />
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
+            <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
+              <Link to={`/c/${c.id}`} aria-label={t("community.backToChannels")}>
+                <ArrowLeft />
               </Link>
             </Button>
-          </Tip>
-        </header>
-        <nav aria-label={t("community.channels")} className="flex-1 space-y-4 overflow-y-auto p-2">
-          <Channels title={t("community.textChannels")} community={c} kind="text" />
-          <Channels title={t("community.voiceChannels")} community={c} kind="voice" />
-        </nav>
-        <VoiceBar />
-      </section>
-      <section aria-labelledby="channel-title" className={`${channelId ? "flex" : "hidden lg:flex"} min-w-0 flex-1 flex-col`}>
-        <VoiceBar strip />
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:px-4">
-          <Button asChild size="icon-sm" variant="ghost" className="lg:hidden">
-            <Link to={`/c/${c.id}`} aria-label={t("community.backToChannels")}>
-              <ArrowLeft />
-            </Link>
-          </Button>
-          {channel && <ChannelIcon channel={channel} />}
-          <h2 id="channel-title" className="flex-1 truncate font-semibold">
-            {channel?.name ?? t("home.noChannel")}
-          </h2>
-          {channel?.private && <Private />}
-          <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
-          {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
-          <Tip content={t("home.members")}>
-            <Button
-              ref={toggle}
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("home.members")}
-              aria-controls={wide ? "members" : sheet ? "members-sheet" : undefined}
-              aria-expanded={wide ? members : sheet}
-              aria-haspopup={wide ? undefined : "dialog"}
-              onClick={() => (wide ? setMembers(!members) : setSheet(true))}
-            >
-              <Users />
-            </Button>
-          </Tip>
-        </header>
-        {channel?.kind === "text" ? (
-          <CommunityText key={channel.id} community={c} channel={channel} />
-        ) : channel ? (
-          <VoiceChannel key={channel.id} community={c} channel={channel} />
-        ) : (
-          <div className="flex flex-1 items-center justify-center p-6">
-            <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
-          </div>
-        )}
-      </section>
-      <aside
-        id="members"
-        aria-labelledby="members-title"
-        className={`${members ? "lg:flex" : ""} hidden w-60 shrink-0 flex-col border-l`}
-      >
-        <header className="flex h-12 shrink-0 items-center border-b px-4">
-          <h2 id="members-title" className="font-semibold">
-            {t("home.members")}
-          </h2>
-        </header>
-        <div className="flex-1 overflow-y-auto p-3">
-          <MemberList id={c.id} channel={channel} />
-        </div>
-      </aside>
-      <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
-        <ResponsiveSheetContent
-          id="members-sheet"
-          onCloseAutoFocus={(e) => {
-            // Back to the button, which a tap doesn't focus (Safari).
-            e.preventDefault();
-            toggle.current?.focus();
-          }}
+            {channel && <ChannelIcon channel={channel} />}
+            <h2 id="channel-title" className="flex-1 truncate font-semibold">
+              {channel?.name ?? t("home.noChannel")}
+            </h2>
+            {channel?.private && <Private />}
+            <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
+            {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
+            <Tip content={t("home.members")}>
+              <Button
+                ref={toggle}
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("home.members")}
+                aria-controls={wide ? "members" : sheet ? "members-sheet" : undefined}
+                aria-expanded={wide ? members : sheet}
+                aria-haspopup={wide ? undefined : "dialog"}
+                onClick={() => (wide ? setMembers(!members) : setSheet(true))}
+              >
+                <Users />
+              </Button>
+            </Tip>
+          </header>
+          {channel?.kind === "text" ? (
+            <CommunityText key={channel.id} community={c} channel={channel} />
+          ) : channel ? (
+            <VoiceChannel key={channel.id} community={c} channel={channel} />
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <EmptyState icon={MessagesSquare} title={t("home.noChannel")} description={t("home.noChannelDescription")} />
+            </div>
+          )}
+        </section>
+        <aside
+          id="members"
+          aria-labelledby="members-title"
+          className={`${members ? "lg:flex" : ""} hidden w-60 shrink-0 flex-col border-l`}
         >
-          <ResponsiveSheetHeader>
-            <ResponsiveSheetTitle>{t("home.members")}</ResponsiveSheetTitle>
-          </ResponsiveSheetHeader>
-          <div className="px-4 pb-4">
+          <header className="flex h-12 shrink-0 items-center border-b px-4">
+            <h2 id="members-title" className="font-semibold">
+              {t("home.members")}
+            </h2>
+          </header>
+          <div className="flex-1 overflow-y-auto p-3">
             <MemberList id={c.id} channel={channel} />
           </div>
-        </ResponsiveSheetContent>
-      </ResponsiveSheet>
-    </div>
+        </aside>
+        <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
+          <ResponsiveSheetContent
+            id="members-sheet"
+            onCloseAutoFocus={(e) => {
+              // Back to the button, which a tap doesn't focus (Safari).
+              e.preventDefault();
+              toggle.current?.focus();
+            }}
+          >
+            <ResponsiveSheetHeader>
+              <ResponsiveSheetTitle>{t("home.members")}</ResponsiveSheetTitle>
+            </ResponsiveSheetHeader>
+            <div className="px-4 pb-4">
+              <MemberList id={c.id} channel={channel} />
+            </div>
+          </ResponsiveSheetContent>
+        </ResponsiveSheet>
+      </div>
+    </CommunityCards>
   );
+}
+
+/** The cards of the community's members, with their roles. */
+function CommunityCards({ id, children }: { id: string; children: ReactNode }) {
+  const members = useMembers(id).data;
+  const people = useMemo(() => members?.map((m) => ({ id: m.user_id, name: m.name, picture: m.picture, role: m.role })), [members]);
+  return <PersonCards people={people}>{children}</PersonCards>;
 }
 
 function InviteButton(props: ComponentProps<"button">) {
@@ -333,14 +343,19 @@ function Channels({ title, community, kind }: { title: string; community: Commun
   );
 }
 
-/** Leads to befriending or blocking the member; not for you. */
-function MemberLink({ id, children }: { id: string; children: ReactNode }) {
-  const me = useMe().id;
-  if (id === me) return children;
+/** Opens the member's card; not yours. */
+function MemberButton({ member: m, children }: { member: Member; children: ReactNode }) {
+  const card = usePersonCard().of({ id: m.user_id, name: m.name, picture: m.picture });
+  if (!card) return children;
   return (
-    <Link to={friendPath(id)} className="block rounded-md outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={(e) => card(e.currentTarget)}
+      className="block w-full rounded-md text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       {children}
-    </Link>
+    </button>
   );
 }
 
@@ -354,13 +369,13 @@ function MemberList({ id, channel }: { id: string; channel?: Channel }) {
     <ul aria-label={t("home.members")} className="space-y-3">
       {q.data.map((m) => (
         <li key={m.user_id}>
-          <MemberLink id={m.user_id}>
+          <MemberButton member={m}>
             <PersonRow
               person={{ id: m.user_id, name: m.name }}
               src={pictureSrc(m.user_id, m.picture)}
               action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
             />
-          </MemberLink>
+          </MemberButton>
         </li>
       ))}
     </ul>
