@@ -81,6 +81,7 @@ Two layouts from one app, chosen by width.
 - Push-to-talk: hold V on a desktop while the tab has focus (a browser can't take keys from other apps), or hold the
   button on a phone.
 - Up to 25 people per voice channel in v1.
+- A call says it reconnects as soon as its connection, the socket or the network is down, and joins again by itself.
 
 ### Friends
 - Friends are kipitid's, the same in every app: kipitchat copies them and sends it what you do. A server never

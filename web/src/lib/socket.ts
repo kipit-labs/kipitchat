@@ -28,6 +28,7 @@ export class Socket {
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
   private readonly listeners = new Set<(f: Frame) => void>();
+  private readonly downs = new Set<() => void>();
   private readonly hooks: Hooks;
   private readonly url: string;
 
@@ -65,6 +66,12 @@ export class Socket {
     return () => this.listeners.delete(listener);
   }
 
+  /** Tells when the socket goes down, until its next hello; returns how to stop. */
+  onDown(listener: () => void): () => void {
+    this.downs.add(listener);
+    return () => this.downs.delete(listener);
+  }
+
   /** Sends a frame if connected; dropped otherwise (typing means nothing later). */
   send(t: string, d: unknown) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t, d }));
@@ -90,6 +97,7 @@ export class Socket {
     ws.onclose = (e) => {
       if (this.stopped || this.ws !== ws) return;
       this.hooks.onClose(e.code);
+      for (const l of this.downs) l();
       if (e.code === SIGNED_OUT) return; // the app finds itself signed out and shows sign-in
       this.timer = setTimeout(() => {
         this.timer = undefined;
