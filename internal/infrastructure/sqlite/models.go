@@ -291,6 +291,7 @@ type messageRow struct {
 	ReplyDeleted       bool   `bun:"reply_deleted,scanonly"`
 	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
 	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
+	Reactions          string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
 }
 
 func (r messageRow) domain() domain.Message {
@@ -312,5 +313,6 @@ func (r messageRow) domain() domain.Message {
 			m.Picture = &p
 		}
 	}
+	_ = json.Unmarshal([]byte(r.Reactions), &m.Reactions) // written by reactionsOf only
 	return m
 }

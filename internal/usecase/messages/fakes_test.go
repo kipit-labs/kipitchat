@@ -177,6 +177,36 @@ func (f *fakeMessages) DeleteMessage(_ context.Context, channel, id, by string) 
 	return removed, f.err
 }
 
+func (f *fakeMessages) reaction(channel, id, by, emoji string) (i, at int) {
+	if i = f.find(channel, id); i < 0 {
+		return i, -1
+	}
+	return i, slices.IndexFunc(f.msgs[i].Reactions, func(r domain.Reaction) bool { return r.UserID == by && r.Emoji == emoji })
+}
+
+func (f *fakeMessages) AddReaction(_ context.Context, channel, id, by, emoji string, limit int) (bool, error) {
+	i, at := f.reaction(channel, id, by, emoji)
+	switch {
+	case i < 0:
+		return false, domain.ErrNotFound
+	case at >= 0:
+		return false, f.err
+	case len(f.msgs[i].Reactions) >= limit:
+		return false, domain.ErrConflict
+	}
+	f.msgs[i].Reactions = append(f.msgs[i].Reactions, domain.Reaction{Emoji: emoji, UserID: by})
+	return true, f.err
+}
+
+func (f *fakeMessages) RemoveReaction(_ context.Context, channel, id, by, emoji string) (bool, error) {
+	i, at := f.reaction(channel, id, by, emoji)
+	if at < 0 {
+		return false, f.err
+	}
+	f.msgs[i].Reactions = slices.Delete(f.msgs[i].Reactions, at, at+1)
+	return true, f.err
+}
+
 // fakeReads keeps the last message each "user channel" read.
 type fakeReads struct{ last map[string]string }
 

@@ -1,4 +1,4 @@
-import { ChevronRight, CornerUpLeft, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, CornerUpLeft, MoreHorizontal, Pencil, Smile, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -19,11 +19,16 @@ import { Gif } from "./Gif";
 import { opens } from "./group";
 import { Picture } from "./Picture";
 import { inWords } from "./pictures";
+import { ReactItems, Reactions } from "./Reactions";
+import { tally, type Tally } from "./tally";
 
 export type Actions = {
   onReply: (m: Message) => void;
   onEdit: (m: Message) => void;
   onDelete: (m: Message) => void;
+  onReact: (m: Message, emoji: string, on: boolean) => void;
+  /** Shows everyone who reacted. */
+  onReacted: (m: Message) => void;
   /** The menu closed: moves the focus where its choice goes (the composer, a dialog); false to leave it on the button. */
   afterMenu: () => boolean;
   /** Shows the message id, when it is loaded: undefined otherwise. */
@@ -43,14 +48,15 @@ const row = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 px-2 lg:grid-cols-[2.5r
  * A message in the list, as Discord shows them: the first of a group with its author's avatar in the left column,
  * their name and time; the next ones of the group under it, aligned with its text, their time in the left gutter on
  * hover or focus. A reply has a quote of what it replies to above it, joined to the avatar by a curved line. The
- * actions menu (reply, edit and delete, those allowed; no menu without any) sits at the right of the message's first line.
+ * actions menu (react, reply, edit and delete, those allowed; no menu without any) sits at the right of the message's first line.
  * A message of someone you blocked is folded under a button that opens it.
  */
 export function MessageItem({
   m,
   prev,
   fresh,
-  mine,
+  me,
+  blocks,
   blocked,
   quoteBlocked,
   mayWrite,
@@ -62,17 +68,22 @@ export function MessageItem({
   prev?: Message;
   /** The first new message, under the "New messages" line. */
   fresh?: boolean;
-  mine: boolean;
+  me: string;
+  /** The people you blocked. */
+  blocks: Set<string>;
+  /** Whether it is folded. */
   blocked: boolean;
   /** You blocked the author of what it replies to. */
   quoteBlocked: boolean;
-  /** Whether you may reply and edit. */
+  /** Whether you may reply, react and edit. */
   mayWrite: boolean;
   mayDelete: boolean;
   everyone: boolean;
   actions: Actions;
 }) {
   const { t, i18n } = useTranslation();
+  const mine = m.author_id === me;
+  const tallies = tally(m, me, blocks);
   const at = new Date(m.created_at);
   const [open, setOpen] = useState(false);
   const { newDay, head: starts } = opens(m, prev, fresh);
@@ -133,10 +144,11 @@ export function MessageItem({
               {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
             </div>
+            <Reactions tallies={tallies} me={me} mayReact={mayWrite} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />
             {/* As tall as the first line, the name's or the text's, so the button centres on it. */}
-            {(mayWrite || mine || mayDelete) && (
+            {(mayWrite || mine || mayDelete || !!tallies.length) && (
               <div className="absolute top-0 right-0 flex h-5 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100">
-                <Menu m={m} name={name} time={time} mine={mine} mayWrite={mayWrite} mayDelete={mayDelete} actions={actions} />
+                <Menu m={m} tallies={tallies} name={name} time={time} mine={mine} mayWrite={mayWrite} mayDelete={mayDelete} actions={actions} />
               </div>
             )}
           </div>
@@ -148,6 +160,7 @@ export function MessageItem({
 
 function Menu({
   m,
+  tallies,
   name,
   time,
   mine,
@@ -156,6 +169,7 @@ function Menu({
   actions,
 }: {
   m: Message;
+  tallies: Tally[];
   name: string;
   time: string;
   mine: boolean;
@@ -177,6 +191,7 @@ function Menu({
           if (actions.afterMenu()) e.preventDefault();
         }}
       >
+        {mayWrite && <ReactItems tallies={tallies} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />}
         {mayWrite && (
           <DropdownMenuItem onSelect={() => actions.onReply(m)}>
             <CornerUpLeft />
@@ -187,6 +202,12 @@ function Menu({
           <DropdownMenuItem onSelect={() => actions.onEdit(m)}>
             <Pencil />
             {t("messages.edit")}
+          </DropdownMenuItem>
+        )}
+        {!!tallies.length && (
+          <DropdownMenuItem onSelect={() => actions.onReacted(m)}>
+            <Smile />
+            {t("reactions.who")}
           </DropdownMenuItem>
         )}
         {(mine || mayDelete) && (

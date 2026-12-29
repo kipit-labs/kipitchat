@@ -66,6 +66,24 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
 	})
+	react := func(on bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			me, emoji := a.me(r), r.PathValue("emoji")
+			out, changed, err := m.React(r.Context(), me, r.PathValue("id"), r.PathValue("msg"), emoji, on)
+			if err == nil && changed {
+				e := reactionEvent{ID: out.ID, ChannelID: out.ChannelID, CommunityID: out.CommunityID, On: on, Reaction: domain.Reaction{Emoji: emoji, UserID: me}}
+				for _, x := range out.Reactions {
+					if x.UserID == me {
+						e.Name = x.Name
+					}
+				}
+				publish(r, out, ws.MessageReact, e)
+			}
+			a.reply(w, http.StatusNoContent, nil, err)
+		}
+	}
+	mux.HandleFunc("PUT /api/channels/{id}/messages/{msg}/reactions/{emoji}", react(true))
+	mux.HandleFunc("DELETE /api/channels/{id}/messages/{msg}/reactions/{emoji}", react(false))
 	mux.HandleFunc("GET /api/unreads", func(w http.ResponseWriter, r *http.Request) {
 		out, err := m.Unreads(r.Context(), a.me(r))
 		a.reply(w, http.StatusOK, nonNil(out), err)
@@ -96,6 +114,15 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			a.fail(w, err)
 		}
 	})
+}
+
+// reactionEvent is a MessageReact frame's data: what changed, so that frames out of order still add up.
+type reactionEvent struct {
+	ID          string `json:"id"`
+	ChannelID   string `json:"channel_id"`
+	CommunityID string `json:"community_id"`
+	On          bool   `json:"on"`
+	domain.Reaction
 }
 
 // mentionEvent is a Mention frame's data.

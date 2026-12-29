@@ -19,7 +19,9 @@ const (
 	MessageNew    = "message.new"
 	MessageEdit   = "message.edit"
 	MessageDelete = "message.delete"
-	Typing        = "typing"
+	// MessageReact is a reaction added to a message (on), or taken back.
+	MessageReact = "message.react"
+	Typing       = "typing"
 	// Focus, from a tab, is the channel it shows while visible ("" for none): its person gets no push of it.
 	Focus        = "focus"
 	MemberRemove = "member.remove"

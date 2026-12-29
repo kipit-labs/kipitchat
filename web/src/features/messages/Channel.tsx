@@ -24,12 +24,14 @@ import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { parse, plain } from "@/lib/markdown";
 
-import { flatten, messagesApi, messagesKey, messagesQuery, openAt, removeMessage, type Message, type Pages } from "./api";
+import { flatten, messagesApi, messagesKey, messagesQuery, openAt, react, removeMessage, type Message, type Pages } from "./api";
 import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
 import { MessageItem, type Actions } from "./MessageItem";
 import { inWords } from "./pictures";
+import { WhoReacted } from "./Reactions";
+import { tally } from "./tally";
 import { useNewSince, useReading } from "./reading";
 
 /** How near an end of the list, in pixels, the next page loads. */
@@ -62,7 +64,7 @@ export function TextChannel({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const me = useMe().id;
+  const { id: me, name: myName } = useMe();
   const navigate = useNavigate();
   const { key: visit, pathname, search } = useLocation();
   // The message to open at, until it shows: each visit to the address asks again, the same one too.
@@ -73,6 +75,9 @@ export function TextChannel({
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [deleting, setDeleting] = useState<Message | null>(null);
+  // The message whose reactions show.
+  const [reacted, setReacted] = useState("");
+  const lastReacted = useRef("");
   const blockedIds = useBlocked();
   // Folded in a community; a private conversation stays as it was.
   const blocked = (m: Message) => !!m.community_id && blockedIds.has(m.author_id);
@@ -148,6 +153,12 @@ export function TextChannel({
     meta: { error: t("messages.deleteFailed") },
     onSuccess: (_, m) => qc.setQueryData<Pages>(messagesKey(channel), (d) => removeMessage(d, m.id)),
   });
+  const reacting = useMutation({
+    mutationFn: ({ id, emoji, on }: { id: string; emoji: string; on: boolean }) => messagesApi.react(channel, id, emoji, on),
+    meta: { error: t("reactions.failed") },
+    onSuccess: (_, { id, emoji, on }) => qc.setQueryData<Pages>(messagesKey(channel), (d) => react(d, id, { emoji, user_id: me, name: myName }, on)),
+  });
+  const reactedTo = messages.find((m) => m.id === reacted);
   const loaded = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const actions: Actions = {
     jumpTo: (id) => (loaded.has(id) ? () => jump(id) : undefined),
@@ -164,6 +175,12 @@ export function TextChannel({
     onDelete: (m) => {
       leaves.current = "dialog";
       setDeleting(m);
+    },
+    onReact: (m, emoji, on) => reacting.mutate({ id: m.id, emoji, on }),
+    onReacted: (m) => {
+      leaves.current = "dialog";
+      lastReacted.current = m.id;
+      setReacted(m.id);
     },
     afterMenu: () => {
       const to = leaves.current;
@@ -213,7 +230,8 @@ export function TextChannel({
                 m={m}
                 prev={messages[i - 1]}
                 fresh={m.id === firstNew}
-                mine={m.author_id === me}
+                me={me}
+                blocks={blockedIds}
                 blocked={blocked(m)}
                 quoteBlocked={!!m.community_id && !!m.reply_to && blockedIds.has(m.reply_to.author_id)}
                 mayWrite={!closed}
@@ -263,6 +281,15 @@ export function TextChannel({
           }}
         />
       )}
+      <WhoReacted
+        tallies={reactedTo ? tally(reactedTo, me, blockedIds) : []}
+        onClose={() => setReacted("")}
+        onClosed={() => {
+          const li = box.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(lastReacted.current)}"]`);
+          if (li) li.focus({ preventScroll: true });
+          else focusHeading();
+        }}
+      />
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent
           size="sm"

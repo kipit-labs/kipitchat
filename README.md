@@ -18,7 +18,7 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 
 **Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
-messages (send, with a picture or not, reply, edit and delete in a text channel, live over a WebSocket, with typing, a
+messages (send, with a picture or not, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
 small markdown, history and search), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with

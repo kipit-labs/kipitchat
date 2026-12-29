@@ -10,7 +10,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/ids"
 )
 
-// seedUnreads gives user a mention, a read state and a notify level in channel, and a push subscription.
+// seedUnreads gives user a mention, a read state and a notify level in channel, a push subscription and a reaction.
 func seedUnreads(t *testing.T, s *Store, user, channel, message string) {
 	t.Helper()
 	ctx := context.Background()
@@ -23,6 +23,7 @@ func seedUnreads(t *testing.T, s *Store, user, channel, message string) {
 		{"INSERT INTO notify_prefs (user_id, channel_id, level) VALUES (?, ?, 'all')", []any{user, channel}},
 		{"INSERT INTO push_subscriptions (id, user_id, session_id, name, endpoint, p256dh, auth, created_at) VALUES (?, ?, 's', 'n', ?, 'k', 'a', ?)",
 			[]any{ids.New(), user, "https://fcm.googleapis.com/" + ids.New(), now()}},
+		{"INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, '👍', ?)", []any{message, user, now()}},
 	} {
 		if _, err := s.db.ExecContext(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("%s: %v", q.sql, err)
@@ -40,7 +41,7 @@ func count(t *testing.T, s *Store, table, where string, args ...any) int {
 	return n
 }
 
-var unreadTables = []string{"mentions", "read_states", "notify_prefs", "push_subscriptions"}
+var unreadTables = []string{"mentions", "read_states", "notify_prefs", "push_subscriptions", "reactions"}
 
 // Every way an account goes erases its mentions, read states, notify levels and push subscriptions, and the mentions
 // its messages made, in its transaction; a deletion that forgets them fails.
@@ -101,7 +102,7 @@ func TestEraseUnreads(t *testing.T) {
 }
 
 // Leaving a community, a kick or a ban forgets the person's mentions, read states and notify levels there, not in
-// their other communities; their push subscriptions stay.
+// their other communities; their push subscriptions stay, and their reactions as their messages.
 func TestForgetInCommunity(t *testing.T) {
 	ctx := context.Background()
 	for name, out := range map[string]func(s *Store, club, owner, ana string) error{
@@ -132,6 +133,9 @@ func TestForgetInCommunity(t *testing.T) {
 			}
 			if n := count(t, s, "push_subscriptions", "user_id = ?", ana); n != 2 {
 				t.Errorf("push subscriptions = %d", n)
+			}
+			if n := count(t, s, "reactions", "user_id = ?", ana); n != 2 {
+				t.Errorf("reactions = %d", n)
 			}
 		})
 	}

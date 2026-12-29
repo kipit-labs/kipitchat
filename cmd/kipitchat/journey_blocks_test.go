@@ -124,6 +124,20 @@ func TestBlockedReads(t *testing.T) {
 					}
 					return out
 				}},
+				// As the messages: the page leaves them out.
+				{Name: "reactions", Names: true, Read: func(viewer, other string) (out string) {
+					want(t, "react", people[other].do("PUT", reactionPath(gen, posts[viewer], "👍"), nil, nil), http.StatusNoContent)
+					var ms []domain.Message
+					want(t, "messages", people[viewer].do("GET", "/api/channels/"+gen+"/messages", nil, &ms), http.StatusOK)
+					for _, m := range ms {
+						for _, r := range m.Reactions {
+							if m.ID == posts[viewer] && r.UserID == other {
+								out += r.UserID + r.Name + r.Emoji
+							}
+						}
+					}
+					return out
+				}},
 				{Name: "members", Names: true, Read: func(viewer, other string) (out string) {
 					var ms []domain.Member
 					want(t, "members", people[viewer].do("GET", "/api/communities/"+club.ID+"/members", nil, &ms), http.StatusOK)

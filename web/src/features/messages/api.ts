@@ -7,6 +7,8 @@ import type { Picture } from "./pictures";
 
 /** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one. */
 export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean };
+/** A person's emoji on a message. */
+export type Reaction = { emoji: string; user_id: string; name: string };
 export type Message = {
   id: string;
   channel_id: string;
@@ -21,6 +23,8 @@ export type Message = {
   gif: Gif | null;
   picture: Picture | null;
   reply_to: Reply | null;
+  /** Oldest first; none is left out. */
+  reactions?: Reaction[];
   created_at: string;
   edited_at: string | null;
 };
@@ -56,6 +60,8 @@ export const messagesApi = {
     return request<Message>(`/channels/${encodeURIComponent(channel)}/pictures`, { method: "POST", body });
   },
   edit: (channel: string, id: string, body: string) => request<Message>(`${path(channel)}/${id}`, json("PATCH", { body })),
+  react: (channel: string, id: string, emoji: string, on: boolean) =>
+    request<void>(`${path(channel)}/${id}/reactions/${encodeURIComponent(emoji)}`, { method: on ? "PUT" : "DELETE" }),
   remove: (channel: string, id: string) => request<void>(`${path(channel)}/${id}`, { method: "DELETE" }),
 };
 
@@ -126,21 +132,32 @@ function mapMessages(data: Pages | undefined, f: (m: Message) => Message | null)
   };
 }
 
-/** data with m in place of its old self, and the replies to it showing its new start. */
+/** data with m in place of its old self, and the replies to it showing its new start. Its reactions stay: their own frames change them. */
 export const updateMessage = (data: Pages | undefined, m: Message) =>
   mapMessages(data, (o) =>
-    o.id === m.id ? m : o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, body: [...m.body].slice(0, PREVIEW).join("") } } : o,
+    o.id === m.id ? { ...m, reactions: o.reactions } : o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, body: [...m.body].slice(0, PREVIEW).join("") } } : o,
   );
+
+/** data with r on message id, or off it: what it was already changes nothing. */
+export const react = (data: Pages | undefined, id: string, r: Reaction, on: boolean) =>
+  mapMessages(data, (o) => {
+    if (o.id !== id) return o;
+    const same = (x: Reaction) => x.user_id === r.user_id && x.emoji === r.emoji;
+    const had = o.reactions ?? [];
+    return on === had.some(same) ? o : { ...o, reactions: on ? [...had, r] : had.filter((x) => !same(x)) };
+  });
 
 /** data without message id, the replies to it saying it is gone. */
 export const removeMessage = (data: Pages | undefined, id: string) =>
   mapMessages(data, (o) => (o.id === id ? null : o.reply_to?.id === id ? { ...o, reply_to: { ...o.reply_to, body: "", deleted: true } } : o));
 
-/** data without the messages of an account that went, the replies to them saying they are gone. */
+/** data without the messages and reactions of an account that went, the replies to them saying they are gone. */
 export const removeAuthor = (data: Pages | undefined, userId: string) =>
-  mapMessages(data, (o) =>
-    o.author_id === userId ? null : o.reply_to?.author_id === userId ? { ...o, reply_to: { ...o.reply_to, body: "", deleted: true } } : o,
-  );
+  mapMessages(data, (o) => {
+    if (o.author_id === userId) return null;
+    const reactions = o.reactions?.filter((r) => r.user_id !== userId);
+    return { ...o, reactions, reply_to: o.reply_to?.author_id === userId ? { ...o.reply_to, body: "", deleted: true } : o.reply_to };
+  });
 
 /** The messages of data, oldest first. */
 export const flatten = (data: InfiniteData<Page, unknown> | undefined): Message[] => data?.pages.flatMap((p) => p.messages) ?? [];

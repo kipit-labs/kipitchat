@@ -50,6 +50,7 @@ type Service struct {
 	sends       *limit.Limiter
 	allSends    *limit.Limiter
 	searches    *limit.Limiter
+	reacts      *limit.Limiter
 	// pictureSends counts the messages with a picture, beside the two others.
 	pictureSends *limit.Limiter
 }
@@ -60,6 +61,7 @@ func NewService(repo domain.MessageRepository, reads domain.ReadRepository, chan
 	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, pictures: pictures, loose: loose,
 		sends:    limit.New(sends, sendWindow),
 		searches: limit.New(searches, time.Minute),
+		reacts:   limit.New(reacts, reactWindow),
 		allSends: limit.New(allSends, sendWindow), pictureSends: limit.New(pictureSends, pictureWindow)}
 }
 

@@ -198,11 +198,23 @@ A message holds one picture, with a text or without; not other files, nor severa
   search 0.3 to 60 ms, the slow end being a common word begun, or one asked for in a small community of a big server;
   deleting a message about 0.25 ms, so deleting a channel or an account of 200 000 at once holds the server 50 s.
 
+### Reactions (decided with #61)
+- **Six emoji**, 👍 ❤️ 😂 😮 😢 🎉, from a row atop a message's menu, or by a tap on one the message has. No other: a picker
+  would need a list of emoji and their names in the app. One of each per person and message, 100 a message in all, since
+  each comes with the message and who made it; 20 changes per 10 s a person, taking back included.
+- **Who may:** whoever may write in the channel. Friends no more, each still takes theirs back, as they delete their messages.
+- **Quiet:** they mark nothing unread, mention no one, push nothing and aren't read out as they come.
+- **Live:** `message.react` says what changed, not the new total, so frames in any order add up, and one told twice
+  changes nothing.
+- **Going:** with their message, however it goes (a trigger for one deleted, whose row stays; a cascade otherwise), and
+  with their author's account. Leaving a community keeps them, as it keeps messages.
+- **Blocks:** in a community, the app leaves out those of the people you blocked, counts included, as it folds their messages.
+
 ### Later, not in v1
 - Group conversations, and private messages to people who aren't friends.
 - Other files than pictures, several pictures a message, an S3 bucket for them (behind `domain.PictureStore`), a still
   first frame of an uploaded GIF for reduced motion.
-- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads;
+- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; other emoji to react with; threads;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
@@ -323,6 +335,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `loose_pictures` | id, due_at | files of pictures to remove from due_at on: written by triggers on `messages`, and before a picture is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
+| `reactions` | message_id, user_id, emoji, created_at | primary key (message_id, user_id, emoji); goes with its message, deleted by a trigger when that is only emptied; no cascade from the user (see Reactions) |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
 | `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | a channel's own level; no row follows the community's (`members.notify`); goes with its channel |
@@ -351,6 +364,7 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/communities/{id}/voice` | member: who is in its voice channels, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
 | GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
+| PUT, DELETE | `/api/channels/{id}/messages/{msg}/reactions/{emoji}` | who may write there, taking theirs back even when they no longer may; `invalid_reaction` for another emoji than the six, `too_many_reactions` past 100 on the message; 20 per 10 s a person |
 | GET | `/api/search?in=&q=&before=` | member of the community or conversation `in`: the 25 newest messages with the words of `q`, or the 25 before message `before`; `invalid_search` with no word or over 100 characters; 30 a minute a person |
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
@@ -377,6 +391,7 @@ conversation's, with `community_id` `""`, to its two people.
 | `message.new` | to members | the community's members, the sender's other tabs included | the message |
 | `message.edit` | to members | the same | the message |
 | `message.delete` | to members | the same | `{id, channel_id, community_id}` |
+| `message.react` | to members | the same | `{id, channel_id, community_id, emoji, user_id, name, on}`: a reaction added (on), or taken back |
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the community's other members | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
@@ -427,7 +442,7 @@ except after `4001`, and catches up over HTTP on `hello`.
   marked deleted: they leave history, and replies say they are gone. A forgotten path fails: the author foreign key
   has no cascade. Linking a local person to their kipitid account (the hand-over) moves their messages to the
   account. The members online of each community they were in get `member.remove` with `erased`, and their pages drop
-  the person's messages. The same transaction erases their mentions, read states, notify levels and push
+  the person's messages. The same transaction erases their mentions, reactions, read states, notify levels and push
   subscriptions, and the mentions in their messages: those user columns have no cascade either. The hand-over keeps
   the account's own and drops the local person's.
 - **Leaving a community, kicks and bans** take the person out of the community's events at once, and keep their
