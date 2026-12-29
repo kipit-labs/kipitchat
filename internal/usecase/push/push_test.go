@@ -235,6 +235,19 @@ func TestSend(t *testing.T) {
 	nothing.Message("m1") // the API's tests run without pushes
 }
 
+// A message with a picture says so, in the reader's language, before its text.
+func TestPicturePush(t *testing.T) {
+	for body, want := range map[string][2]string{"": {"Picture", "Image"}, "look\n here": {"Picture: look here", "Image : look here"}} {
+		for i, lang := range []string{"en", "fr"} {
+			tg := target("bo", "bo/1", lang)
+			tg.Body, tg.Picture = body, true
+			if got := notice(tg).Body; got != want[i] {
+				t.Errorf("%s: %q, want %q", lang, got, want[i])
+			}
+		}
+	}
+}
+
 // A call pushes who calls, in the other's language, unless they are looking at the conversation.
 func TestCall(t *testing.T) {
 	s, subs, sender, _ := newService(func(user, _ string) bool { return user == "cy" })

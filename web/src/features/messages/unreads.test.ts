@@ -27,6 +27,7 @@ const msg = (id: string, author: string): Message => ({
   author_name: "",
   body: "hi",
   gif: null,
+  picture: null,
   reply_to: null,
   created_at: "",
   edited_at: null,

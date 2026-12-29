@@ -18,8 +18,8 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 
 **Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels),
-messages (send, reply, edit and delete in a text channel, live over a WebSocket, with typing, a small markdown and
-history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
+messages (send, with a picture or not, reply, edit and delete in a text channel, live over a WebSocket, with typing, a
+small markdown and history), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
 no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
@@ -90,7 +90,7 @@ Environment variables, all optional:
 | Variable | Default | What |
 |---|---|---|
 | `KIPITCHAT_ADDR` | `:8080` | Listen address for the app and API. |
-| `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db`. Local disk only, never NFS/SMB. |
+| `KIPITCHAT_DATA_DIR` | `/data` | Holds `kipitchat.db` and `pictures/`, the pictures people send. Local disk only, never NFS/SMB. [Back up](#backups) both. |
 | `KIPITCHAT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `KIPITCHAT_APP_URL` | `http://localhost:<port>` | Public URL, used in invite links, the home page's canonical and Open Graph links, and the sitemap. Passkeys are bound to its host name: they are off at an IP address, and browsers need HTTPS (or localhost). |
 | `KIPITCHAT_COOKIE_SECURE` | `true` with an `https://` app URL, else `false` | Secure `__Host-` session cookie and HSTS. Set `false` only to test over plain HTTP. |
@@ -210,6 +210,13 @@ before; the others are asked to link their account once, and until then kipitid'
 are kipitid's again, and so are friendships and blocks: those made meanwhile go to kipitid, and one removed meanwhile
 comes back if kipitid still has it. A ban taken over when leaving stays until an admin lifts it here too.
 
+## Backups
+
+Everything is in `KIPITCHAT_DATA_DIR`: the database, `kipitchat.db`, and `pictures/`, the pictures people send, which
+no copy of the database holds. Back up both, the database first (`sqlite3 kipitchat.db "VACUUM INTO 'copy.db'"` while
+it runs), then `pictures/`; its files never change, so new ones are enough. Without its file, a message says its
+picture is unavailable. The `kipitchat.db.pre-migrate-*` copies made before an upgrade hold no pictures either.
+
 ## Architecture
 
 Clean architecture: dependencies point inward, `domain` has no framework imports. depguard in `.golangci.yml`
@@ -230,6 +237,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
+    pictures/              the pictures' files on the local disk, without their metadata
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
@@ -280,7 +288,9 @@ banned and kicked people included, gets `404 not_found` for it, and a member sho
 | GET | `/api/communities/{id}/voice` | member | Who is in its voice channels: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
-| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`; a GIF can't be edited. |
+| POST | `/api/channels/{id}/pictures` | member | Sends a message with a picture: a `multipart/form-data` of `message`, the JSON above without `gif` and whose `body` may be empty, then `picture`, the file. JPEG, PNG, WebP or GIF (`invalid_picture`), 10 MB (`picture_too_big`), 50 megapixels and 12 000 pixels a side (`picture_too_large`) at most; 30 per 10 minutes besides the messages' limits. Answers as above. |
+| GET | `/api/channels/{id}/pictures/{msg}` | member | The picture of a message, without the metadata it was sent with. |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`, which may be empty beside a picture; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |

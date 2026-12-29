@@ -72,7 +72,7 @@ func newLeaving(t *testing.T) *leaving {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	alone := serveStore(t, st, func(*config.Config) {})
+	alone := serveStore(t, st, t.TempDir(), func(*config.Config) {})
 	own := alone.setUp(t)
 	alone.join(t, own, "sub-fay@kipitchat.test", "Fay")
 
@@ -413,7 +413,7 @@ func TestJourneyLeaveKipitidMidSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	alone := serveStore(t, st, func(*config.Config) {})
+	alone := serveStore(t, st, t.TempDir(), func(*config.Config) {})
 	gil := alone.join(t, alone.setUp(t), "sub-gil@kipitchat.test", "Gil")
 	code := secondFactor(t, gil)
 	k := clienttest.NewKipitid(t, "kipitchat", oidcSecret)
@@ -454,7 +454,7 @@ func TestLeaveAnotherProvider(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
-	app := serveStore(t, st, withOIDC(idp, false))
+	app := serveStore(t, st, t.TempDir(), withOIDC(idp, false))
 	idp.SignIn(&clienttest.User{Subject: "ana", Email: "ana@kipitchat.test", Name: "Ana", Groups: []string{"kipitchat:admin"}})
 	ana := app.browser(t)
 	ana.visit(kipitid.StartPath)

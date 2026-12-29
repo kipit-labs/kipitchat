@@ -26,6 +26,7 @@ import { useBlocked } from "./blocked";
 import { Composer } from "./Composer";
 import { useSocket } from "./live";
 import { MessageItem, type Actions } from "./MessageItem";
+import { inWords } from "./pictures";
 import { useNewSince, useReading } from "./reading";
 
 /** How near an end of the list, in pixels, the next page loads. */
@@ -275,7 +276,7 @@ function Live({ channel, me, blocked }: { channel: string; me: string; blocked: 
         const { user_id: id, name = "" } = d;
         setTypists((m) => new Map(m).set(id, { name, until: Date.now() + typingFor }));
       } else if (f.t === "message.new" && d.author_id !== me) {
-        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: d.gif ? d.gif.title || t("gifs.gif") : plain(parse(d.body ?? "")).slice(0, 300) });
+        const text = t("messages.announce", { name: d.author_name || t("messages.deletedUser"), text: d.gif ? d.gif.title || t("gifs.gif") : inWords(t, !!d.picture, plain(parse(d.body ?? "")).slice(0, 300)) });
         setSaid((s) => ({ text, n: s.n + 1 }));
         setTypists((m) => {
           if (!m.has(d.author_id!)) return m;

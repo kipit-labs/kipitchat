@@ -22,7 +22,7 @@ func (s *Store) messages(model any) *bun.SelectQuery {
 		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name, coalesce(u.picture, '') AS author_picture").
 		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
-		ColumnExpr("r.gif IS NOT NULL AS reply_gif").
+		ColumnExpr("r.gif IS NOT NULL AS reply_gif, r.picture IS NOT NULL AS reply_has_picture").
 		Join("JOIN channels AS ch ON ch.id = msg.channel_id").
 		Join("LEFT JOIN users AS u ON u.id = msg.author_id").
 		Join("LEFT JOIN messages AS r ON r.id = msg.reply_to").
@@ -38,12 +38,24 @@ func (s *Store) CreateMessage(ctx context.Context, m domain.Message, mentioned [
 		}
 		row.GIF = string(b)
 	}
+	if m.Picture != nil {
+		b, err := json.Marshal(m.Picture)
+		if err != nil {
+			return nil, err
+		}
+		row.Picture = string(b)
+	}
 	if m.ReplyTo != nil {
 		row.ReplyTo = m.ReplyTo.ID
 	}
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 			return foreignKey(err)
+		}
+		if m.Picture != nil {
+			if err := affected(tx.ExecContext(ctx, "DELETE FROM loose_pictures WHERE id = ?", m.ID)); err != nil {
+				return err
+			}
 		}
 		if err := readOwn(ctx, tx, m); err != nil {
 			return err
@@ -144,7 +156,7 @@ func (s *Store) EditMessage(ctx context.Context, channelID, id, by, body string,
 // go with it.
 func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, deleted_at = ?", now()).
+		if err := affected(tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, deleted_at = ?", now()).
 			Where("msg.id = ? AND msg.channel_id = ? AND msg.deleted_at IS NULL", id, channelID).
 			Where(memberOf(" AND (a.role IN ('owner', 'admin') OR a.user_id = msg.author_id)"), by, channelID).Exec(ctx)); err != nil {
 			return err
@@ -158,7 +170,7 @@ func (s *Store) DeleteMessage(ctx context.Context, channelID, id, by string) (re
 // eraseMessagesOf empties the user's messages and forgets they wrote them, in the transaction deleting their account,
 // which messages.author_id refuses otherwise.
 func eraseMessagesOf(ctx context.Context, tx bun.Tx, userID string) error {
-	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
+	_, err := tx.NewUpdate().Model((*messageRow)(nil)).Set("body = '', gif = NULL, picture = NULL, author_id = NULL, deleted_at = coalesce(deleted_at, ?)", now()).
 		Where("author_id = ?", userID).Exec(ctx)
 	return mapErr(err)
 }

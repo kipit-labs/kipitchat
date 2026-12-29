@@ -97,6 +97,9 @@ var ownRoutes = map[string]access{
 	"PATCH /api/channels/{id}/messages/{msg}":  member,
 	"DELETE /api/channels/{id}/messages/{msg}": member,
 	"GET /api/ws": member,
+	// Pictures: as the messages they are in (journey_pictures_test.go).
+	"POST /api/channels/{id}/pictures":      member,
+	"GET /api/channels/{id}/pictures/{msg}": member,
 	// Unreads: yours, in the communities you are a member of; another's channel or message is not found
 	// (journey_unreads_test.go).
 	"GET /api/unreads":                 member,

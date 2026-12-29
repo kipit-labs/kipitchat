@@ -37,6 +37,9 @@ type testApp struct {
 	sync func(context.Context) error
 	// pushes are the pushes sent, instead of reaching push services.
 	pushes *fakePush
+	// dataDir holds the pictures; sweep removes those gone now.
+	dataDir string
+	sweep   func(context.Context) error
 }
 
 // fakePush records the pushes the app sends instead of reaching push services; gone endpoints answer as unsubscribed.
@@ -90,18 +93,18 @@ func newTestAppWith(t *testing.T, set func(*config.Config)) *testApp {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	return serveStore(t, st, set)
+	return serveStore(t, st, t.TempDir(), set)
 }
 
 // restarted serves a's database again, with set changing the config.
 func (a *testApp) restarted(t *testing.T, set func(*config.Config)) *testApp {
 	t.Helper()
-	return serveStore(t, a.st, set)
+	return serveStore(t, a.st, a.dataDir, set)
 }
 
-func serveStore(t *testing.T, st *sqlite.Store, set func(*config.Config)) *testApp {
+func serveStore(t *testing.T, st *sqlite.Store, dataDir string, set func(*config.Config)) *testApp {
 	t.Helper()
-	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitchat.test", SecretKey: "journey secret key", AdminMFA: true}
+	cfg := config.Config{DataDir: dataDir, SetupToken: setupToken, AppURL: "http://kipitchat.test", SecretKey: "journey secret key", AdminMFA: true}
 	set(&cfg)
 	pushes := &fakePush{gone: map[string]bool{}}
 	w, err := wire(t.Context(), cfg, st, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -110,7 +113,7 @@ func serveStore(t *testing.T, st *sqlite.Store, set func(*config.Config)) *testA
 	}
 	srv := httptest.NewServer(w.handler)
 	t.Cleanup(srv.Close)
-	return &testApp{url: srv.URL, wait: w.wait, st: st, sync: w.sync, pushes: pushes}
+	return &testApp{url: srv.URL, wait: w.wait, st: st, sync: w.sync, pushes: pushes, dataDir: dataDir, sweep: w.sweep}
 }
 
 // client is one browser: it keeps its session cookie.

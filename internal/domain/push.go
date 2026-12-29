@@ -96,6 +96,8 @@ type PushTarget struct {
 	ChannelName   string
 	AuthorName    string
 	Body          string
+	// Picture is whether the message has one.
+	Picture bool
 	// Call is a call from AuthorName rather than a message.
 	Call bool
 }

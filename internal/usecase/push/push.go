@@ -302,15 +302,26 @@ func notice(t domain.PushTarget) domain.PushMessage {
 		}
 		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID, TTL: callTTL}
 	}
+	body := excerpt(t.Body)
+	if t.Picture {
+		picture, colon := "Picture", ": "
+		if t.Language == "fr" {
+			picture, colon = "Image", " : "
+		}
+		if body != "" {
+			picture += colon + body
+		}
+		body = picture
+	}
 	if t.CommunityID == "" {
-		return domain.PushMessage{Title: t.AuthorName, Body: excerpt(t.Body), URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
+		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
 	}
 	where := "#" + t.ChannelName + " · " + t.CommunityName
 	title := t.AuthorName + " in " + where
 	if t.Language == "fr" {
 		title = t.AuthorName + " dans " + where
 	}
-	return domain.PushMessage{Title: title, Body: excerpt(t.Body), URL: "/c/" + t.CommunityID + "/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
+	return domain.PushMessage{Title: title, Body: body, URL: "/c/" + t.CommunityID + "/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
 }
 
 func excerpt(s string) string {

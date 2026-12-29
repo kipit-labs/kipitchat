@@ -1,0 +1,49 @@
+import type { TFunction } from "i18next";
+
+import type { Message } from "./api";
+
+/** A message's picture, as the server read it from its file: its size keeps its aspect ratio. */
+export type Picture = { type: string; width: number; height: number };
+
+/** What the server takes (internal/domain/picture.go), told before a picture is sent for nothing. */
+export const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+export const MAX_BYTES = 10 << 20;
+/** How long a photo's longer side stays: a phone's is far larger than any screen shows. */
+const MAX_SIDE = 2560;
+
+export const pictureURL = (m: Message) => `/api/channels/${encodeURIComponent(m.channel_id)}/pictures/${m.id}`;
+
+/** What a message with a picture or not says in one line, text being its body's: "Picture: look", or "Picture" alone. */
+export const inWords = (t: TFunction, picture: boolean, text: string) =>
+  !picture ? text : text ? t("pictures.withText", { text }) : t("pictures.picture");
+
+/** The first picture among files; nothing for a paste of text too, as from a spreadsheet, which gives a picture of it beside. */
+export function pictureIn(data: DataTransfer): File | undefined {
+  if (data.types.includes("text/plain")) return undefined;
+  return [...data.files].find((f) => f.type.startsWith("image/"));
+}
+
+/**
+ * A photo (JPEG) larger than MAX_SIDE made that size, upright; any other picture, and one that can't be read here, as
+ * it is: the server judges it.
+ */
+export async function shrink(file: File): Promise<Blob> {
+  if (file.type !== "image/jpeg") return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight);
+    if (scale >= 1) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return (await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.88))) ?? file;
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
