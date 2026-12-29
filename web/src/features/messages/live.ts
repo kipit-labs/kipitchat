@@ -70,6 +70,11 @@ export function apply(qc: QueryClient, me: string, f: Frame) {
       qc.setQueryData<Pages>(messagesKey(m.channel_id), (d) => removeMessage(d, m.id));
       break;
     }
+    case "channels":
+      void qc.invalidateQueries({ queryKey: ["community"] });
+      // A channel lost, then found again, would show without what was said meanwhile.
+      qc.removeQueries({ queryKey: ["messages"], type: "inactive" });
+      break;
     case "friends":
       void qc.invalidateQueries({ queryKey: socialKeys.all });
       void qc.invalidateQueries({ queryKey: directsKey });

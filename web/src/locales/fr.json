@@ -153,7 +153,13 @@
     "delete": "Supprimer {{name}}",
     "deleteTitle": "Supprimer {{name}} ?",
     "deleteDescription": "Le salon disparaît pour tout le monde. C'est définitif.",
-    "none": "Aucun salon pour l'instant."
+    "none": "Aucun salon pour l'instant.",
+    "private": "Privé",
+    "makePrivate": "Salon privé",
+    "privateHint": "Seuls le propriétaire, les admins et les membres que vous ajoutez le voient.",
+    "people": "Qui est dans {{name}}",
+    "peopleHint": "Le propriétaire et les admins y sont toujours.",
+    "noPeople": "Aucun autre membre à ajouter pour l'instant."
   },
   "invites": {
     "title": "Liens d'invitation",

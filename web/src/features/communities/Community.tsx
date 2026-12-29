@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Hash, MessagesSquare, SearchX, ServerCrash, Settings, Users, Volume2 } from "lucide-react";
+import { ArrowLeft, Hash, Lock, MessagesSquare, SearchX, ServerCrash, Settings, Users, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useParams } from "react-router";
@@ -150,6 +150,7 @@ export function Community() {
           <h2 id="channel-title" className="flex-1 truncate font-semibold">
             {channel?.name ?? t("home.noChannel")}
           </h2>
+          {channel?.private && <Private />}
           <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
           {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
           <Tip content={t("home.members")}>
@@ -188,7 +189,7 @@ export function Community() {
           </h2>
         </header>
         <div className="flex-1 overflow-y-auto p-3">
-          <MemberList id={c.id} />
+          <MemberList id={c.id} channel={channel} />
         </div>
       </aside>
       <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
@@ -204,7 +205,7 @@ export function Community() {
             <ResponsiveSheetTitle>{t("home.members")}</ResponsiveSheetTitle>
           </ResponsiveSheetHeader>
           <div className="px-4 pb-4">
-            <MemberList id={c.id} />
+            <MemberList id={c.id} channel={channel} />
           </div>
         </ResponsiveSheetContent>
       </ResponsiveSheet>
@@ -235,6 +236,12 @@ function ChannelIcon({ channel }: { channel: Channel }) {
   return <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
+/** Says a channel is private. */
+export function Private() {
+  const { t } = useTranslation();
+  return <Lock role="img" className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("channels.private")} />;
+}
+
 /** The community's channels of one kind, under their heading, the unread ones bold with their mentions; nothing when
  * there are none. */
 function Channels({ title, community, kind }: { title: string; community: CommunityWithChannels; kind: Channel["kind"] }) {
@@ -258,6 +265,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
                 <VoiceChannelButton community={community.id} channel={ch} className={channelLink}>
                   <ChannelIcon channel={ch} />
                   <span className="flex-1 truncate">{ch.name}</span>
+                  {ch.private && <Private />}
                 </VoiceChannelButton>
                 <VoicePeople community={community.id} channel={ch} />
               </li>
@@ -266,11 +274,12 @@ function Channels({ title, community, kind }: { title: string; community: Commun
             <li key={ch.id}>
               <NavLink
                 to={`/c/${community.id}/${ch.id}`}
-                aria-label={status ? `${ch.name}, ${status}` : undefined}
+                aria-label={status ? [ch.name, ch.private && t("channels.private"), status].filter(Boolean).join(", ") : undefined}
                 className={`${channelLink} ${u?.unread ? "font-semibold text-foreground" : ""}`}
               >
                 <ChannelIcon channel={ch} />
                 <span className="flex-1 truncate">{ch.name}</span>
+                {ch.private && <Private />}
                 {!!u?.mentions && (
                   <Badge aria-hidden className="h-5 min-w-5 px-1 tabular-nums">
                     {u.mentions > 99 ? "99+" : u.mentions}
@@ -296,10 +305,10 @@ function MemberLink({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/** Who is in the community, the owner and admins first, with their role. */
-export function MemberList({ id }: { id: string }) {
+/** Who is in the community, or in the private channel open, the owner and admins first, with their role. */
+function MemberList({ id, channel }: { id: string; channel?: Channel }) {
   const { t } = useTranslation();
-  const q = useMembers(id);
+  const q = useMembers(id, channel);
   if (q.isLoadingError) return <p className="text-sm text-muted-foreground">{errorMessage(q.error)}</p>;
   if (!q.data) return <Loading />;
   return (

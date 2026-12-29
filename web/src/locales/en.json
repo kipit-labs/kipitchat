@@ -152,7 +152,13 @@
     "delete": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
     "deleteDescription": "The channel goes for everyone. This can't be undone.",
-    "none": "No channel yet."
+    "none": "No channel yet.",
+    "private": "Private",
+    "makePrivate": "Private channel",
+    "privateHint": "Only the owner, the admins and the members you add see it.",
+    "people": "Who is in {{name}}",
+    "peopleHint": "The owner and the admins always are.",
+    "noPeople": "No other member to add yet."
   },
   "invites": {
     "title": "Invite links",
