@@ -20,11 +20,12 @@ export function LinkPreview({ m, preview, mine }: { m: Message; preview: Preview
   const remove = useMutation({
     mutationFn: () => messagesApi.removePreview(m.channel_id, m.id),
     meta: { error: t("previews.removeFailed") },
-    onSuccess: () => {
-      card.current?.closest("li")?.focus({ preventScroll: true }); // the button goes
-      qc.setQueryData<Pages>(messagesKey(m.channel_id), (d) => setPreview(d, m.id, null));
-    },
+    onSuccess: () => qc.setQueryData<Pages>(messagesKey(m.channel_id), (d) => setPreview(d, m.id, null)),
   });
+  const take = () => {
+    card.current?.closest("li")?.focus({ preventScroll: true }); // before asking: the socket may take the button away first
+    remove.mutate();
+  };
   const href = safeHref(preview.url);
   if (!href) return null;
   return (
@@ -51,7 +52,7 @@ export function LinkPreview({ m, preview, mine }: { m: Message; preview: Preview
         />
       )}
       {mine && (
-        <Button size="icon-xs" variant="ghost" className="-mt-1.5 -mr-1.5" aria-label={t("previews.remove")} disabled={remove.isPending} onClick={() => remove.mutate()}>
+        <Button size="icon-xs" variant="ghost" className="-mt-1.5 -mr-1.5" aria-label={t("previews.remove")} disabled={remove.isPending} onClick={take}>
           <X />
         </Button>
       )}
