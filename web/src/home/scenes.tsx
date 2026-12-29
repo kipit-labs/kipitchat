@@ -11,7 +11,7 @@ import { Markdown } from "@/lib/Markdown";
 const people = ["Inès", "Karim", "Jo", "Mei", "Nadia", "Théo"] as const;
 type Name = (typeof people)[number];
 /** Ids whose avatars tell the six apart. */
-const ids: Record<Name, string> = { Inès: "Inès-4", Karim: "Karim-3", Jo: "Jo-10", Mei: "Mei-9", Nadia: "Nadia-3", Théo: "Théo-10" };
+const ids: Record<Name, string> = { Inès: "Inès-11653", Karim: "Karim-7623", Jo: "Jo-11394", Mei: "Mei-3632", Nadia: "Nadia-21648", Théo: "Théo-6476" };
 
 function Avatar({ name, className }: { name: Name; className: string }) {
   return <PersonAvatar person={{ id: ids[name], name }} className={`bg-background ${className}`} />;
@@ -157,7 +157,7 @@ function MessageLine({ by, minute, text, at: when, replyTo }: Line) {
 
 function Halo({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <span className={`block rounded-full ring-offset-2 ring-offset-background ${on ? "shadow-[0_0_12px_4px_var(--success)] ring-2 ring-success" : ""}`}>
+    <span className={`block rounded-[27%] ring-offset-2 ring-offset-background ${on ? "shadow-[0_0_12px_4px_var(--success)] ring-2 ring-success" : ""}`}>
       {children}
     </span>
   );
