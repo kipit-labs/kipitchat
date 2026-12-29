@@ -1,5 +1,6 @@
 import { Phone, PhoneOff } from "lucide-react";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -12,6 +13,7 @@ import { useSocket } from "@/features/messages/live";
 
 import { useAnnouncer } from "./announcer";
 import { useVoice } from "./api";
+import { overDialogs } from "./overDialogs";
 import { ring } from "./ring";
 import { useCall } from "./useCall";
 import { CallFailed, InCall, People } from "./Voice";
@@ -61,7 +63,7 @@ export function DirectCall({ channel, name }: { channel: string; name: string })
   );
 }
 
-/** A friend calling you, over whatever page is open, ringing until you answer or decline, or they give up. */
+/** A friend calling you, over whatever page or dialog is open, ringing until you answer or decline, or they give up. */
 export function IncomingCall() {
   const { t } = useTranslation();
   const me = useMe().id;
@@ -72,10 +74,13 @@ export function IncomingCall() {
   const from = p?.channel_id;
   useEffect(() => (from ? ring() : undefined), [from]);
   if (!p) return null;
-  return (
+  return createPortal(
     <section
+      ref={overDialogs}
       aria-label={t("calls.incoming")}
-      className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+1rem)] z-50 mx-auto flex max-w-sm items-center gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
+      // A dialog hides the rest of the page from screen readers, but for what has aria-live; the alert inside speaks.
+      aria-live="off"
+      className="pointer-events-auto fixed inset-x-4 top-[calc(env(safe-area-inset-top)+1rem)] z-60 mx-auto flex max-w-sm items-center gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
     >
       <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-10" />
       <p role="alert" className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
@@ -94,6 +99,7 @@ export function IncomingCall() {
       >
         <Phone />
       </Button>
-    </section>
+    </section>,
+    document.body,
   );
 }
