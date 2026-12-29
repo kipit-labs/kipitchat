@@ -3,7 +3,7 @@
 Design doc: `docs/design.md` — read before architectural changes. Roadmap in "Build order".
 
 ## Rules
-- ONE process with one SQLite file: no Postgres/Redis/worker containers for its own state. No Node at runtime.
+- ONE process with one SQLite file, and the pictures people send as files beside it (`domain.PictureStore`): no Postgres/Redis/worker containers for its own state. No Node at runtime.
 - Small is the point: RAM budgets are in `docs/design.md` (Memory budgets). No dependency for a few lines, Go or web.
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, coded errors, rules several use
   cases share) has no framework imports; `internal/usecase/<area>` holds the logic, one `Service` per area; the

@@ -17,7 +17,7 @@ import (
 type Config struct {
 	// Addr is the HTTP listen address for the app and API.
 	Addr string
-	// DataDir holds the SQLite database. Must be on a local disk (never NFS/SMB).
+	// DataDir holds the SQLite database and the messages' pictures. Must be on a local disk (never NFS/SMB).
 	DataDir string
 	// LogLevel is one of debug, info, warn, error.
 	LogLevel string
@@ -125,6 +125,11 @@ func Load() (Config, error) {
 
 func (c Config) DBPath() string {
 	return filepath.Join(c.DataDir, "kipitchat.db")
+}
+
+// PicturesPath is the directory of the messages' pictures.
+func (c Config) PicturesPath() string {
+	return filepath.Join(c.DataDir, "pictures")
 }
 
 // prefixes parses a comma-separated list of CIDRs or addresses, skipping

@@ -26,6 +26,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/pictures"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
@@ -80,7 +81,7 @@ func newAPIWith(t *testing.T, set func(*config.Config)) *API {
 	cs := communities.NewService(st)
 	gs := gifs.NewService(nil, log)
 	ds := directs.NewService(st)
-	ms := messages.NewService(st, st, st, cs, ds, gs)
+	ms := messages.NewService(st, st, st, cs, ds, gs, pictures.Dir(t.TempDir()), st)
 	hub := ws.New(ws.Options{Audience: cs.Audience, Log: log,
 		Authenticate: func(ctx context.Context, token string) (string, string, error) {
 			u, _, err := acc.CheckSession(ctx, token)

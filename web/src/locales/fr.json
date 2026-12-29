@@ -1,5 +1,6 @@
 {
   "common": {
+    "close": "Fermer",
     "retry": "Réessayer",
     "save": "Enregistrer",
     "cancel": "Annuler",
@@ -260,6 +261,9 @@
     "voice_ice_failed": "L'appel n'a pas pu se connecter, ou a perdu sa connexion. Vérifiez votre réseau et rejoignez-le à nouveau.",
     "voice_no_media": "Aucun son n'est venu de votre micro pendant un moment : vous avez quitté l'appel. Sur un téléphone, gardez kipitchat à l'écran pendant les appels.",
     "gifs_off": "Les GIF sont désactivés sur ce serveur.",
+    "invalid_picture": "Cette image ne peut pas être envoyée : il faut un fichier JPEG, PNG, WebP ou GIF.",
+    "picture_too_big": "Une image peut faire 10 Mo au plus.",
+    "picture_too_large": "Cette image est trop grande : 50 mégapixels et 12 000 pixels de côté au plus.",
     "invalid_gif": "Ce GIF est introuvable.",
     "gifs_busy": "Trop de GIF en cours de chargement : réessayez dans un instant.",
     "kipitid_unavailable": "kipitid ne peut pas prendre ce changement pour l'instant. Réessayez plus tard.",
@@ -303,6 +307,15 @@
     "over_one": "{{count}} caractère de trop",
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
+  },
+  "pictures": {
+    "picture": "Image",
+    "withText": "Image : {{text}}",
+    "add": "Ajouter une image",
+    "chosen": "Image à envoyer",
+    "remove": "Retirer l'image",
+    "from": "Image de {{name}}",
+    "unavailable": "Image indisponible"
   },
   "gifs": {
     "gif": "GIF",
@@ -439,7 +452,7 @@
       },
       "server": {
         "term": "Votre propre serveur",
-        "text": "kipitchat est libre, sous licence MIT. Hébergez-le vous-même : un seul programme et un seul fichier de base de données."
+        "text": "kipitchat est libre, sous licence MIT. Hébergez-le vous-même : un seul programme, et un seul dossier pour tout ce qu'il garde."
       }
     },
     "closing": {

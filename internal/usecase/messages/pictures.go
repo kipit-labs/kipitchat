@@ -1,0 +1,84 @@
+package messages
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/kipit-labs/kipitchat/internal/domain"
+)
+
+const (
+	// pictureSends pictures per pictureWindow a person: their files stay, unlike most of what is sent.
+	pictureSends  = 30
+	pictureWindow = 10 * time.Minute
+	// PictureTime is how long a picture may take to come: past unsentAfter its file goes, as no message came to hold it.
+	PictureTime = 10 * time.Minute
+	unsentAfter = time.Hour
+	// sweepEvery is how often the files no message holds are removed, sweepBatch at a time.
+	sweepEvery = time.Minute
+	sweepBatch = 500
+)
+
+// savePicture keeps the picture of m, being sent by me. Its file is noted as no message's first, until CreateMessage:
+// whatever happens in between, it goes.
+func (s *Service) savePicture(ctx context.Context, me string, m *domain.Message, r io.Reader) error {
+	if err := s.pictureSends.Take(me); err != nil {
+		return err
+	}
+	if err := s.loose.AddLoosePicture(ctx, m.ID, time.Now().Add(unsentAfter)); err != nil {
+		return err
+	}
+	p, err := s.pictures.Save(m.ID, r)
+	m.Picture = &p
+	return err
+}
+
+// Picture is the picture of a message, for whoever reads its channel, and its file.
+func (s *Service) Picture(ctx context.Context, me, channelID, id string) (domain.Picture, io.ReadSeekCloser, error) {
+	m, _, err := s.message(ctx, me, channelID, id)
+	if err == nil && m.Picture == nil {
+		err = domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Picture{}, nil, err
+	}
+	f, err := s.pictures.Open(id)
+	return *m.Picture, f, err
+}
+
+// SweepPictures removes the files no message holds any more, or none came to hold. One that can't be is tried again
+// the next time.
+func (s *Service) SweepPictures(ctx context.Context) error {
+	for {
+		ids, err := s.loose.LoosePictures(ctx, sweepBatch)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		for _, id := range ids {
+			if err := s.pictures.Remove(id); err != nil {
+				return err
+			}
+		}
+		if err := s.loose.ForgetLoosePictures(ctx, ids); err != nil {
+			return err
+		}
+	}
+}
+
+// Run sweeps the pictures until ctx ends.
+func (s *Service) Run(ctx context.Context, log *slog.Logger) {
+	tick := time.NewTicker(sweepEvery)
+	defer tick.Stop()
+	for {
+		if err := s.SweepPictures(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("removing pictures", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

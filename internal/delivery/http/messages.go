@@ -22,11 +22,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 		out, err := m.History(r.Context(), a.me(r), r.PathValue("id"), q.Get("before"), q.Get("after"))
 		a.reply(w, http.StatusOK, nonNil(out), err)
 	})
-	mux.HandleFunc("POST /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
-		var in messages.Draft
-		if !a.decode(w, r, &in) {
-			return
-		}
+	send := func(w http.ResponseWriter, r *http.Request, in messages.Draft) {
 		out, created, err := m.Send(r.Context(), a.me(r), r.PathValue("id"), in)
 		status := http.StatusOK // sent before, with this nonce
 		if err == nil && created {
@@ -36,7 +32,14 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			pushes.Message(out.ID)
 		}
 		a.reply(w, status, out, err)
+	}
+	mux.HandleFunc("POST /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		var in messages.Draft
+		if a.decode(w, r, &in) {
+			send(w, r, in)
+		}
 	})
+	a.mountPictures(mux, m, send)
 	mux.HandleFunc("PATCH /api/channels/{id}/messages/{msg}", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Body string }
 		if !a.decode(w, r, &in) {

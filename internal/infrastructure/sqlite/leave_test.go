@@ -116,6 +116,7 @@ func TestConversationsBesideMerge(t *testing.T) {
 	befriend(t, s, ana, beside.ID, true)
 	second := open(t, s, ana, beside.ID)
 	write(t, s, second, beside.ID, "theirs")
+	shown := postPicture(t, s, second, beside.ID, "")
 	since := write(t, s, second, ana, "since")
 	isKind(t, "read", s.MarkRead(ctx, ana, second, since), nil)
 	link := func() error {
@@ -136,8 +137,11 @@ func TestConversationsBesideMerge(t *testing.T) {
 			t.Errorf("conversations = %+v, %v", ds, err)
 		}
 	}
-	if ms, err := s.Messages(ctx, first, "", "", 50); err != nil || len(ms) != 3 || ms[0].ID != old && ms[2].ID != old {
+	if ms, err := s.Messages(ctx, first, "", "", 50); err != nil || len(ms) != 4 || ms[0].ID != old && ms[3].ID != old {
 		t.Errorf("messages = %+v, %v", ms, err)
+	}
+	if m, err := s.Message(ctx, first, shown); err != nil || m.Picture == nil || len(loose(t, s)) != 0 {
+		t.Errorf("the picture sent there: %+v, %v", m, err)
 	}
 	if u := unreadOf(t, s, ana, first); u.Unread {
 		t.Errorf("ana read it all: %+v", u)

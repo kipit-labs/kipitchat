@@ -5,6 +5,7 @@ package messages
 
 import (
 	"context"
+	"io"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -44,15 +45,20 @@ type Service struct {
 	communities *communities.Service
 	directs     *directs.Service
 	gifs        *gifs.Service
+	pictures    domain.PictureStore
+	loose       domain.PictureRepository
 	sends       *limit.Limiter
 	allSends    *limit.Limiter
+	// pictureSends counts the messages with a picture, beside the two others.
+	pictureSends *limit.Limiter
 }
 
 func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
-	c *communities.Service, d *directs.Service, g *gifs.Service,
+	c *communities.Service, d *directs.Service, g *gifs.Service, pictures domain.PictureStore, loose domain.PictureRepository,
 ) *Service {
-	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, sends: limit.New(sends, sendWindow),
-		allSends: limit.New(allSends, sendWindow)}
+	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, pictures: pictures, loose: loose,
+		sends:    limit.New(sends, sendWindow),
+		allSends: limit.New(allSends, sendWindow), pictureSends: limit.New(pictureSends, pictureWindow)}
 }
 
 // channel is the text channel id and me in its community, a plain member in a private conversation: not found when I'm
@@ -81,22 +87,24 @@ func (s *Service) mayWrite(ctx context.Context, me domain.Member, channelID stri
 	return s.directs.Write(ctx, me.UserID, channelID)
 }
 
-// body is b trimmed, if it is a valid message.
-func body(b string) (string, error) {
+// body is b trimmed, if it is a valid message: only one with a picture may say nothing.
+func body(b string, picture bool) (string, error) {
 	b = strings.TrimSpace(b)
-	if b == "" || utf8.RuneCountInString(b) > MaxBody {
+	if b == "" && !picture || utf8.RuneCountInString(b) > MaxBody {
 		return "", ErrInvalidBody
 	}
 	return b, nil
 }
 
-// Draft is a message to send: a body, or a GIF of the provider's by its slug, with no body. Nonce is the client's key
+// Draft is a message to send: a body, a picture with or without one, or a GIF of the provider's by its slug, alone. Nonce is the client's key
 // for it: sending again with it, after a network failure, gives the message sent rather than a second one.
 type Draft struct {
 	Nonce   string `json:"nonce"`
 	Body    string `json:"body"`
 	GIF     string `json:"gif"`
 	ReplyTo string `json:"reply_to"`
+	// Picture is the picture's file as it comes, read only once the message may be sent.
+	Picture io.Reader `json:"-"`
 }
 
 // Send posts d in the channel, replying to a message of the same channel that isn't deleted. created is false when d
@@ -111,11 +119,11 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 		return m, false, err
 	}
 	if d.GIF != "" {
-		if strings.TrimSpace(d.Body) != "" {
+		if strings.TrimSpace(d.Body) != "" || d.Picture != nil {
 			return m, false, ErrInvalidBody
 		}
 		d.Body = ""
-	} else if d.Body, err = body(d.Body); err != nil {
+	} else if d.Body, err = body(d.Body, d.Picture != nil); err != nil {
 		return m, false, err
 	}
 	if d.Nonce == "" || len(d.Nonce) > maxNonce {
@@ -154,6 +162,11 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	}
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
+	}
+	if d.Picture != nil {
+		if err := s.savePicture(ctx, me, &m, d.Picture); err != nil {
+			return domain.Message{}, false, err
+		}
 	}
 	mentioned, err = s.repo.CreateMessage(ctx, m, mentioned)
 	if domain.IsKind(err, domain.ErrConflict) { // sent meanwhile
@@ -204,7 +217,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if m.GIF != nil { // a GIF has no text to edit
 		return domain.Message{}, domain.ErrInvalid
 	}
-	if b, err = body(b); err != nil {
+	if b, err = body(b, m.Picture != nil); err != nil {
 		return domain.Message{}, err
 	}
 	replyAuthor := ""

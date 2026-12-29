@@ -29,6 +29,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/ids"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/pictures"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
@@ -121,6 +122,8 @@ type wired struct {
 	wait func()
 	// sync pulls kipitid's changes now, nil when not connected to it.
 	sync func(context.Context) error
+	// sweep removes the files of the pictures gone now, rather than within a minute.
+	sweep func(context.Context) error
 }
 
 // connect is kipitid's sync, when cfg's provider is kipitid: the puller the accounts module's links go through.
@@ -280,7 +283,8 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	}
 	gs := gifs.NewService(gp, log)
 	ds := directs.NewService(st)
-	ms := messages.NewService(st, st, st, cs, ds, gs)
+	ms := messages.NewService(st, st, st, cs, ds, gs, pictures.Dir(cfg.PicturesPath()), st)
+	go ms.Run(ctx, log)
 	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, Log: log})
 	if err != nil {
 		return wired{}, err
@@ -317,7 +321,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 	services := httpdelivery.Services{Accounts: acc, Users: users.NewService(st, puller != nil), PasskeysOff: opts.Passkeys == nil,
 		Communities: cs, Channels: channels.NewService(st, cs), Directs: ds, Messages: ms, Hub: hub, Push: pushes,
 		Voice: calls, GIFs: gs, Web: web.Dist(), Social: fr}
-	app := wired{wait: func() { acc.Wait(); pushes.Wait() }}
+	app := wired{wait: func() { acc.Wait(); pushes.Wait() }, sweep: ms.SweepPictures}
 	if puller != nil {
 		// A sync, then the links kipitid didn't take yet: they need kipitid's people here first.
 		app.sync = func(ctx context.Context) error {

@@ -7,9 +7,9 @@ import (
 )
 
 // csp allows only the app's own assets. Styles need 'unsafe-inline': Radix
-// and sonner inject <style> elements at runtime.
+// and sonner inject <style> elements at runtime. blob: is a picture shown before it is sent.
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; " +
+	"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // SecureHeaders sets browser hardening headers on every response, and HSTS

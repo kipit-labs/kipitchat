@@ -142,7 +142,7 @@ Two layouts from one app, chosen by width.
   below), no file stored on the server; no ads; results shown unfiltered.
 - **Privacy:** browsers never reach KLIPY. The server searches (`GET /api/gifs`) and streams each GIF's files
   (`GET /api/gifs/{slug}/{file}`), so KLIPY sees the instance's address only, never a viewer's; the CSP keeps
-  `img-src 'self' data:`. Both are under `/api`, which the service worker never caches; files are kept by the
+  `img-src 'self' data: blob:` (blob: is a picture before it is sent). Both are under `/api`, which the service worker never caches; files are kept by the
   browser an hour (`private, max-age=3600`), then asked again: KLIPY's terms forbid retained copies.
 - **Only KLIPY's GIFs:** a message stores the GIF's KLIPY slug, size and title in `messages.gif`, found by the server
   from the slug the sender picked (`items?slugs=`); a client never gives a URL nor a size. KLIPY's media URLs can't be
@@ -160,9 +160,33 @@ Two layouts from one app, chosen by width.
   `503 gifs_unavailable` and is logged as a warning once a minute at most, never as an error per request. Tests run on fake KLIPYs
   (`KIPITCHAT_GIF_API_URL`, whose own host is then the only media host).
 
+### Pictures (decided with #57)
+A message holds one picture, with a text or without; not other files, nor several.
+
+- **What is taken:** JPEG, PNG, WebP and GIF, told apart by the file's bytes, never by its name nor the client's word;
+  SVG is a page, not a picture, and is refused. 10 MB, 50 megapixels and 12 000 pixels a side at most, 30 pictures per
+  10 minutes a person besides the messages' limits. The web app makes a photo (JPEG) over 2560 px a side smaller first.
+- **One request:** `POST /api/channels/{id}/pictures`, a form of the message's JSON then the file. The server checks who
+  sends, the text and the limits, then streams the file to the disk: no upload to abandon, and the same nonce again gives
+  the same message without storing the file twice.
+- **Metadata:** the server copies the parts of the file that draw the picture and no other (`infrastructure/pictures`),
+  whatever the client did. EXIF (its GPS position too), XMP, IPTC, comments, texts, embedded previews, unknown parts and
+  what follows the picture's end (a phone's motion photo) never reach the disk. Kept: the colour profile, a GIF's or
+  PNG's animation, and a JPEG's orientation, written anew alone. Nothing is decoded, so the pixels are the sender's
+  and what they show, or hide in them, is theirs: a visible street sign, a watermark.
+- **Files:** `pictures/<message id>` in the data directory, read by the message's channel alone
+  (`GET /api/channels/{id}/pictures/{msg}`), with `nosniff` and a `sandbox` CSP. The browser keeps one but asks
+  each time (an `ETag`), so a picture deleted, or whose reader left, shows no more.
+- **Going:** a message emptied or deleted, by any path (its channel, its community, its author's account here or at
+  kipitid), has its file noted in `loose_pictures` by the database's own triggers, and removed within a minute; it can't
+  be fetched from the moment the message goes. A file being sent is noted there first, due in an hour, until its message
+  takes it: one cut midway goes too. Nothing ever lists the directory to delete what it doesn't know, so a wrong or older
+  database can't take the pictures with it.
+
 ### Later, not in v1
 - Group conversations, and private messages to people who aren't friends.
-- Pictures and files (local disk first, an S3 bucket later through the same media port as kipitfit).
+- Other files than pictures, several pictures a message, an S3 bucket for them (behind `domain.PictureStore`), a still
+  first frame of an uploaded GIF for reduced motion.
 - Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; private channels and per-channel permissions; reactions; threads; search;
   link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
@@ -245,7 +269,11 @@ web/                 React app, go:embed web/dist
 - **Data:** `/data` is a `local-path` volume on that node, which keeps the pod there. Longhorn and Velero's
   node-agent don't run on it, so Velero's daily backup can't take the volume. A nightly CronJob on the same node
   replaces it: `VACUUM INTO` a copy (consistent while the app writes) and upload it to a Garage S3 bucket, whose
-  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts. The
+  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts.
+  **The pictures are files beside the database** (`/data/pictures`), which `VACUUM INTO` doesn't hold, nor the snapshot
+  taken before a migration: the job must copy that directory too, after the database, so every picture the copy names is
+  in it (but for those deleted in between). Files never change once written: copying the new ones is enough. A message
+  restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. The
   manifests are in the ops repo, `clusters/homelab/infrastructure/kipitchat/` (CronJob `kipitchat-backup`).
 
 ## Shared accounts
@@ -277,7 +305,8 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `channels` | community_id (NULL for a private conversation), kind (text\|voice), name, position | |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
-| `messages` | channel_id, author_id, nonce, body, gif, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; a delete keeps the row with an empty body and no gif, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, gif, picture, reply_to, created_at, edited_at, deleted_at | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; a delete keeps the row with an empty body, no gif and no picture, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `loose_pictures` | id, due_at | files of pictures to remove from due_at on: written by triggers on `messages`, and before a picture is stored until its message is (see Pictures) |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
 | `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | a channel's own level; no row follows the community's (`members.notify`); goes with its channel |
@@ -309,7 +338,9 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/gifs?q=&page=` | signed in: 24 KLIPY GIFs `[{slug, width, height, title}]`, trending for no `q` |
 | GET | `/api/gifs/{slug}/{file}` | signed in: a GIF's file (`sm.webp`, `sm.jpg`, `md.webp`, `md.jpg`) streamed from KLIPY |
 | POST | `/api/channels/{id}/messages` | member: `{nonce, body, gif?, reply_to?}` (a GIF by slug, with no body); `201`, or `200` with the same message when that nonce was sent before (a resend after a dropped network); the server makes the id |
-| PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}` |
+| POST | `/api/channels/{id}/pictures` | member: a form of `message`, that JSON with no gif, then `picture`, the file; answers as sending a message does |
+| GET | `/api/channels/{id}/pictures/{msg}` | member: the message's picture, from the disk |
+| PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}`, which may be `""` beside a picture |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
 | GET | `/api/unreads` | signed in: yours in every text channel of your communities and conversations (`community_id` `""`, each unread message of theirs a mention), `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
 | PUT | `/api/channels/{id}/read` | member: `{last_read_id}`, a message of that text channel; never moves back; answers your unread there, and sends it as `read` to your sockets |
@@ -529,7 +560,7 @@ One PR stack per phase.
    Tested on a real iPhone and Android phone before it's called done.
    `Permissions-Policy` in `internal/delivery/http/headers.go` says `microphone=()` until then: open it to `(self)`.
 6. **PWA polish** — install card, offline shell, server memory benchmarks.
-7. **After v1** — private messages and calls between friends (done), then pictures and files.
+7. **After v1** — private messages and calls between friends (done), pictures (done), then other files.
 
 ## Open questions
 

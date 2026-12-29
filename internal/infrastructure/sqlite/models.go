@@ -274,7 +274,8 @@ type messageRow struct {
 	Nonce     string
 	Body      string
 	ReplyTo   string `bun:"reply_to,nullzero"`
-	GIF       string `bun:"gif,nullzero"` // JSON, domain.GIF
+	GIF       string `bun:"gif,nullzero"`     // JSON, domain.GIF
+	Picture   string `bun:"picture,nullzero"` // JSON, domain.Picture
 	CreatedAt time.Time
 	EditedAt  *time.Time
 	DeletedAt *time.Time
@@ -288,6 +289,7 @@ type messageRow struct {
 	ReplyBody          string `bun:"reply_body,scanonly"`
 	ReplyDeleted       bool   `bun:"reply_deleted,scanonly"`
 	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
+	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
 }
 
 func (r messageRow) domain() domain.Message {
@@ -295,12 +297,18 @@ func (r messageRow) domain() domain.Message {
 		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
 		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, Body: r.ReplyBody,
-			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF}
+			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture}
 	}
 	if r.GIF != "" {
 		var g domain.GIF
 		if json.Unmarshal([]byte(r.GIF), &g) == nil { // written by CreateMessage only
 			m.GIF = &g
+		}
+	}
+	if r.Picture != "" {
+		var p domain.Picture
+		if json.Unmarshal([]byte(r.Picture), &p) == nil { // written by CreateMessage only
+			m.Picture = &p
 		}
 	}
 	return m

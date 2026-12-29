@@ -32,7 +32,8 @@ func club(t *testing.T) (*Service, *fakeMessages, fakeMembers) {
 	members := fakeMembers{roles: map[string]domain.Role{"own": domain.RoleOwner, "adm": domain.RoleAdmin, "mem": domain.RoleMember}}
 	msgs := &fakeMessages{}
 	msgs.mayDelete = func(by string) bool { return domain.Can(domain.Member{Role: members.roles[by]}, domain.DeleteMessages) }
-	return NewService(msgs, &fakeReads{}, fakeChannels{}, communities.NewService(members), directs.NewService(fakeDirects{}), gifs.NewService(&fakeGIFs{}, slog.Default())), msgs, members
+	return NewService(msgs, &fakeReads{}, fakeChannels{}, communities.NewService(members), directs.NewService(fakeDirects{}), gifs.NewService(&fakeGIFs{}, slog.Default()),
+		&fakePictures{files: map[string]string{}}, &fakeLoose{due: map[string]time.Time{}}), msgs, members
 }
 
 func send(t *testing.T, s *Service, me, body string) domain.Message {
@@ -239,7 +240,7 @@ func TestSendGIF(t *testing.T) {
 	is(t, "edit a GIF", err, domain.ErrInvalid)
 
 	members := fakeMembers{roles: map[string]domain.Role{"mem": domain.RoleMember}}
-	off := NewService(&fakeMessages{}, &fakeReads{}, fakeChannels{}, communities.NewService(members), directs.NewService(fakeDirects{}), gifs.NewService(nil, slog.Default()))
+	off := NewService(&fakeMessages{}, &fakeReads{}, fakeChannels{}, communities.NewService(members), directs.NewService(fakeDirects{}), gifs.NewService(nil, slog.Default()), nil, nil)
 	_, _, err = off.Send(ctx, "mem", "gen", Draft{Nonce: "g5", GIF: "cat-dance"})
 	is(t, "GIFs off", err, gifs.ErrOff)
 }
