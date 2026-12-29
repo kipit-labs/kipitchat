@@ -44,6 +44,11 @@
     "install": "Installer",
     "dismiss": "Masquer"
   },
+  "start": {
+    "title": "Bienvenue sur kipitchat",
+    "description": "Vous avez un lien d'invitation ? Ouvrez-le pour rejoindre une communauté. Ou créez la vôtre, et ajoutez des amis pour leur écrire.",
+    "descriptionNoFriends": "Vous avez un lien d'invitation ? Ouvrez-le pour rejoindre une communauté. Ou créez la vôtre."
+  },
   "communities": {
     "title": "Communautés",
     "name": "Nom",
@@ -55,6 +60,7 @@
   "community": {
     "notFound": "Communauté introuvable",
     "notFoundDescription": "Elle n'existe pas, ou vous n'en faites pas partie.",
+    "open": "Ouvrir {{name}}",
     "failed": "Impossible d'ouvrir la communauté",
     "settings": "Réglages de la communauté",
     "channels": "Salons",
@@ -178,6 +184,11 @@
   },
   "invites": {
     "title": "Liens d'invitation",
+    "people": "Inviter du monde",
+    "peopleDescription": "Toute personne qui a ce lien peut rejoindre {{name}}.",
+    "until": "Valable jusqu'au {{date}}.",
+    "forEver": "N'expire jamais.",
+    "others": "Autres liens et limites",
     "description": "Toute personne qui a un lien rejoint la communauté. Un lien cesse de marcher une fois révoqué, expiré ou épuisé, ou quand la personne qui l'a créé n'est plus admin.",
     "expiresAfter": "Expire après",
     "maxUses": "Utilisations max",
@@ -247,6 +258,10 @@
     "title": "Invitation",
     "invalid": "Cette invitation ne marche pas",
     "invited": "Vous êtes invité à rejoindre",
+    "already": "Vous en faites déjà partie",
+    "signedOut": "On vous invite à rejoindre cette communauté sur kipitchat.",
+    "signIn": "Se connecter",
+    "signInToJoin": "Se connecter pour rejoindre",
     "members_one": "{{count}} membre",
     "members_many": "{{count}} membres",
     "members_other": "{{count}} membres",

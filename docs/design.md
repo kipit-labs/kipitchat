@@ -37,7 +37,8 @@ Two layouts from one app, chosen by width.
 - **Home (`/`)** — your private messages, the communities staying on the rail: the way to the friends page, then the
   conversations, the latest first, with how many messages wait (on the rail too), then the friends without one. From
   1024 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
-  leads to adding one; without kipitid, it says why there is none and leads to making a community. A conversation's
+  leads to adding one; without kipitid, it says why there is none and leads to making a community. With no community
+  either, it says how to start: an invite link, a community of one's own, a friend. A conversation's
   header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
   calling you shows at the top of whatever page or dialog is open, ringing, with Decline and Answer.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators. It opens at the first
@@ -61,6 +62,10 @@ Two layouts from one app, chosen by width.
   starts talking, politely and at most every 10 s a person.
   Someone sharing their screen shows a Watch button; the screen sits over the people, with full screen and a way to stop
   watching. Leaving the page stops watching.
+- **Inviting** — "Invite people", for those who may, in the community's header and in the empty channel of one with nobody
+  else yet: a link ready to copy, one of theirs that lasts a day more at least, else a new one for a week, for anyone;
+  other limits are in the settings. Opened signed out, a link says which community it leads to before the sign-in; to a
+  member, that they are in it already, with the way there.
 - **Community settings** — name, icon, channels (add, rename, reorder, delete, who is in the private ones), members and roles, invite links.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
@@ -466,7 +471,7 @@ JSON, session cookie, as kipitfit.
 | PATCH | `/api/communities/{id}/members/{user}` | `{role}`: admin, to someone below your own role and never above your own role; the owner giving `owner` hands it on |
 | GET PUT DELETE | `/api/communities/{id}/bans[/{user}]` | admin |
 | GET POST DELETE | `/api/communities/{id}/invites[/{code}]` | admin |
-| GET POST | `/api/invites/{code}` | preview (name, member count) signed out; join |
+| GET POST | `/api/invites/{code}` | preview (name, member count) signed out, with its id for a member already in it; join |
 | POST PATCH DELETE | `/api/channels[/{id}]` | admin; `private` on making one; `PUT /api/communities/{id}/channels/order` reorders |
 | GET PUT DELETE | `/api/channels/{id}/members[/{user}]` | those in it list who is; an admin adds a member to a private channel, or takes them out |
 | GET PUT DELETE | `/api/social/connections`, `/api/social/people/{id}`, `/api/social/friends/{id}` | signed in: `kipitid/social`'s routes, connections and friends only when connected to kipitid or since leaving it; connected, asking, accepting and unfriending go to kipitid, then pull. Everyone's profile reads as private, or it would differ for someone who blocked you |

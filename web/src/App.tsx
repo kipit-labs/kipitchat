@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { matchPath, Navigate, useLocation, useNavigate } from "react-router";
 import {
   AcceptInvite,
   AccountsProvider,
@@ -25,6 +25,7 @@ import { authQuery, signedOutPaths, signInPath } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
 import { pictureSrc } from "@/lib/picture";
 
+import { SignedOutInvite } from "./features/communities/SignedOutInvite";
 import { Layout } from "./features/layout/Layout";
 import { forgetOthers } from "./features/communities/lastChannel";
 import { clearDrafts } from "./features/messages/drafts";
@@ -111,6 +112,8 @@ function Screen() {
     if (pathname === "/link-account") return <LinkAccount />;
     if (pathname === "/forgot-password") return <ForgotPassword />;
     if (pathname === "/register" && registrationOpen) return <Register />;
+    const invite = matchPath("/i/:code", pathname)?.params.code;
+    if (invite) return <SignedOutInvite code={invite} />;
     return <SignIn />;
   }
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;

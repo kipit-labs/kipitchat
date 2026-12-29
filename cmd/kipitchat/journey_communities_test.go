@@ -302,12 +302,17 @@ func TestJourneyCommunityInvites(t *testing.T) {
 
 	once := newInvite(t, p.admin, p.id, map[string]int{"max_uses": 1, "expires_in": 3600})
 	var preview struct {
-		Name    string
-		Members int
+		Name        string
+		Members     int
+		CommunityID string `json:"community_id"`
 	}
 	want(t, "preview", anon.do("GET", "/api/invites/"+once.Code, nil, &preview), http.StatusOK)
-	if preview.Name != "Club" || preview.Members != 3 {
+	if preview.Name != "Club" || preview.Members != 3 || preview.CommunityID != "" {
 		t.Fatalf("preview = %+v", preview)
+	}
+	want(t, "member's preview", p.member.do("GET", "/api/invites/"+once.Code, nil, &preview), http.StatusOK)
+	if preview.CommunityID != p.id {
+		t.Fatalf("a member's preview = %+v", preview)
 	}
 	want(t, "join signed out", join(anon, once.Code), http.StatusUnauthorized, "signed_out")
 	want(t, "banned joins", join(p.banned, once.Code), http.StatusForbidden, "banned_from_community")

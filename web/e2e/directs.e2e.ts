@@ -13,7 +13,6 @@ async function write(page: Page, to: string, text: string) {
 test("two friends write to each other from the home page, until they part", async ({ fromKipitid, phone }) => {
   const ana = await fromKipitid("Ana");
   const bo = await fromKipitid("Bo");
-  await expect(ana.getByText("No one to write to yet")).toBeVisible();
   await expect(ana.getByRole("link", { name: "Add a friend" })).toBeVisible();
   await befriend(ana, bo);
 

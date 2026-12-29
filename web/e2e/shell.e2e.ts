@@ -3,10 +3,10 @@ import { ADMIN, expect, home, mainNav, orchard, say, signInAtProvider, test } fr
 // From 1024px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
 test("the shell shows the columns the screen has room for", async ({ page, account: _, phone }) => {
-  const conversation = page.getByRole("heading", { name: "No conversation open", level: 2 });
+  const conversation = page.getByRole("heading", { name: "Welcome to kipitchat", level: 2 });
   await expect(home(page)).toBeVisible();
   await expect(mainNav(page)).toBeVisible();
-  await expect(page.getByText("No one to write to yet")).toBeVisible();
+  await expect(page.getByText(/^Got an invite link\?/).filter({ visible: true })).toBeVisible();
   await expect(conversation).toBeVisible({ visible: !phone });
 
   await expect(page).toHaveTitle("kipitchat");
@@ -115,7 +115,7 @@ test("the app speaks French", async ({ page, account: _ }) => {
   await page.getByRole("group", { name: "Language" }).getByRole("radio", { name: "Français" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText("Personne à qui écrire pour l'instant")).toBeVisible();
+  await expect(page.getByText(/^Vous avez un lien d'invitation \?/).filter({ visible: true })).toBeVisible();
   await page.getByRole("link", { name: "Réglages" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeFocused();
   await expect(page).toHaveTitle("Réglages · kipitchat");

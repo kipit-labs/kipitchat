@@ -101,10 +101,12 @@ func (s *Service) RevokeInvite(ctx context.Context, me, id, code string) error {
 type Preview struct {
 	Name    string `json:"name"`
 	Members int    `json:"members"`
+	// CommunityID is told to its members only: they have it already.
+	CommunityID string `json:"community_id,omitempty"`
 }
 
-// Preview tells the community an invite leads to, and its size.
-func (s *Service) Preview(ctx context.Context, code string) (Preview, error) {
+// Preview tells the community an invite leads to, and its size, and me ("" signed out) whether I am in it.
+func (s *Service) Preview(ctx context.Context, me, code string) (Preview, error) {
 	i, err := s.repo.CommunityInvite(ctx, code)
 	if domain.IsKind(err, domain.ErrNotFound) {
 		return Preview{}, ErrInvalidInvite
@@ -116,7 +118,18 @@ func (s *Service) Preview(ctx context.Context, code string) (Preview, error) {
 		return Preview{}, err
 	}
 	n, err := s.repo.CountMembers(ctx, i.CommunityID)
-	return Preview{Name: c.Name, Members: n}, err
+	if err != nil {
+		return Preview{}, err
+	}
+	p := Preview{Name: c.Name, Members: n}
+	if me != "" {
+		if _, err := s.repo.Member(ctx, i.CommunityID, me); err == nil {
+			p.CommunityID = i.CommunityID
+		} else if !domain.IsKind(err, domain.ErrNotFound) {
+			return Preview{}, err
+		}
+	}
+	return p, nil
 }
 
 // Join makes me a member through the invite with code. A member already gets the community, the invite not used;

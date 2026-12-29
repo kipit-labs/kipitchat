@@ -11,7 +11,6 @@ import (
 
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
-	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
 	"github.com/kipit-labs/kipitchat/internal/usecase/communities"
 )
 
@@ -20,7 +19,8 @@ const previewFails = 30
 
 // mountCommunities serves the communities, their members, bans, invites and channels. Who may do what is the use
 // cases' to tell: a community someone isn't in is not found for them.
-func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *channels.Service) {
+func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
+	c, ch := s.Communities, s.Channels
 	mux.HandleFunc("GET /api/communities", func(w http.ResponseWriter, r *http.Request) {
 		list, err := c.List(r.Context(), a.me(r))
 		a.reply(w, http.StatusOK, nonNil(list), err)
@@ -132,7 +132,11 @@ func (a *API) mountCommunities(mux *http.ServeMux, c *communities.Service, ch *c
 			a.reply(w, 0, nil, accountshttp.ErrTooMany)
 			return
 		}
-		out, err := c.Preview(r.Context(), r.PathValue("code"))
+		me := "" // signed out; a.me knows no one on a public route
+		if u, _, err := s.Accounts.Authenticate(r.Context(), a.acc.SessionToken(r)); err == nil {
+			me = u.ID
+		}
+		out, err := c.Preview(r.Context(), me, r.PathValue("code"))
 		if domain.IsKind(err, domain.ErrNotFound) {
 			previews.Fail(r)
 		} else {

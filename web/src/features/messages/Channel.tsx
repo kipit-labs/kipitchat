@@ -51,6 +51,7 @@ const nobody = () => false;
 export function TextChannel({
   id: channel,
   labels,
+  whenEmpty,
   mayDelete = false,
   everyone = nobody,
   closed,
@@ -58,6 +59,8 @@ export function TextChannel({
   id: string;
   /** What names the list and the composer, and what an empty channel says. */
   labels: { list: string; empty: string; composer: string };
+  /** What to do first, while it is empty. */
+  whenEmpty?: ReactNode;
   /** Whether you delete others' messages. */
   mayDelete?: boolean;
   /** Whether the author's @everyone mentions everyone. */
@@ -261,7 +264,7 @@ export function TextChannel({
   else if (!messages.length)
     list = (
       <div className="flex flex-1 items-center justify-center p-6">
-        <EmptyState icon={MessagesSquare} title={t("messages.empty")} description={labels.empty} />
+        <EmptyState icon={MessagesSquare} title={t("messages.empty")} description={labels.empty} action={whenEmpty} />
       </div>
     );
   else

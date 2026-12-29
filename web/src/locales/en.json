@@ -44,6 +44,11 @@
     "install": "Install",
     "dismiss": "Hide"
   },
+  "start": {
+    "title": "Welcome to kipitchat",
+    "description": "Got an invite link? Open it to join a community. Or make your own, and add friends to write to them.",
+    "descriptionNoFriends": "Got an invite link? Open it to join a community. Or make your own."
+  },
   "communities": {
     "title": "Communities",
     "name": "Name",
@@ -55,6 +60,7 @@
   "community": {
     "notFound": "Community not found",
     "notFoundDescription": "It doesn't exist, or you're not in it.",
+    "open": "Open {{name}}",
     "failed": "Couldn't open the community",
     "settings": "Community settings",
     "channels": "Channels",
@@ -177,6 +183,11 @@
   },
   "invites": {
     "title": "Invite links",
+    "people": "Invite people",
+    "peopleDescription": "Anyone with this link can join {{name}}.",
+    "until": "Works until {{date}}.",
+    "forEver": "Never expires.",
+    "others": "Other links and limits",
     "description": "Anyone with a link joins the community. A link stops working when it's revoked, expires or is used up, or when whoever made it is no longer an admin.",
     "expiresAfter": "Expires after",
     "maxUses": "Max uses",
@@ -244,6 +255,10 @@
     "title": "Invite",
     "invalid": "This invite doesn't work",
     "invited": "You're invited to join",
+    "already": "You're already in it",
+    "signedOut": "You're invited to join this community on kipitchat.",
+    "signIn": "Sign in",
+    "signInToJoin": "Sign in to join",
     "members_one": "{{count}} member",
     "members_other": "{{count}} members",
     "join": "Join community"
