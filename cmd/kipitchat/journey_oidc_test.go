@@ -54,6 +54,7 @@ func (c *client) visit(u string) *url.URL {
 // subject, its groups make them admin or not each time, and signing out signs out there too. An email of an account
 // made here signs no one in by itself: the provider doesn't verify emails (journey_oidc_link_test.go links it).
 func TestJourneyOIDC(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	admin := app.setUp(t)
@@ -117,6 +118,7 @@ func TestJourneyOIDC(t *testing.T) {
 // With local login off, the provider is the only way in: no setup token, its admins (past its second factor) are the
 // app's, and the server serves no password, passkey sign-in or invite routes.
 func TestJourneyOIDCOnly(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, true))
 	anon := app.client(t)

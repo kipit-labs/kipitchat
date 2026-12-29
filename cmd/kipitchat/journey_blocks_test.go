@@ -42,6 +42,7 @@ func framesBefore(t *testing.T, c *client, s *socket, channel string) (out []fra
 
 // Every read of someone respects a block between them, notifications, pushes and the socket's frames included.
 func TestBlockedReads(t *testing.T) {
+	t.Parallel()
 	socialtest.RunBlocked(t, func(t *testing.T) socialtest.BlockedFixture {
 		w := connected(t)
 		var club community
@@ -195,6 +196,7 @@ func TestBlockedReads(t *testing.T) {
 // Someone blocked while in a conversation, connected, sees exactly what being unfriended shows, at once and after: the
 // frames, the conversation, each refusal, and a request that waits. Who blocked learns of it on their other tabs.
 func TestJourneyBlockLooksLikeUnfriending(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	bo := w.signIn("sub-bo", "Bo")
 	boID := me(t, bo).ID
@@ -309,6 +311,7 @@ func TestJourneyBlockLooksLikeUnfriending(t *testing.T) {
 // A block ends the call between the two at once, answered or ringing, and lets neither call again, in the words of an
 // unfriending; in a community's voice channel both stay.
 func TestJourneyBlockAndCalls(t *testing.T) {
+	t.Parallel()
 	kid := clienttest.NewKipitid(t, "kipitchat", oidcSecret)
 	withKipitid := withOIDC(kid.Provider, false)
 	w := connectTo(t, kid, newTestAppWith(t, func(c *config.Config) { withKipitid(c); c.PublicIP = "127.0.0.1" }))
@@ -360,6 +363,7 @@ func TestJourneyBlockAndCalls(t *testing.T) {
 
 // A block goes to kipitid and comes from it, live both ways; an account not linked to it keeps its own here.
 func TestJourneyBlocksAtKipitid(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	cy := w.app.join(t, w.app.setUp(t), "cy@kipitchat.test", "Cy")
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
@@ -421,6 +425,7 @@ func TestJourneyBlocksAtKipitid(t *testing.T) {
 
 // Without kipitid there are blocks still, told to the blocker's tabs alone, and no friends.
 func TestJourneyBlocksWithoutKipitid(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	tab, theirs := p.member.socket(), p.owner.socket()
@@ -448,6 +453,7 @@ func TestJourneyBlocksWithoutKipitid(t *testing.T) {
 
 // A person's picture, kipitid's, shows wherever they do, and kipitchat serves it; removed, it is gone.
 func TestJourneyPictures(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {

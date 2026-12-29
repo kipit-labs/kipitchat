@@ -91,6 +91,7 @@ func screenRoom(t *testing.T) (club community, people map[string]*client, in map
 // Ana shares her screen: who is in the call sees she does, and only who chooses to watch is sent it. Someone outside the
 // call, or the community, can't.
 func TestJourneyScreen(t *testing.T) {
+	t.Parallel()
 	club, people, in := screenRoom(t)
 	ana, bo, cy := in["Ana"], in["Bo"], in["Cy"]
 	var state struct{ Screens bool }
@@ -140,6 +141,7 @@ func TestJourneyScreen(t *testing.T) {
 
 // A kick or a ban ends the screen at once: the watcher's own, and the sharer's for all.
 func TestJourneyScreenDrops(t *testing.T) {
+	t.Parallel()
 	club, people, in := screenRoom(t)
 	ana, bo, cy := in["Ana"], in["Bo"], in["Cy"]
 	bo.share(t)

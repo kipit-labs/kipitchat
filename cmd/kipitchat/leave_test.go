@@ -34,6 +34,7 @@ func TestLeaveCommand(t *testing.T) {
 
 // The command deletes from the audit log what the server's own setting says, no more.
 func TestLeaveKeepsTheAuditLog(t *testing.T) {
+	t.Parallel()
 	l := newLeaving(t)
 	if err := l.app.st.Record(t.Context(), accounts.AuditEvent{Kind: accounts.AuditBanned, Email: "old@kipitchat.test",
 		At: time.Now().AddDate(-2, 0, 0)}); err != nil {

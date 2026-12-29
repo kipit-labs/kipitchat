@@ -195,6 +195,7 @@ func choose(t *testing.T, app *testApp, link, email string) *client {
 
 // A leave refused or interrupted changes nothing, in any table.
 func TestJourneyLeaveKipitidAllOrNothing(t *testing.T) {
+	t.Parallel()
 	l := newLeaving(t)
 	before := rows(t, l.path)
 	for what, c := range map[string][2]string{
@@ -407,6 +408,7 @@ func (l *leaving) back(code string) {
 
 // A sign-in from kipitid waiting for its second factor when kipitchat leaves lets no one in after.
 func TestJourneyLeaveKipitidMidSignIn(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "kipitchat.db")
 	st, err := sqlite.Open(t.Context(), path)
 	if err != nil {
@@ -447,6 +449,7 @@ func TestJourneyLeaveKipitidMidSignIn(t *testing.T) {
 
 // A server whose provider isn't kipitid has none to leave: its people would be left with no way in.
 func TestLeaveAnotherProvider(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "kipitchat.db")
 	st, err := sqlite.Open(t.Context(), path)
 	if err != nil {

@@ -25,6 +25,7 @@ func (k *caller) endedWith(t *testing.T) string {
 // Ana calls Bo from their conversation: it rings Bo on every tab and pushes; Bo declines, then answers the next one and
 // they hear each other, no one else in it; parting ends it.
 func TestJourneyDirectCall(t *testing.T) {
+	t.Parallel()
 	kid := clienttest.NewKipitid(t, "kipitchat", oidcSecret)
 	withKipitid := withOIDC(kid.Provider, false)
 	w := connectTo(t, kid, newTestAppWith(t, func(c *config.Config) { withKipitid(c); c.PublicIP = "127.0.0.1" }))

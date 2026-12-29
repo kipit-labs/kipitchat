@@ -51,6 +51,7 @@ func garden(t *testing.T) (url string, asked *atomic.Int32) {
 // A link gets its page's preview, live, for those in the channel alone, its picture through the app. Its sender takes it
 // away for everyone; it goes with its message.
 func TestJourneyLinkPreviews(t *testing.T) {
+	t.Parallel()
 	site, _ := garden(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		c.LinkPreviews, c.LinkPreviewTestAddr = true, netip.MustParseAddrPort(strings.TrimPrefix(site, "http://"))
@@ -119,6 +120,7 @@ func TestJourneyLinkPreviews(t *testing.T) {
 
 // Links the server can't read, or mustn't, leave their messages as they are; off, as it is unless turned on, none is read.
 func TestJourneyLinkPreviewsRefused(t *testing.T) {
+	t.Parallel()
 	site, asked := garden(t)
 	inside, told := garden(t)
 	app := newTestAppWith(t, func(c *config.Config) {

@@ -38,6 +38,7 @@ func (a *testApp) titles() []string {
 // "none", a channel's level over the community's; never to the author, nor while a tab of theirs shows the channel.
 // A browser gone from its push service is forgotten; signing out stops a browser's pushes; one's devices are one's own.
 func TestJourneyPush(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	base := "/api/channels/" + gen
@@ -140,6 +141,7 @@ func TestJourneyPush(t *testing.T) {
 // Signed out, then in again on the same browser: its subscription, bound to the old session, isn't listed (the
 // switch doesn't read "on" for nothing) until the app, loading, subscribes it again; then a mention pushes to it.
 func TestJourneyPushAfterSigningInAgain(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	laptop := "https://fcm.googleapis.com/member-laptop"
@@ -170,6 +172,7 @@ func TestJourneyPushAfterSigningInAgain(t *testing.T) {
 
 // A session unused past the idle limit is signed out: its browser gets no more pushes, nor shows among the devices.
 func TestJourneyPushIdleSession(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	subscribe(t, p.member, "https://fcm.googleapis.com/member")

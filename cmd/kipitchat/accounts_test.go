@@ -18,6 +18,7 @@ import (
 // The Repo wire hands the accounts module connected to kipitid passes the module's contract for an app whose home
 // provider is kipitid: deleting a linked account leaves kipitchat, and the last admin stays, linked or not.
 func TestAccountsKipitidContract(t *testing.T) {
+	t.Parallel()
 	const issuer = "https://id.example.com"
 	accountstest.RunKipitid(t, func(t *testing.T) accountstest.KipitidFixture[domain.User] {
 		st, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "kipitchat.db"))

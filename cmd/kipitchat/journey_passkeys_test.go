@@ -28,6 +28,7 @@ func passkeySignIn(t *testing.T, c *client, key *passkeystest.Authenticator) res
 // Ana adds a passkey on her phone with her password, then signs in with it alone on a fresh browser; once she leaves,
 // it signs no one in.
 func TestJourneyPasskeys(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	ana := app.join(t, admin, "ana@kipitchat.test", "Ana")

@@ -28,6 +28,7 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 // kipitid starting alongside, its certificate not ready yet: the app waits for it, longer each time.
 func TestWaitForIssuerReachedLater(t *testing.T) {
+	t.Parallel()
 	tries := 0
 	probe := func(context.Context) (bool, error) {
 		if tries++; tries < 4 {
@@ -47,6 +48,7 @@ func TestWaitForIssuerReachedLater(t *testing.T) {
 
 // An issuer that never answers fails the start after about 2 minutes, as an unreachable one always did.
 func TestWaitForIssuerNeverReached(t *testing.T) {
+	t.Parallel()
 	down := errors.New("connection refused")
 	var s sleeps
 	ok, err := waitForIssuer(t.Context(), func(context.Context) (bool, error) { return false, down }, s.sleep, quiet)
@@ -60,6 +62,7 @@ func TestWaitForIssuerNeverReached(t *testing.T) {
 
 // An issuer that answers isn't asked again, whether it is kipitid or not; a start given up stops waiting.
 func TestWaitForIssuerAnswers(t *testing.T) {
+	t.Parallel()
 	var s sleeps
 	if ok, err := waitForIssuer(t.Context(), func(context.Context) (bool, error) { return false, nil }, s.sleep, quiet); ok || err != nil || len(s) != 0 {
 		t.Errorf("not kipitid = %v, %v, waits %v", ok, err, s)

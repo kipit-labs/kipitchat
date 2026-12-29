@@ -21,6 +21,7 @@ func conversations(t *testing.T, c *client) []domain.Direct {
 // Two friends write to each other: live, each message unread as a mention and pushed, its author the title; no one else
 // sees a thing. Friends no more, they read it still and write nothing.
 func TestJourneyDirects(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo, cy := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo"), w.signIn("sub-cy", "Cy")
 	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {
@@ -105,6 +106,7 @@ func TestJourneyDirects(t *testing.T) {
 
 // Leaving kipitchat takes one's messages from the conversation, and the other is told; coming back finds it again.
 func TestJourneyDirectsLeaving(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {
@@ -145,6 +147,7 @@ func TestJourneyDirectsLeaving(t *testing.T) {
 
 // Without kipitid there are no friends, so no conversation.
 func TestJourneyDirectsWithoutKipitid(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	adm := app.setUp(t)
 	bo := app.join(t, adm, "bo@kipitchat.test", "Bo")

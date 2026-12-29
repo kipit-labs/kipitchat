@@ -31,6 +31,7 @@ func (a *testApp) subjects(t *testing.T, id string) []string {
 // Bo joined before kipitid. His first sign-in there with the same email links nothing by itself: he proves the account
 // is his with its password, once, and from then on signs in at kipitid only, as the same account.
 func TestJourneyOIDCLink(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	admin := app.setUp(t)
@@ -90,6 +91,7 @@ func TestJourneyOIDCLink(t *testing.T) {
 // A passkey of the account links it as its password does, with local login off too; not linking leaves the account
 // as it was, and guesses at its password count against the address like failed sign-ins.
 func TestJourneyOIDCLinkPasskey(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	admin := app.setUp(t)
@@ -130,6 +132,7 @@ func TestJourneyOIDCLinkPasskey(t *testing.T) {
 // Guesses at the password of an account to link count against the address, the same limit as failed sign-ins: 4
 // of them and 6 wrong passwords at sign-in, each for another email, reach it.
 func TestJourneyOIDCLinkLimited(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	app.setUp(t)
@@ -151,6 +154,7 @@ func TestJourneyOIDCLinkLimited(t *testing.T) {
 // Turning local login off ends what passwords signed in: a session from before signs no one in, on a restart with
 // KIPITCHAT_LOCAL_LOGIN=false.
 func TestJourneyOIDCLocalOffEndsPasswordSessions(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	admin := app.setUp(t)

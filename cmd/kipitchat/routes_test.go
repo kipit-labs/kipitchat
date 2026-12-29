@@ -155,6 +155,7 @@ func path(pattern string) string {
 // Signed out, only public routes answer; members are refused admin routes. Connected to kipitid and
 // sending email, so their routes are there too.
 func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
+	t.Parallel()
 	srv := smtptest.NewServer(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		withOIDC(clienttest.NewKipitid(t, "kipitchat", oidcSecret).Provider, false)(c)
@@ -189,6 +190,7 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 // with a valid session; reads and the app itself are served with the
 // security headers.
 func TestCrossSiteAndHeaders(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	adm := app.setUp(t)
 	req, _ := http.NewRequest("POST", app.url+"/api/admin/invites", strings.NewReader(`{"email":"x@kipitchat.test"}`))

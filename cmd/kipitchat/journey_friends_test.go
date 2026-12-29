@@ -27,6 +27,7 @@ func names(ps []social.Person) (out string) {
 
 // Friends are kipitid's: made here they go there, made in another app they come with the sync; both are told at once.
 func TestJourneyFriends(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	w.pull()
@@ -91,6 +92,7 @@ func TestJourneyFriends(t *testing.T) {
 // kipitid refusing a friend action (here a ban kipitchat hasn't pulled yet) says to try again; what kipitchat has still
 // shows.
 func TestJourneyFriendsRefused(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	w.pull()
@@ -101,6 +103,7 @@ func TestJourneyFriendsRefused(t *testing.T) {
 
 // An account with a password here, never linked to kipitid, has no friends: asking it, or it asking, says why.
 func TestJourneyFriendsNotLinked(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	cy := w.app.join(t, w.app.setUp(t), "cy@kipitchat.test", "Cy")
 	ana := w.signIn("sub-ana", "Ana")
@@ -110,6 +113,7 @@ func TestJourneyFriendsNotLinked(t *testing.T) {
 
 // Without kipitid there are no friends.
 func TestJourneyFriendsWithoutKipitid(t *testing.T) {
+	t.Parallel()
 	adm := newTestApp(t).setUp(t)
 	want(t, "connections", adm.do("GET", "/api/social/connections", nil, nil), http.StatusNotFound, "not_found")
 	var st struct{ Friends bool }

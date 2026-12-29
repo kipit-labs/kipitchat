@@ -88,6 +88,7 @@ func me(t *testing.T, c *client) user {
 
 // The profile kipitid holds is edited on its account page and comes only from the sync: kipitchat refuses it.
 func TestJourneyKipitidProfile(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana := w.signIn("sub-ana", "Ana")
 	var st struct{ Account string }
@@ -108,6 +109,7 @@ func TestJourneyKipitidProfile(t *testing.T) {
 // A sign-out everywhere ends the sessions made before it, a ban all of them; deleting someone at kipitid deletes them
 // here, even when the app only learns it from a snapshot.
 func TestJourneyKipitidSignOutsAndDeletion(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	w.pull()
@@ -143,6 +145,7 @@ func TestJourneyKipitidSignOutsAndDeletion(t *testing.T) {
 // Signing out of one kipitid session (one browser, or another app there) ends only the sessions signed in from it,
 // and those from before kipitchat kept which: the others stay.
 func TestJourneyKipitidSignOutOneSession(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	w.k.SetUser(kipitid.User{Subject: "sub-ana", Name: "Ana"})
 	before := time.Now().Add(-time.Hour)
@@ -159,6 +162,7 @@ func TestJourneyKipitidSignOutOneSession(t *testing.T) {
 
 // Connected, deleting the account leaves kipitchat: the person stays, kipitid's, and comes back as the same one.
 func TestJourneyKipitidLeave(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana := w.signIn("sub-ana", "Ana")
 	anaID := me(t, ana).ID
@@ -174,6 +178,7 @@ func TestJourneyKipitidLeave(t *testing.T) {
 
 // Leaving kipitchat leaves its communities but keeps a community's ban: back through kipitid, the banned can't join.
 func TestJourneyKipitidLeaveKeepsBans(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
 	var c community
@@ -188,6 +193,7 @@ func TestJourneyKipitidLeaveKeepsBans(t *testing.T) {
 
 // An owner leaving kipitchat, or deleted at kipitid, passes their community to its oldest member.
 func TestJourneyKipitidOwnerGoes(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo, cy := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo"), w.signIn("sub-cy", "Cy")
 	var c community
@@ -212,6 +218,7 @@ func TestJourneyKipitidOwnerGoes(t *testing.T) {
 // An account made before kipitchat knew kipitid links on a sign-in there with its password, taking kipitid's profile;
 // one held while kipitid signs the person out everywhere links nothing.
 func TestJourneyKipitidLink(t *testing.T) {
+	t.Parallel()
 	alone := newTestApp(t)
 	admin := alone.setUp(t)
 	cyID := me(t, alone.join(t, admin, "cy@kipitchat.test", "Cy")).ID
@@ -252,6 +259,7 @@ func TestJourneyKipitidLink(t *testing.T) {
 // A database kipitid's sync wrote runs connected to kipitid only: without it, its bans and deletions would stop
 // reaching kipitchat.
 func TestKipitidDatabaseNeedsKipitid(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	w.signIn("sub-ana", "Ana")
 	w.pull()

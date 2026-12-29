@@ -16,6 +16,7 @@ func reactionPath(channel, msg, emoji string) string {
 // A reaction shows to everyone in the channel as it comes and goes, once however often it is sent, pushes nothing and
 // marks nothing unread; the others are told there is no such message.
 func TestJourneyReactions(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	m := say(t, p.owner, gen, "plums!", "")

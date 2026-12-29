@@ -25,6 +25,7 @@ func sendFile(t *testing.T, c *client, channel, name, content, body string, out 
 // A member sends a page as a file; the members save it, never open it: whatever it is, it comes as an attachment of no
 // type, under a clean name. Strangers don't reach it, and it goes with its message.
 func TestJourneyFiles(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	page := "<script>alert(document.cookie)</script>"
@@ -71,6 +72,7 @@ func TestJourneyFiles(t *testing.T) {
 // A file too big, or sent another way than the app does, is refused with its reason and leaves nothing. The app is told
 // the limit; with files off, none is taken.
 func TestJourneyFilesRefused(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	r := sendFile(t, p.member, gen, "big.zip", strings.Repeat("x", 1<<20+1), "", nil)
@@ -103,6 +105,7 @@ func TestJourneyFilesRefused(t *testing.T) {
 
 // With a bucket, files go there and leave it, as pictures do.
 func TestJourneyFilesInS3(t *testing.T) {
+	t.Parallel()
 	b := s3test.New(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		c.S3 = &config.S3{Endpoint: b.URL, Bucket: "pics", AccessKeyID: "id", SecretAccessKey: "secret", Region: "us-east-1"}

@@ -47,6 +47,7 @@ func read(t *testing.T, c *client, channel, msg string) unread {
 // Mentions count until read, on each of the person's devices: @name, @everyone from an admin, a reply; an edit or a
 // delete takes them back. Reading syncs the person's other sockets. Your own messages are read.
 func TestJourneyUnreads(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	tab, phone := p.member.socket(), p.member.socket()
@@ -127,6 +128,7 @@ func TestJourneyUnreads(t *testing.T) {
 // community; a channel or message of another community, or a voice channel, is not found. Kicked, a member's
 // unreads there are forgotten: back, they start afresh.
 func TestJourneyUnreadsAccess(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	m := say(t, p.owner, gen, "@Member hi", "")

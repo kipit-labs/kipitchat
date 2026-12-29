@@ -51,6 +51,7 @@ func history(t *testing.T, c *client, channel, query string) []message {
 // Members send, reply, edit their own and delete theirs; admins delete anyone's; a reply to a deleted message says
 // so; history comes 50 at a time, either way.
 func TestJourneyMessages(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	path := "/api/channels/" + gen + "/messages"
@@ -140,6 +141,7 @@ func TestJourneyMessages(t *testing.T) {
 // community's messages and channels, used under this one's path, in a reply or over the socket, are not found
 // either, and change nothing there.
 func TestJourneyMessagesIDOR(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	ours := say(t, p.member, gen, "ours", "")
