@@ -278,6 +278,7 @@ type messageRow struct {
 	ReplyTo   string `bun:"reply_to,nullzero"`
 	GIF       string `bun:"gif,nullzero"`     // JSON, domain.GIF
 	Picture   string `bun:"picture,nullzero"` // JSON, domain.Picture
+	File      string `bun:"file,nullzero"`    // JSON, domain.File
 	CreatedAt time.Time
 	EditedAt  *time.Time
 	DeletedAt *time.Time
@@ -293,6 +294,7 @@ type messageRow struct {
 	ReplyDeleted       bool   `bun:"reply_deleted,scanonly"`
 	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
 	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
+	ReplyFile          string `bun:"reply_file,scanonly"`
 	Reactions          string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
 }
 
@@ -301,7 +303,7 @@ func (r messageRow) domain() domain.Message {
 		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
 		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, Body: r.ReplyBody,
-			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture}
+			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture, File: r.ReplyFile}
 	}
 	if r.GIF != "" {
 		var g domain.GIF
@@ -313,6 +315,12 @@ func (r messageRow) domain() domain.Message {
 		var p domain.Picture
 		if json.Unmarshal([]byte(r.Picture), &p) == nil { // written by CreateMessage only
 			m.Picture = &p
+		}
+	}
+	if r.File != "" {
+		var f domain.File
+		if json.Unmarshal([]byte(r.File), &f) == nil { // written by CreateMessage only
+			m.File = &f
 		}
 	}
 	_ = json.Unmarshal([]byte(r.Reactions), &m.Reactions) // written by reactionsOf only

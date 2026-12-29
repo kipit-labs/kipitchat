@@ -17,7 +17,7 @@ import (
 type Config struct {
 	// Addr is the HTTP listen address for the app and API.
 	Addr string
-	// DataDir holds the SQLite database and the messages' pictures. Must be on a local disk (never NFS/SMB).
+	// DataDir holds the SQLite database and the messages' pictures and files. Must be on a local disk (never NFS/SMB).
 	DataDir string
 	// LogLevel is one of debug, info, warn, error.
 	LogLevel string
@@ -59,7 +59,10 @@ type Config struct {
 	// GIFAPIURL (KIPITCHAT_GIF_API_URL) replaces KLIPY's API, for tests: its media then come only from its own host.
 	GIFAPIKey, GIFAPIURL string
 
-	// S3 is the bucket the messages' pictures go to; nil keeps them in PicturesPath.
+	// MaxFile is how large a file other than a picture may be, in bytes (KIPITCHAT_MAX_FILE_MB, 25); 0 takes none.
+	MaxFile int64
+
+	// S3 is the bucket the messages' pictures and files go to; nil keeps them in PicturesPath.
 	S3 *S3
 
 	// Version is the running build (set by main, not the environment).
@@ -114,6 +117,11 @@ func Load() (Config, error) {
 	if c.VoicePort, err = strconv.Atoi(env("KIPITCHAT_VOICE_PORT", "7881")); err != nil || c.VoicePort < 0 || c.VoicePort > 65535 {
 		return c, errors.New("KIPITCHAT_VOICE_PORT must be a port number")
 	}
+	mb, err := strconv.ParseInt(env("KIPITCHAT_MAX_FILE_MB", "25"), 10, 64)
+	if err != nil || mb < 0 || mb > 1024 {
+		return c, errors.New("KIPITCHAT_MAX_FILE_MB must be a number of megabytes, up to 1024, or 0 to take no files but pictures")
+	}
+	c.MaxFile = mb << 20
 	days, err := strconv.Atoi(env("KIPITCHAT_AUDIT_RETENTION_DAYS", "365"))
 	if err != nil || days < 0 || days > 36500 { // a duration holds 292 years: past that it would turn negative
 		return c, errors.New("KIPITCHAT_AUDIT_RETENTION_DAYS must be a number of days, up to 36500, or 0 to keep the audit log for ever")
@@ -140,7 +148,7 @@ func (c Config) DBPath() string {
 	return filepath.Join(c.DataDir, "kipitchat.db")
 }
 
-// PicturesPath is the directory of the messages' pictures; with S3, of those kept before it.
+// PicturesPath is the directory of the messages' pictures and files; with S3, of those kept before it.
 func (c Config) PicturesPath() string {
 	return filepath.Join(c.DataDir, "pictures")
 }

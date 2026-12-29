@@ -94,7 +94,8 @@ type pushTargetRow struct {
 // pushMessage reads message ? as its pushes show it, the start of its body only: the excerpt needs no more.
 const pushMessage = `SELECT coalesce(c.id, '') AS community_id, coalesce(c.name, '') AS community_name, ch.id AS channel_id, ch.name AS channel_name,
 	coalesce(au.name, '') AS author_name,
-	CASE WHEN msg.gif IS NULL THEN substr(msg.body, 1, 400) ELSE 'GIF' END AS body, msg.picture IS NOT NULL AS picture
+	CASE WHEN msg.gif IS NULL THEN substr(msg.body, 1, 400) ELSE 'GIF' END AS body, msg.picture IS NOT NULL AS picture,
+	coalesce(msg.file ->> 'name', '') AS file
 	FROM messages AS msg
 	JOIN channels AS ch ON ch.id = msg.channel_id
 	LEFT JOIN communities AS c ON c.id = ch.community_id
@@ -118,7 +119,7 @@ var pushTargets = `SELECT ps.*, u.language
 func (s *Store) PushTargets(ctx context.Context, messageID string, externalOnly bool) ([]domain.PushTarget, error) {
 	var m domain.PushTarget
 	if err := s.db.NewRaw(pushMessage, messageID).Scan(ctx, &m.CommunityID, &m.CommunityName, &m.ChannelID, &m.ChannelName, &m.AuthorName,
-		&m.Body, &m.Picture); err != nil {
+		&m.Body, &m.Picture, &m.File); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil // deleted, or never was
 		}

@@ -51,14 +51,16 @@ type Service struct {
 	allSends    *limit.Limiter
 	searches    *limit.Limiter
 	reacts      *limit.Limiter
-	// pictureSends counts the messages with a picture, beside the two others.
+	// pictureSends counts the messages with a picture or a file, beside the two others.
 	pictureSends *limit.Limiter
+	// maxFile is how large a file other than a picture may be, in bytes; 0 takes none.
+	maxFile int64
 }
 
 func NewService(repo domain.MessageRepository, reads domain.ReadRepository, channels domain.ChannelRepository,
-	c *communities.Service, d *directs.Service, g *gifs.Service, pictures domain.PictureStore, loose domain.PictureRepository,
+	c *communities.Service, d *directs.Service, g *gifs.Service, pictures domain.PictureStore, loose domain.PictureRepository, maxFile int64,
 ) *Service {
-	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, pictures: pictures, loose: loose,
+	return &Service{repo: repo, reads: reads, channels: channels, communities: c, directs: d, gifs: g, pictures: pictures, loose: loose, maxFile: maxFile,
 		sends:    limit.New(sends, sendWindow),
 		searches: limit.New(searches, time.Minute),
 		reacts:   limit.New(reacts, reactWindow),
@@ -91,16 +93,16 @@ func (s *Service) mayWrite(ctx context.Context, me domain.Member, channelID stri
 	return s.directs.Write(ctx, me.UserID, channelID)
 }
 
-// body is b trimmed, if it is a valid message: only one with a picture may say nothing.
-func body(b string, picture bool) (string, error) {
+// body is b trimmed, if it is a valid message: only one with a picture or a file may say nothing.
+func body(b string, attached bool) (string, error) {
 	b = strings.TrimSpace(b)
-	if b == "" && !picture || utf8.RuneCountInString(b) > MaxBody {
+	if b == "" && !attached || utf8.RuneCountInString(b) > MaxBody {
 		return "", ErrInvalidBody
 	}
 	return b, nil
 }
 
-// Draft is a message to send: a body, a picture with or without one, or a GIF of the provider's by its slug, alone. Nonce is the client's key
+// Draft is a message to send: a body, a picture or a file with or without one, or a GIF of the provider's by its slug, alone. Nonce is the client's key
 // for it: sending again with it, after a network failure, gives the message sent rather than a second one.
 type Draft struct {
 	Nonce   string `json:"nonce"`
@@ -109,6 +111,9 @@ type Draft struct {
 	ReplyTo string `json:"reply_to"`
 	// Picture is the picture's file as it comes, read only once the message may be sent.
 	Picture io.Reader `json:"-"`
+	// File is, as Picture, another file as it comes, and FileName its name as the sender's system has it.
+	File     io.Reader `json:"-"`
+	FileName string    `json:"-"`
 }
 
 // Send posts d in the channel, replying to a message of the same channel that isn't deleted. created is false when d
@@ -122,12 +127,16 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	if err != nil {
 		return m, false, err
 	}
+	attached := d.Picture != nil || d.File != nil
+	if d.File != nil && s.maxFile == 0 {
+		return m, false, domain.ErrFilesOff
+	}
 	if d.GIF != "" {
-		if strings.TrimSpace(d.Body) != "" || d.Picture != nil {
+		if strings.TrimSpace(d.Body) != "" || attached {
 			return m, false, ErrInvalidBody
 		}
 		d.Body = ""
-	} else if d.Body, err = body(d.Body, d.Picture != nil); err != nil {
+	} else if d.Body, err = body(d.Body, attached); err != nil {
 		return m, false, err
 	}
 	if d.Nonce == "" || len(d.Nonce) > maxNonce {
@@ -167,8 +176,8 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	if err := s.sends.Take(me + " " + channelID); err != nil {
 		return domain.Message{}, false, err
 	}
-	if d.Picture != nil {
-		if err := s.savePicture(ctx, me, &m, d.Picture); err != nil {
+	if attached {
+		if err := s.attach(ctx, me, &m, d); err != nil {
 			return domain.Message{}, false, err
 		}
 	}
@@ -221,7 +230,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if m.GIF != nil { // a GIF has no text to edit
 		return domain.Message{}, domain.ErrInvalid
 	}
-	if b, err = body(b, m.Picture != nil); err != nil {
+	if b, err = body(b, m.Picture != nil || m.File != nil); err != nil {
 		return domain.Message{}, err
 	}
 	replyAuthor := ""

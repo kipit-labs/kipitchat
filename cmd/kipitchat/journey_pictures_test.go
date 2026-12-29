@@ -37,14 +37,20 @@ type pictureMessage struct {
 // sendForm posts a form of parts (name, content, …) to the channel's pictures, as the browser does.
 func sendForm(t *testing.T, c *client, channel string, out any, parts ...string) response {
 	t.Helper()
+	return postForm(t, c, "/api/channels/"+channel+"/pictures", "blob", out, parts...)
+}
+
+// postForm posts a form of parts (name, content, …), each a file named filename.
+func postForm(t *testing.T, c *client, path, filename string, out any, parts ...string) response {
+	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	for i := 0; i < len(parts); i += 2 {
-		p, _ := form.CreateFormFile(parts[i], "blob")
+		p, _ := form.CreateFormFile(parts[i], filename)
 		_, _ = io.WriteString(p, parts[i+1])
 	}
 	_ = form.Close()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, c.base+"/api/channels/"+channel+"/pictures", &body)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, c.base+path, &body)
 	if err != nil {
 		t.Fatal(err)
 	}

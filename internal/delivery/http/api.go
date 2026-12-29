@@ -80,11 +80,12 @@ type API struct {
 	hub     *ws.Hub
 	voice   *voice.Service
 	gifs    *gifs.Service
+	maxFile int64
 	handler http.Handler
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.FriendsOn, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.FriendsOn, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs, maxFile: s.Messages.MaxFile()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {

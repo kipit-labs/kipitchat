@@ -10,30 +10,45 @@ import (
 )
 
 const (
-	// pictureSends pictures per pictureWindow a person: their files stay, unlike most of what is sent.
+	// pictureSends pictures and files per pictureWindow a person: they stay, unlike most of what is sent.
 	pictureSends  = 30
 	pictureWindow = 10 * time.Minute
-	// PictureTime is how long a picture may take to come: past unsentAfter its file goes, as no message came to hold it.
+	// PictureTime is how long a picture may take to come, FileTime another file: past unsentAfter it goes, as no message
+	// came to hold it, so a bucket's time to take it must fit in between.
 	PictureTime = 10 * time.Minute
+	FileTime    = 45 * time.Minute
 	unsentAfter = time.Hour
 	// sweepEvery is how often the files no message holds are removed, sweepBatch at a time.
 	sweepEvery = time.Minute
 	sweepBatch = 500
 )
 
-// savePicture keeps the picture of m, being sent by me. Its file is noted as no message's first, until CreateMessage:
-// whatever happens in between, it goes.
-func (s *Service) savePicture(ctx context.Context, me string, m *domain.Message, r io.Reader) error {
+// attach keeps the picture or the file of d for m, being sent by me. It is noted as no message's first, until
+// CreateMessage: whatever happens in between, it goes.
+func (s *Service) attach(ctx context.Context, me string, m *domain.Message, d Draft) error {
 	if err := s.pictureSends.Take(me); err != nil {
 		return err
 	}
 	if err := s.loose.AddLoosePicture(ctx, m.ID, time.Now().Add(unsentAfter)); err != nil {
 		return err
 	}
-	p, err := s.pictures.Save(ctx, m.ID, r)
-	m.Picture = &p
+	if d.Picture != nil {
+		p, err := s.pictures.Save(ctx, m.ID, d.Picture)
+		m.Picture = &p
+		return err
+	}
+	size, err := s.pictures.SaveFile(ctx, m.ID, d.File, s.maxFile)
+	if domain.IsKind(err, domain.ErrFileTooBig) {
+		e := *domain.ErrFileTooBig
+		e.Params = map[string]any{"max_mb": s.maxFile >> 20}
+		return &e
+	}
+	m.File = &domain.File{Name: domain.FileName(d.FileName), Size: size}
 	return err
 }
+
+// MaxFile is how large a file other than a picture may be, in bytes; 0 when none is taken.
+func (s *Service) MaxFile() int64 { return s.maxFile }
 
 // Picture is the picture of a message, for whoever reads its channel, and its file.
 func (s *Service) Picture(ctx context.Context, me, channelID, id string) (domain.Picture, io.ReadSeekCloser, error) {
@@ -46,6 +61,19 @@ func (s *Service) Picture(ctx context.Context, me, channelID, id string) (domain
 	}
 	f, err := s.pictures.Open(ctx, id)
 	return *m.Picture, f, err
+}
+
+// File is the file of a message, for whoever reads its channel, and what it holds.
+func (s *Service) File(ctx context.Context, me, channelID, id string) (domain.File, io.ReadSeekCloser, error) {
+	m, _, err := s.message(ctx, me, channelID, id)
+	if err == nil && m.File == nil {
+		err = domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.File{}, nil, err
+	}
+	f, err := s.pictures.Open(ctx, id)
+	return *m.File, f, err
 }
 
 // SweepPictures removes the files no message holds any more, or none came to hold. One that can't be is tried again

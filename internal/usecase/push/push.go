@@ -303,15 +303,18 @@ func notice(t domain.PushTarget) domain.PushMessage {
 		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID, TTL: callTTL}
 	}
 	body := excerpt(t.Body)
-	if t.Picture {
-		picture, colon := "Picture", ": "
+	if t.Picture || t.File != "" {
+		what, colon := "Picture", ": "
 		if t.Language == "fr" {
-			picture, colon = "Image", " : "
+			what, colon = "Image", " : "
+		}
+		if t.File != "" {
+			what = t.File
 		}
 		if body != "" {
-			picture += colon + body
+			what += colon + body
 		}
-		body = picture
+		body = what
 	}
 	if t.CommunityID == "" {
 		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
