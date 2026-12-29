@@ -124,6 +124,34 @@ describe("Call", () => {
     expect(track.enabled).toBe(false);
   });
 
+  // The server handles a socket's frames in order: told between the join and the answer, it forwards no audio before.
+  it("stays muted and deafened in the next call, telling the server before any audio flows", async () => {
+    const { call, track, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.mute(true);
+    call.deafen(true);
+    sent.length = 0;
+    const joins = async (channel: string) => {
+      await call.join("k", channel, channel);
+      expect(track.enabled).toBe(false);
+      call.receive({ t: "voice.offer", d: { sdp: "offer" } });
+      await vi.waitFor(() => expect(sent.at(-1)?.[0]).toBe("voice.answer"));
+      expect(sent.splice(0)).toEqual([
+        ["voice.join", { channel_id: channel }],
+        ["voice.mute", { muted: true, deafened: true }],
+        ["voice.answer", { sdp: "answer to offer" }],
+      ]);
+      expect(call.get()).toMatchObject({ channel, muted: true, deafened: true });
+    };
+    await joins("w"); // from one call to another
+    call.leave();
+    track.enabled = true; // as a microphone opened anew
+    sent.length = 0;
+    await joins("v"); // and after leaving
+    call.receive({ t: "voice.end", d: { code: "voice_moved" } });
+    expect(call.get()).toMatchObject({ status: "idle", muted: true, deafened: true });
+  });
+
   it("leaves, letting the microphone go", async () => {
     const { call, track, last, sent } = setup();
     await call.join("k", "v", "lounge");

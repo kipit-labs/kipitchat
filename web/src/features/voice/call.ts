@@ -103,9 +103,15 @@ export class Call {
     for (const l of this.listeners) l();
   }
 
+  /** What goes on from a call to the next: who muted themselves isn't heard before they say so. */
+  private kept() {
+    const { ptt, muted, deafened } = this.state;
+    return { ptt, muted, deafened };
+  }
+
   /** Joins the voice channel, or the call of a private conversation (community ""). Called from a tap or a click: it asks for the microphone, which needs one. */
   async join(community: string, channel: string, name: string) {
-    this.set({ ...idle, ptt: this.state.ptt, community, channel, name, status: "joining" });
+    this.set({ ...idle, ...this.kept(), community, channel, name, status: "joining" });
     if (!this.mic) {
       let mic: MediaStream;
       try {
@@ -171,7 +177,7 @@ export class Call {
       } else if (pc.connectionState === "failed") this.again();
     };
     this.deps.send("voice.join", { channel_id: this.state.channel });
-    // Joined again, the server starts the call unmuted: tell it, before any audio flows.
+    // The server starts each call unmuted: tell it, before the answer that lets any audio flow.
     if (this.state.muted || this.state.deafened) this.tell();
   }
 
@@ -236,7 +242,7 @@ export class Call {
     this.pc = undefined;
     stop(this.mic);
     this.mic = undefined;
-    this.set({ ...idle, ptt: this.state.ptt, error, at: error && this.state.channel });
+    this.set({ ...idle, ...this.kept(), error, at: error && this.state.channel });
   }
 
   /** Forgets the last error. */
