@@ -175,6 +175,21 @@ test("a reply's quote leads to the message replied to", async ({ page, account: 
   await expect(original).toBeInViewport();
 });
 
+// The message replied to, near the end: a tap on the quote scrolls the list alone, not the page around it.
+test("a reply's quote leaves the page in place", async ({ page, account: _, bo }) => {
+  const id = await together(page, bo);
+  const channel = new URL(page.url()).pathname.split("/").at(-1)!;
+  const post = async (body: string, reply_to?: string) =>
+    (await (await page.request.post(`/api/channels/${channel}/messages`, { data: { nonce: crypto.randomUUID(), body, reply_to } })).json()).id;
+  for (let i = 0; i < 3; i++) await post(Array.from({ length: 40 }, (_, j) => `line ${j}`).join("\n"));
+  await post("Just before", await post("Near the end"));
+  await page.emulateMedia({ reducedMotion: "reduce" }); // scrolls at once
+  await page.goto(`/c/${id}/${channel}`);
+  await page.getByRole("button", { name: "In reply to Ana: Near the end" }).click();
+  await expect(message(page, "Near the end").filter({ hasNotText: "Just before" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeInViewport();
+});
+
 /** Fails the test if page ever calls the GIF provider (the fake KLIPY): only the server may. */
 function neverCallsTheProvider(page: Page) {
   page.on("request", (r) => expect(new URL(r.url()).port, `the browser called ${r.url()}`).not.toBe(String(Number(new URL(page.url() || "http://localhost:8097").port) - 5300)));

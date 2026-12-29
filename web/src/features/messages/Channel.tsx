@@ -218,10 +218,11 @@ export function TextChannel({
       <div className="relative flex min-h-0 flex-1 flex-col">
         {isFetchingPreviousPage && <Spinner className="mx-auto my-2" />}
         <ol
+          // relative: the messages' hidden text scrolls with them, rather than making the page around taller
           ref={box}
           onScroll={onScroll}
           aria-label={labels.list}
-          className="flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2"
+          className="relative flex-1 overflow-y-auto overscroll-contain py-2 lg:px-2"
         >
           {messages.map((m, i) => (
             <Fragment key={m.id}>
