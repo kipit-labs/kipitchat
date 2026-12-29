@@ -173,6 +173,7 @@
     "privateHint": "Seuls le propriétaire, les admins et les membres que vous ajoutez le voient.",
     "people": "Qui est dans {{name}}",
     "peopleHint": "Le propriétaire et les admins y sont toujours.",
+    "adminAdded": "Admin, et dans cette liste : y reste même sans être admin.",
     "noPeople": "Aucun autre membre à ajouter pour l'instant."
   },
   "invites": {

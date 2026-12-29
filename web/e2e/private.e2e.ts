@@ -52,4 +52,15 @@ test("a private channel shows to those added to it alone", async ({ page, accoun
   if (phone) await bo.goto(`/c/${id}`);
   await list.getByRole("link", { name: /^den/ }).click();
   await expect(bo.getByText("plan B")).toBeVisible();
+
+  // Made an admin, Bo stays listed, and the owner is told they would stay in without the role.
+  const { id: boId } = await (await bo.request.get("/api/me")).json();
+  expect((await page.request.patch(`/api/communities/${id}/members/${boId}`, { data: { role: "admin" } })).ok(), "admin").toBeTruthy();
+  await page.reload();
+  await row.getByRole("button", { name: "Who is in den" }).click();
+  const admin = people.getByRole("checkbox", { name: "Bo" });
+  await expect(admin).toBeChecked();
+  await expect(people.getByText("Admin, and added here: stays in when no longer an admin.")).toBeVisible();
+  await admin.click();
+  await expect(admin).toHaveCount(0);
 });

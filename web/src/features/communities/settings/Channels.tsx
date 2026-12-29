@@ -134,7 +134,8 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
   );
 }
 
-/** Who is in a private channel: the members, checked once added. Its owner and admins aren't listed: they always are. */
+/** Who is in a private channel: the members, checked once added. Its owner and admins always are: only those added too are
+ * listed, as they stay in without their role. */
 function ChannelPeople({ community: c, channel }: { community: CommunityWithChannels; channel: Channel }) {
   const { t } = useTranslation();
   const label = t("channels.people", { name: channel.name });
@@ -166,7 +167,8 @@ function People({ community: c, channel }: { community: CommunityWithChannels; c
     onSettled: () => qc.invalidateQueries({ queryKey: keys.members(c.id) }),
   });
   if (!everyone || !inside) return <Loading />;
-  const members = everyone.filter((m) => m.role === "member");
+  const added = new Set(inside.filter((m) => m.added).map((m) => m.user_id));
+  const members = everyone.filter((m) => m.role === "member" || added.has(m.user_id));
   if (!members.length) return <p className="px-4 pb-4 text-sm text-muted-foreground">{t("channels.noPeople")}</p>;
   return (
     <ul className="max-h-[60dvh] space-y-3 overflow-y-auto px-4 pb-4">
@@ -177,7 +179,8 @@ function People({ community: c, channel }: { community: CommunityWithChannels; c
           <li key={m.user_id}>
             <CheckboxField
               label={m.name}
-              checked={asked ?? inside.some((x) => x.user_id === m.user_id)}
+              description={m.role !== "member" && t("channels.adminAdded")}
+              checked={asked ?? added.has(m.user_id)}
               onCheckedChange={(on) => set.mutate({ user: m.user_id, on })}
             />
           </li>
