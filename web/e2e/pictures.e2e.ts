@@ -109,8 +109,8 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
   expect((await bo.request.get(src)).status()).toBe(404);
 });
 
-// A picture pasted, or dropped anywhere on the page, waits in the composer; a text pasted with a picture of it, and
-// what isn't a picture, don't.
+// A picture pasted, or dropped anywhere on the page, waits in the composer; a text pasted with a picture of it doesn't, and
+// what isn't a picture waits as a file.
 test("pictures are pasted and dropped", async ({ page, account: _, bo }) => {
   await together(page, bo);
   const give = (kind: "paste" | "drop", type: string, text = "") =>
@@ -136,7 +136,7 @@ test("pictures are pasted and dropped", async ({ page, account: _, bo }) => {
   await page.getByRole("button", { name: "Remove the picture" }).click();
 
   expect(await give("drop", "application/pdf")).toBe(true); // else the browser opens it in place of the app
-  await expect(page.getByText("This isn't a picture that can be sent")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove the file" })).toBeVisible();
   await expect(chosen(page)).toBeHidden();
   expect(await give("drop", "image/png")).toBe(true);
   await expect(chosen(page)).toBeVisible();

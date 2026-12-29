@@ -41,8 +41,8 @@ export const fetcher = <T>(url: string, init: RequestInit) => request<T>(url.rep
 export type User = Account & { picture?: string };
 
 /** The accounts module's state; oidc is the provider's issuer, when there is one, account its account page when it is
- * kipitid, friends whether they are on, and gifs whether the GIF picker is. */
-export type AuthState = AccountsState<User> & { oidc?: string; account?: string; friends?: boolean; gifs?: boolean };
+ * kipitid, friends whether they are on, gifs whether the GIF picker is, and max_file how large a file may be, none for no files. */
+export type AuthState = AccountsState<User> & { oidc?: string; account?: string; friends?: boolean; gifs?: boolean; max_file?: number };
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),

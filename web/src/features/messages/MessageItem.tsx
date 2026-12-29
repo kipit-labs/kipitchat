@@ -15,6 +15,7 @@ import { parse, plain } from "@/lib/markdown";
 import { pictureSrc } from "@/lib/picture";
 
 import type { Message, Reply } from "./api";
+import { File } from "./File";
 import { Gif } from "./Gif";
 import { opens } from "./group";
 import { Picture } from "./Picture";
@@ -141,6 +142,7 @@ export function MessageItem({
             )}
             <div className="pr-9 text-sm leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {m.picture && <Picture m={m} picture={m.picture} name={name} />}
+              {m.file && <File m={m} file={m.file} />}
               {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
             </div>
@@ -181,7 +183,7 @@ function Menu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-xs" variant="ghost" className="bg-background shadow-xs ring-1 ring-border pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:ring-0" aria-label={t("messages.actions", { name, time, text: m.gif ? m.gif.title || t("gifs.gif") : inWords(t, !!m.picture, excerpt(m.body)) })}>
+        <Button size="icon-xs" variant="ghost" className="bg-background shadow-xs ring-1 ring-border pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:ring-0" aria-label={t("messages.actions", { name, time, text: m.gif ? m.gif.title || t("gifs.gif") : inWords(t, !!m.picture, m.file?.name, excerpt(m.body)) })}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -228,7 +230,7 @@ function Menu({
 function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump?: () => void }) {
   const { t } = useTranslation();
   const name = r.author_name || t("messages.deletedUser");
-  const text = r.gif ? t("gifs.gif") : inWords(t, r.picture, plain(parse(r.body)));
+  const text = r.gif ? t("gifs.gif") : inWords(t, r.picture, r.file, plain(parse(r.body)));
   // Read out as one line, "In reply to Ana: Tomatoes are ripe"; the parts shown are for the eyes.
   const hidden = r.deleted ? t("messages.replyToDeleted") : blocked && t("messages.blocked");
   const said = hidden || t("messages.quote", { name, text });

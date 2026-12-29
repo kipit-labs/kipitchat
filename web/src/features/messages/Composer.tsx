@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, SendHorizontal, X } from "lucide-react";
+import { FileText, ImagePlus, Paperclip, SendHorizontal, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
+import { FileName } from "@kipit-labs/kipitidy/file-name";
+import { formatBytes } from "@kipit-labs/kipitidy/file-picker";
 import { Textarea } from "@kipit-labs/kipitidy/textarea";
 
 import { ApiError } from "@/lib/api";
@@ -13,7 +15,7 @@ import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, t
 import { failed, sending, sent, useDraft, write } from "./drafts";
 import { GifPicker } from "./GifPicker";
 import { useSocket } from "./live";
-import { MAX_BYTES, pictureIn, shrink, TYPES } from "./pictures";
+import { fileIn, MAX_BYTES, shrink, TYPES, type Attached } from "./pictures";
 
 /** How often typing is told to the others, at most. */
 const typingEvery = 3000;
@@ -24,7 +26,8 @@ const thresholds = [200, 100, 50, 20, 10, 0];
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
  * it, with a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
- * A picture, picked, pasted or dropped anywhere on the page, shows above it until sent, with the text or alone.
+ * A picture or, when the server takes them, a file, picked, pasted or dropped anywhere on the page, shows above it
+ * until sent, with the text or alone.
  * What is written waits in drafts.ts: under an edit, on another page, and for the message before it to go.
  */
 export function Composer({
@@ -53,7 +56,8 @@ export function Composer({
   const qc = useQueryClient();
   const socket = useSocket();
   const draft = useDraft(channel);
-  const { picture } = draft;
+  const { attached } = draft;
+  const pictures = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const typed = useRef(0);
   // Editing starts from the message's text, over the draft.
@@ -73,8 +77,8 @@ export function Composer({
 
   const retry = (n: number, err: Error) => !(err instanceof ApiError) && n < 3; // the network, not the server: same nonce
   const send = useMutation({
-    mutationFn: (m: { nonce: string; body: string; reply_to?: string; picture: Blob | null }) =>
-      m.picture ? messagesApi.sendPicture(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }, m.picture) : messagesApi.send(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }),
+    mutationFn: (m: { nonce: string; body: string; reply_to?: string; attached: Attached | null }) =>
+      m.attached ? messagesApi.sendWith(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }, m.attached) : messagesApi.send(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }),
     retry,
     meta: { error: t("messages.sendFailed") },
     onSuccess: (m, { nonce, reply_to }) => {
@@ -93,7 +97,7 @@ export function Composer({
     },
   });
   // A GIF goes on its own, leaving the draft as it is.
-  const gifs = useQuery(authQuery).data?.gifs;
+  const { gifs, max_file: maxFile } = useQuery(authQuery).data ?? {};
   const sendGif = useMutation({
     mutationFn: (g: { slug: string; reply_to?: string }) => messagesApi.send(channel, { nonce: nonce(), body: "", gif: g.slug, reply_to: g.reply_to }),
     retry,
@@ -107,17 +111,28 @@ export function Composer({
   const busy = editing ? edit.isPending : !!draft.sending;
   // Counted in characters (code points), as the server does, not UTF-16 units.
   const left = MAX_BODY - [...text].length;
-  const empty = !text.trim() && !(editing ? editing.picture : picture);
-  const choose = async (file: File | undefined) => {
-    if (!file || editing || draft.sending) return;
-    const p = await shrink(file);
-    const refused = !TYPES.includes(file.type) ? "errors.invalid_picture" : p.size > MAX_BYTES && "errors.picture_too_big";
-    if (refused) toast.error(t(refused));
-    else write(channel, { picture: p });
+  const empty = !text.trim() && !(editing ? editing.picture || editing.file : attached);
+  const attach = (a: Attached | null) => {
+    write(channel, { attached: a });
     input.current?.focus();
   };
+  const choose = async (file: File | undefined) => {
+    if (!file || editing || draft.sending) return;
+    const picture = TYPES.includes(file.type);
+    if (!picture && maxFile) return chooseFile(file);
+    const blob = await shrink(file);
+    const refused = !picture ? "errors.invalid_picture" : blob.size > MAX_BYTES && "errors.picture_too_big";
+    if (refused) toast.error(t(refused));
+    else attach({ kind: "picture", blob });
+  };
+  // As it is, a picture too: the way to send one whole, its metadata with it.
+  const chooseFile = (file: File | undefined) => {
+    if (!file || !maxFile) return;
+    if (file.size > maxFile) toast.error(t("errors.file_too_big", { max_mb: maxFile >> 20 }));
+    else attach({ kind: "file", blob: file });
+  };
   const onPaste = (e: ClipboardEvent) => {
-    const file = pictureIn(e.clipboardData);
+    const file = fileIn(e.clipboardData);
     if (!file) return;
     e.preventDefault();
     void choose(file);
@@ -126,7 +141,7 @@ export function Composer({
   const onDrag = useEffectEvent((e: DragEvent) => {
     if (!e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
-    if (e.type === "drop") void choose(e.dataTransfer.files[0]);
+    if (e.type === "drop" && !e.dataTransfer.items[0]?.webkitGetAsEntry()?.isDirectory) void choose(e.dataTransfer.files[0]);
   });
   useEffect(() => {
     const on = (e: DragEvent) => onDrag(e);
@@ -142,7 +157,7 @@ export function Composer({
     const body = text.trim().normalize("NFC");
     if (empty || busy || left < 0) return;
     if (editing) edit.mutate({ id: editing.id, body, text });
-    else send.mutate({ nonce: sending(channel).nonce, body, reply_to: reply?.id, picture });
+    else send.mutate({ nonce: sending(channel).nonce, body, reply_to: reply?.id, attached });
   };
   // Read out once at each threshold, not at every key.
   const step = left < 0 ? thresholds.length : thresholds.filter((n) => left <= n).length - 1;
@@ -179,16 +194,7 @@ export function Composer({
           </Button>
         </div>
       )}
-      {picture && !editing && (
-        <Chosen
-          picture={picture}
-          disabled={busy}
-          onRemove={() => {
-            write(channel, { picture: null });
-            input.current?.focus();
-          }}
-        />
-      )}
+      {attached && !editing && <Chosen attached={attached} disabled={busy} onRemove={() => attach(null)} />}
       <div className="flex items-end gap-2">
         <Textarea
           ref={input}
@@ -213,7 +219,7 @@ export function Composer({
           <>
             {/* Only these types, so an iPhone gives its photos (HEIC) as JPEG. */}
             <input
-              ref={files}
+              ref={pictures}
               type="file"
               accept={TYPES.join()}
               hidden
@@ -222,9 +228,25 @@ export function Composer({
                 e.target.value = ""; // the same file again is another choice
               }}
             />
-            <Button type="button" size="icon" variant="ghost" aria-label={t("pictures.add")} disabled={busy} onClick={() => files.current?.click()}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("pictures.add")} disabled={busy} onClick={() => pictures.current?.click()}>
               <ImagePlus />
             </Button>
+            {!!maxFile && (
+              <>
+                <input
+                  ref={files}
+                  type="file"
+                  hidden
+                  onChange={(e) => {
+                    chooseFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <Button type="button" size="icon" variant="ghost" aria-label={t("files.add")} disabled={busy} onClick={() => files.current?.click()}>
+                  <Paperclip />
+                </Button>
+              </>
+            )}
           </>
         )}
         {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate({ slug: g.slug, reply_to: reply?.id })} disabled={sendGif.isPending} />}
@@ -244,8 +266,29 @@ export function Composer({
   );
 }
 
-/** The picture to send, small, with a way to take it back. */
-function Chosen({ picture, disabled, onRemove }: { picture: Blob; disabled: boolean; onRemove: () => void }) {
+/** The picture to send, small, or the file's name and size, with a way to take it back. */
+function Chosen({ attached, disabled, onRemove }: { attached: Attached; disabled: boolean; onRemove: () => void }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div className="flex items-start gap-1 pb-2">
+      {attached.kind === "picture" ? (
+        <Thumbnail picture={attached.blob} />
+      ) : (
+        <p className="flex min-w-0 items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm">
+          <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="sr-only">{t("files.chosen")}</span>
+          <FileName name={attached.blob.name} />
+          <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(attached.blob.size, i18n.language)}</span>
+        </p>
+      )}
+      <Button type="button" size="icon-xs" variant="ghost" aria-label={t(attached.kind === "picture" ? "pictures.remove" : "files.remove")} disabled={disabled} onClick={onRemove}>
+        <X />
+      </Button>
+    </div>
+  );
+}
+
+function Thumbnail({ picture }: { picture: Blob }) {
   const { t } = useTranslation();
   const img = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -253,12 +296,5 @@ function Chosen({ picture, disabled, onRemove }: { picture: Blob; disabled: bool
     img.current!.src = url;
     return () => URL.revokeObjectURL(url);
   }, [picture]);
-  return (
-    <div className="flex items-start gap-1 pb-2">
-      <img ref={img} alt={t("pictures.chosen")} className="h-24 max-w-48 rounded-md border bg-muted object-contain" />
-      <Button type="button" size="icon-xs" variant="ghost" aria-label={t("pictures.remove")} disabled={disabled} onClick={onRemove}>
-        <X />
-      </Button>
-    </div>
-  );
+  return <img ref={img} alt={t("pictures.chosen")} className="h-24 max-w-48 rounded-md border bg-muted object-contain" />;
 }

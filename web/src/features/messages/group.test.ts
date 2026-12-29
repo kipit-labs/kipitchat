@@ -12,7 +12,8 @@ const msg = (author: string, at: string, reply = false): Message => ({
   body: "hi",
   gif: null,
   picture: null,
-  reply_to: reply ? { id: "r", author_id: "b", author_name: "B", body: "x", deleted: false, gif: false, picture: false } : null,
+  file: null,
+  reply_to: reply ? { id: "r", author_id: "b", author_name: "B", body: "x", deleted: false, gif: false, picture: false, file: "" } : null,
   created_at: at,
   edited_at: null,
 });
