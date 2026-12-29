@@ -30,7 +30,7 @@ function describe(t: TFunction, p: Participant) {
 function Avatar({ p, className, glow }: { p: Participant; className: string; glow: string }) {
   return (
     <span
-      className={`shrink-0 rounded-full ring-offset-2 ring-offset-background transition-shadow duration-150 ${p.talking ? `ring-2 ring-success ${glow}` : ""}`}
+      className={`shrink-0 rounded-[27%] ring-offset-2 ring-offset-background transition-shadow duration-150 ${p.talking ? `ring-2 ring-success ${glow}` : ""}`}
     >
       <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} className={className} />
     </span>
