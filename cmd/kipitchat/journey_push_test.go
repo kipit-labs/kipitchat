@@ -81,16 +81,22 @@ func TestJourneyPush(t *testing.T) {
 		t.Helper()
 		want(t, path+" "+l, p.member.do("PUT", path+"/notify", map[string]string{"level": l}, nil), http.StatusNoContent)
 	}
+	// Each push reads the level as it goes: it is waited for before the level changes.
+	var got []string
 	level(base, "all")
 	say(t, p.owner, gen, "plain", "")
+	got = append(got, p.app.titles()...)
 	level(base, "none")
 	say(t, p.admin, gen, "@Member muted", "")
+	got = append(got, p.app.titles()...)
 	level(base, "")
 	level("/api/communities/"+p.id, "none")
 	say(t, p.admin, gen, "@Member muted there", "")
+	got = append(got, p.app.titles()...)
 	level("/api/communities/"+p.id, "all")
 	say(t, p.owner, gen, "all of it", "")
-	if got := p.app.titles(); !slices.Equal(got, []string{phone + " Owner dans #general · Club", phone + " Owner dans #general · Club"}) {
+	got = append(got, p.app.titles()...)
+	if !slices.Equal(got, []string{phone + " Owner dans #general · Club", phone + " Owner dans #general · Club"}) {
 		t.Errorf("by levels: %v", got)
 	}
 
