@@ -37,7 +37,7 @@ Two layouts from one app, chosen by width.
   calling you shows at the top of whatever page is open, ringing, with Decline and Answer.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators, a "new messages" line at
   the last read. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
-  a blobatar of the user id until there are pictures) in a left column, then the name and time; the next ones line up
+  a critter drawn from the user id until there are pictures) in a left column, then the name and time; the next ones line up
   under its text, their time in that column on hover or focus. A reply has a one-line quote above it (a curved line
   from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, when
   loaded, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
