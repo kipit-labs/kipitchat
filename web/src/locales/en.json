@@ -268,6 +268,8 @@
     "not_friends": "You can only write to each other while you are friends.",
     "voice_declined": "They declined the call.",
     "voice_no_answer": "No one answered.",
+    "invalid_reaction": "This emoji can't be used to react.",
+    "too_many_reactions": "This message has as many reactions as it can take.",
     "invalid_search": "A search is one word or more, 100 characters at most."
   },
   "messages": {
@@ -301,6 +303,18 @@
     "deleteFailed": "Couldn't delete the message",
     "over_one": "{{count}} character too many",
     "over_other": "{{count}} characters too many"
+  },
+  "reactions": {
+    "title": "Reactions",
+    "react": "React",
+    "add": "React with {{emoji}}",
+    "remove": "Take back your {{emoji}}",
+    "from": "{{emoji}} from {{names}}",
+    "you": "you",
+    "others_one": "{{count}} other",
+    "others_other": "{{count}} others",
+    "who": "See who reacted",
+    "failed": "Couldn't change your reaction"
   },
   "search": {
     "open": "Search messages",

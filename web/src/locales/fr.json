@@ -272,6 +272,8 @@
     "not_friends": "Vous ne pouvez vous écrire que tant que vous êtes amis.",
     "voice_declined": "L'appel a été refusé.",
     "voice_no_answer": "Personne n'a répondu.",
+    "invalid_reaction": "Cet emoji ne peut pas servir de réaction.",
+    "too_many_reactions": "Ce message a autant de réactions qu'il peut en recevoir.",
     "invalid_search": "Une recherche fait un mot ou plus, 100 caractères au maximum."
   },
   "messages": {
@@ -308,6 +310,19 @@
     "over_one": "{{count}} caractère de trop",
     "over_many": "{{count}} de caractères de trop",
     "over_other": "{{count}} caractères de trop"
+  },
+  "reactions": {
+    "title": "Réactions",
+    "react": "Réagir",
+    "add": "Réagir avec {{emoji}}",
+    "remove": "Retirer votre {{emoji}}",
+    "from": "{{emoji}} de {{names}}",
+    "you": "vous",
+    "others_one": "{{count}} autre",
+    "others_many": "{{count}} d'autres",
+    "others_other": "{{count}} autres",
+    "who": "Voir qui a réagi",
+    "failed": "Votre réaction n'a pas pu être modifiée"
   },
   "search": {
     "open": "Chercher dans les messages",

@@ -118,6 +118,7 @@ func TestConversationsBesideMerge(t *testing.T) {
 	write(t, s, second, beside.ID, "theirs")
 	shown := postPicture(t, s, second, beside.ID, "")
 	since := write(t, s, second, ana, "since")
+	react(t, s, second, since, beside.ID)
 	isKind(t, "read", s.MarkRead(ctx, ana, second, since), nil)
 	link := func() error {
 		return s.HandOver(ctx, accounts.ExternalIdentity{UserID: bo, Issuer: idp, Subject: "sub-bo"})
@@ -139,6 +140,9 @@ func TestConversationsBesideMerge(t *testing.T) {
 	}
 	if ms, err := s.Messages(ctx, first, "", "", 50); err != nil || len(ms) != 4 || ms[0].ID != old && ms[3].ID != old {
 		t.Errorf("messages = %+v, %v", ms, err)
+	}
+	if m, err := s.Message(ctx, first, since); err != nil || len(m.Reactions) != 1 || m.Reactions[0].UserID != bo {
+		t.Errorf("the reaction made there: %+v, %v", m.Reactions, err)
 	}
 	if a, b := finds(t, s, bo, first, "theirs"), finds(t, s, ana, second, "theirs"); len(a) != 1 || len(b) != 0 {
 		t.Errorf("finds %q in the conversation, %q in the one merged", a, b)

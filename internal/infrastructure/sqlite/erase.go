@@ -6,13 +6,14 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// ownRows deletes what is a person's alone of unreads and push: their mentions, read states, notify levels and push
-// subscriptions. Their user columns have no cascade, so a deletion of the user that forgets this fails.
+// ownRows deletes what is a person's alone: their mentions, read states, notify levels, push subscriptions and
+// reactions. Their user columns have no cascade, so a deletion of the user that forgets this fails.
 var ownRows = []string{
 	"DELETE FROM mentions WHERE user_id = ?",
 	"DELETE FROM read_states WHERE user_id = ?",
 	"DELETE FROM notify_prefs WHERE user_id = ?",
 	"DELETE FROM push_subscriptions WHERE user_id = ?",
+	"DELETE FROM reactions WHERE user_id = ?",
 }
 
 func dropOwnRows(ctx context.Context, tx bun.Tx, userID string) error {

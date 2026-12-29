@@ -19,10 +19,12 @@ type Message struct {
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
 	Nonce string `json:"-"`
 	// Body is "" for a GIF message, maybe for one with a picture, and once deleted.
-	Body      string     `json:"body"`
-	GIF       *GIF       `json:"gif"`
-	Picture   *Picture   `json:"picture"`
-	ReplyTo   *Reply     `json:"reply_to"`
+	Body    string   `json:"body"`
+	GIF     *GIF     `json:"gif"`
+	Picture *Picture `json:"picture"`
+	ReplyTo *Reply   `json:"reply_to"`
+	// Reactions are oldest first.
+	Reactions []Reaction `json:"reactions,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	EditedAt  *time.Time `json:"edited_at"`
 	DeletedAt *time.Time `json:"-"`
@@ -30,6 +32,13 @@ type Message struct {
 	// people its mention counts change for. Their own business: never sent to the others.
 	Mentioned   []string `json:"-"`
 	Unmentioned []string `json:"-"`
+}
+
+// Reaction is a person's emoji on a message: one of each at most.
+type Reaction struct {
+	Emoji  string `json:"emoji"`
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
 }
 
 // Reply is what a message shows of the one it replies to: its start, or that it was deleted.
@@ -70,4 +79,9 @@ type MessageRepository interface {
 	// DeleteMessage has by, its author still a member or an admin of the community, empty it and take its mentions
 	// away, returning whose: ErrNotFound otherwise, for a deleted message too.
 	DeleteMessage(ctx context.Context, channelID, id, by string) (removed []string, err error)
+	// AddReaction has by, in the channel still, react to the message with emoji: added is false when they had already,
+	// ErrConflict when it has limit reactions, ErrNotFound for a deleted one.
+	AddReaction(ctx context.Context, channelID, id, by, emoji string, limit int) (added bool, err error)
+	// RemoveReaction takes by's emoji off the message: removed is false when there was none.
+	RemoveReaction(ctx context.Context, channelID, id, by, emoji string) (removed bool, err error)
 }

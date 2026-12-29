@@ -33,7 +33,7 @@ func (s *Store) HandOver(ctx context.Context, i accounts.ExternalIdentity) error
 	})
 }
 
-// takePerson gives account i.UserID the friendships, blocks, messages and conversations of the person kipitid's sync made for i,
+// takePerson gives account i.UserID the friendships, blocks, messages, reactions and conversations of the person kipitid's sync made for i,
 // who never signed in here, and deletes the person; nil when there is none.
 func takePerson(ctx context.Context, tx bun.Tx, i accounts.ExternalIdentity) (*userRow, error) {
 	var person userRow
@@ -43,8 +43,11 @@ func takePerson(ctx context.Context, tx bun.Tx, i accounts.ExternalIdentity) (*u
 	} else if err != nil {
 		return nil, mapErr(err)
 	}
-	// The person's messages, from before they left kipitchat, are the account's now. They have no unreads nor push
+	// The person's messages and reactions, from before they left kipitchat, are the account's now. They have no unreads nor push
 	// (they left, or never signed in), but whatever they'd have goes rather than block the delete.
+	if err := moveReactions(ctx, tx, person.ID, i.UserID); err != nil {
+		return nil, err
+	}
 	if err := dropOwnRows(ctx, tx, person.ID); err != nil {
 		return nil, err
 	}

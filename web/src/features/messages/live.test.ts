@@ -34,6 +34,8 @@ describe("apply", () => {
     expect(bodies(qc)).toEqual(["hi", "yo"]);
     apply(qc, "me", { t: "message.edit", d: msg("2", "yo!") });
     expect(bodies(qc)).toEqual(["hi", "yo!"]);
+    apply(qc, "me", { t: "message.react", d: { id: "2", channel_id: "c", community_id: "k", on: true, emoji: "👍", user_id: "bo", name: "Bo" } });
+    expect(flatten(qc.getQueryData<Pages>(messagesKey("c")))[1].reactions).toEqual([{ emoji: "👍", user_id: "bo", name: "Bo" }]);
     apply(qc, "me", { t: "message.delete", d: { id: "1", channel_id: "c", community_id: "k" } });
     expect(bodies(qc)).toEqual(["yo!"]);
   });
