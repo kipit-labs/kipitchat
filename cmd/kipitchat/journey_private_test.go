@@ -28,6 +28,7 @@ func privateChannel(t *testing.T, c *client, community, kind string) string {
 // Every route that names a channel, for a private one: a member kept out is answered as an outsider is, not found, and
 // nothing they read names it. Added, they are in it; taken out, or demoted, they are out at once.
 func TestJourneyPrivateChannelAccess(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.admin, p.id, "text")
 	base := "/api/channels/" + den
@@ -102,6 +103,7 @@ func TestJourneyPrivateChannelAccess(t *testing.T) {
 // The socket and the pushes of a private channel reach those in it alone. Someone kept out hears nothing, not even of a
 // message that names them; added or taken out, they are told to fetch their channels again, and nothing more.
 func TestJourneyPrivateChannelEvents(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	base := "/api/channels/" + den
@@ -150,6 +152,7 @@ func TestJourneyPrivateChannelEvents(t *testing.T) {
 // A private voice channel: someone kept out neither joins it nor sees who is in it; taken out, or no longer an admin,
 // their call ends at once.
 func TestJourneyPrivateVoice(t *testing.T) {
+	t.Parallel()
 	app := voiceApp(t)
 	adm := app.setUp(t)
 	ana, bo, cy := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo"), app.join(t, adm, "cy@kipitchat.test", "Cy")

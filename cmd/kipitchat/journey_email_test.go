@@ -13,6 +13,7 @@ import (
 // Bo moves to another address: the link mailed there makes the change, only signed in to the account that asked; the
 // old address is told, and only the new one signs in.
 func TestJourneyChangeEmailByLink(t *testing.T) {
+	t.Parallel()
 	srv := smtptest.NewServer(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		c.SMTPHost, c.SMTPPort, c.SMTPSecurity, c.SMTPFrom = "127.0.0.1", srv.Port, "none", "kipitchat <chat@kipitchat.test>"
@@ -47,6 +48,7 @@ func TestJourneyChangeEmailByLink(t *testing.T) {
 
 // Without a mail server the change is made at once.
 func TestJourneyChangeEmailWithoutMail(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	bo := app.join(t, app.setUp(t), "bo@kipitchat.test", "Bo")
 	want(t, "wrong password", changeEmail(bo, "new@kipitchat.test", "a guess"), http.StatusBadRequest, "wrong_password")

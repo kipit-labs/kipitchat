@@ -12,6 +12,7 @@ import (
 
 // The admin makes Bo admin: he then sees the members and invites people himself.
 func TestJourneyMakeAdmin(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitchat.test", "Bo")
@@ -41,6 +42,7 @@ func TestJourneyMakeAdmin(t *testing.T) {
 
 // Bo leaves: his account goes, and his email can be invited again. The admin can't leave the others without an admin; once Ana is one, the admin can go.
 func TestJourneyDeleteAccount(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	ana := app.join(t, admin, "ana@kipitchat.test", "Ana")
@@ -70,6 +72,7 @@ func TestJourneyDeleteAccount(t *testing.T) {
 // The admin signs Bo out of his devices, which doesn't keep him out, then deletes his account; not their own, from the
 // members page.
 func TestJourneyAdminEndsSessionsAndDeletes(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitchat.test", "Bo")
@@ -100,6 +103,7 @@ func TestJourneyAdminEndsSessionsAndDeletes(t *testing.T) {
 // KIPITCHAT_ADMIN_MFA=false opens the admin pages to an admin without a second factor, kipitid's too; one who has a
 // second factor still passes it. On (the default), both are refused.
 func TestJourneyAdminMFA(t *testing.T) {
+	t.Parallel()
 	for _, on := range []bool{true, false} {
 		idp := clienttest.New(t, "kipitchat", oidcSecret)
 		app := newTestAppWith(t, func(c *config.Config) {

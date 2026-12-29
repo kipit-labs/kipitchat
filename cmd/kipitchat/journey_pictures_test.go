@@ -100,6 +100,7 @@ func (a *testApp) files(t *testing.T) (names []string) {
 // A member sends a picture with a text or none; the members see it, and no one else, without what its file said beside
 // it. Sent again it is the same message; deleted, it can't be fetched any more, and its file goes.
 func TestJourneyMessagePictures(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	form := []string{"message", draft("n1", ""), "picture", string(pngFile(t, 4))}
@@ -153,6 +154,7 @@ func TestJourneyMessagePictures(t *testing.T) {
 // What isn't a picture, or isn't a form as the app sends it, is refused with its reason, a large one's too, and leaves
 // no message and no file.
 func TestJourneyMessagePicturesRefused(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	pic, svg := string(pngFile(t, 4)), `<svg xmlns="http://www.w3.org/2000/svg"/>`
@@ -186,6 +188,7 @@ func TestJourneyMessagePicturesRefused(t *testing.T) {
 
 // Between friends, a picture is the two's alone; it goes with its sender's account, deleted at kipitid.
 func TestJourneyDirectPictures(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana, bo, cy := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo"), w.signIn("sub-cy", "Cy")
 	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {
@@ -210,6 +213,7 @@ func TestJourneyDirectPictures(t *testing.T) {
 // With a bucket, a picture sent goes there, members see it through kipitchat, and it leaves the bucket with its message.
 // A bucket that is down fails the send, with no message left; sent again once it is back, it goes through.
 func TestJourneyPicturesInS3(t *testing.T) {
+	t.Parallel()
 	b := s3test.New(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		c.S3 = &config.S3{Endpoint: b.URL, Bucket: "pics", AccessKeyID: "id", SecretAccessKey: "secret", Region: "us-east-1"}

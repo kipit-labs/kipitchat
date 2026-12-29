@@ -12,6 +12,7 @@ import (
 // An account kipitid made has no password and keeps its passkeys there. Deleting it needs a sign-in at kipitid in
 // the last minutes: one from a kipitid session of an hour ago is refused until a fresh sign-in (prompt=login).
 func TestJourneyOIDCAccount(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	app.setUp(t)
@@ -45,6 +46,7 @@ func TestJourneyOIDCAccount(t *testing.T) {
 // kipitid says admin only for a sign-in with a second factor: Ana's laptop, signed in with a password only, stays a
 // member after her phone signs in as admin, and the phone's admin ends when kipitid stops saying so.
 func TestJourneyOIDCSessionAdmin(t *testing.T) {
+	t.Parallel()
 	idp := clienttest.New(t, "kipitchat", oidcSecret)
 	app := newTestAppWith(t, withOIDC(idp, false))
 	app.setUp(t)

@@ -9,6 +9,7 @@ import (
 // The front door on the real wiring. web/dist may be the stub, so this checks the headers and the files around the page;
 // which page is served is TestHomeOrApp's (internal/delivery/http) and web/e2e/home.e2e.ts's.
 func TestJourneyHome(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	for name, c := range map[string]*client{"signed out": app.client(t), "signed in": admin} {

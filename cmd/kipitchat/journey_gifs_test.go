@@ -48,6 +48,7 @@ type gif struct {
 // says how long to keep them. A reply to it says it replies to a GIF. Only the provider's GIFs: a slug it hasn't is
 // refused.
 func TestJourneyGIFs(t *testing.T) {
+	t.Parallel()
 	klipy := fakeKlipy(t)
 	app := newTestAppWith(t, func(c *config.Config) { c.GIFAPIKey, c.GIFAPIURL = "gif-key", klipy.URL })
 	adm := app.setUp(t)
@@ -110,6 +111,7 @@ func TestJourneyGIFs(t *testing.T) {
 
 // Without a key, GIFs are off: the state says so, and searching, the files and sending one are refused.
 func TestJourneyGIFsOff(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	var state struct{ GIFs bool }

@@ -141,6 +141,7 @@ type participant struct {
 // Two people join a voice channel and hear each other through the real SFU; members see who is in it and who talks;
 // outsiders see nothing of it and can't join it.
 func TestJourneyVoice(t *testing.T) {
+	t.Parallel()
 	app := voiceApp(t)
 	adm := app.setUp(t)
 	ana, bo, cy := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo"),
@@ -234,6 +235,7 @@ func TestJourneyVoice(t *testing.T) {
 // Losing access drops someone from the SFU at once, both ways: a kick, a ban, leaving, a sign-out everywhere, an
 // account deleted.
 func TestJourneyVoiceDrops(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// lose has Bo lose access; code is what his call's socket hears, "" when it closes instead.
@@ -323,6 +325,7 @@ func TestJourneyVoiceDrops(t *testing.T) {
 
 // A voice channel deleted, or its community, ends the calls in it.
 func TestJourneyVoiceChannelDeleted(t *testing.T) {
+	t.Parallel()
 	app := voiceApp(t)
 	adm := app.setUp(t)
 	ana, bo := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo")

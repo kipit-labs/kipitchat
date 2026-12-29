@@ -37,6 +37,7 @@ func linkIn(t *testing.T, body string) string {
 // With an SMTP server: the admin's invite reaches Bo by email; Zoé signs up and verifies her email from the emailed
 // link; Bo, having forgotten his password, resets it from the emailed link, which signs his other browser out.
 func TestJourneyMail(t *testing.T) {
+	t.Parallel()
 	srv := smtptest.NewServer(t)
 	app := newTestAppWith(t, func(c *config.Config) {
 		c.SMTPHost, c.SMTPPort, c.SMTPSecurity, c.SMTPFrom = "127.0.0.1", srv.Port, "none", "kipitchat <chat@kipitchat.test>"

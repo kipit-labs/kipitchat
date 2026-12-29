@@ -130,6 +130,7 @@ type removed struct {
 // A community's events reach its members online, and only them: outsiders, the banned and the kicked get nothing of
 // it; someone kicked, banned or leaving while connected is told, and gets nothing more.
 func TestJourneySocketEvents(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	owner, admin, member := p.owner.socket(), p.admin.socket(), p.member.socket()
@@ -213,6 +214,7 @@ func TestJourneySocketEvents(t *testing.T) {
 
 // The socket needs a session, from the app's own origin; each person holds 8 at most.
 func TestJourneySocketLimits(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	adm := app.setUp(t)
 	ana := app.join(t, adm, "ana@kipitchat.test", "Ana")
@@ -231,6 +233,7 @@ func TestJourneySocketLimits(t *testing.T) {
 
 // kipitid ending someone's sessions closes their sockets at once: a sign-out everywhere, a ban, a deletion.
 func TestJourneyKipitidClosesSockets(t *testing.T) {
+	t.Parallel()
 	w := connected(t)
 	ana := w.signIn("sub-ana", "Ana")
 	boC := w.signIn("sub-bo", "Bo")
@@ -274,6 +277,7 @@ func TestJourneyKipitidClosesSockets(t *testing.T) {
 
 // Deleting your account tells the communities you were in, whose pages drop your messages.
 func TestJourneyDeletedAccountTold(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	adm := app.setUp(t)
 	ana, bo := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo")
@@ -293,6 +297,7 @@ func TestJourneyDeletedAccountTold(t *testing.T) {
 // Sessions ended here close their sockets at once, not at the next heartbeat: a sign-out of other browsers, an admin
 // signing someone out or banning them, an account deleted.
 func TestJourneySessionsEndedHereCloseSockets(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	adm := app.setUp(t)
 	ana := app.join(t, adm, "ana@kipitchat.test", "Ana")
@@ -321,6 +326,7 @@ func TestJourneySessionsEndedHereCloseSockets(t *testing.T) {
 // An open socket alone isn't its person using kipitchat: checking its session neither keeps an idle one alive nor changes
 // the address it was last used from. Idle too long, the session ends, and the socket with it.
 func TestJourneyIdleSocketExpires(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	ana := app.join(t, app.setUp(t), "ana@kipitchat.test", "Ana")
 	id := userID(t, ana)

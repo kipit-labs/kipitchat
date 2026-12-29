@@ -24,6 +24,7 @@ func (fakePeople) SetCursor(context.Context, kipitidclient.Cursor) error { retur
 // A page of kipitid's changes rechecks the sockets of the people it banned, signed out or deleted, each once, when the
 // cursor moves past it; nobody else's.
 func TestWatchedPeople(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var calls [][]string
 	var told []string

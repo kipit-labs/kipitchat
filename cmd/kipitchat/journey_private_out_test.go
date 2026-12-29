@@ -35,6 +35,7 @@ func (p *people) put(t *testing.T, channel, user string, in bool) {
 // A member starts an upload in the channel, sends a reply with the same nonce, is taken out, then ends the upload:
 // they are answered as anyone kept out, not with their reply as it is now, with what others wrote and did since.
 func TestJourneyTakenOutMidUpload(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	p.put(t, den, p.memberID, true)
@@ -85,6 +86,7 @@ func TestJourneyTakenOutMidUpload(t *testing.T) {
 // Someone taken out keeps a message's id, and a nonce of theirs: a search from it, or a send with it, elsewhere, answers
 // the same whether the private channel is still there or deleted.
 func TestJourneyPrivateChannelGoneUntold(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	say(t, p.owner, gen, "hello all", "")
@@ -138,6 +140,7 @@ func (s takingOut) AddReaction(ctx context.Context, channel, id, by, emoji strin
 // A message, an edit and a reaction saved just as their author is taken out stand, so the use case gives them: the
 // channel is told, and pushed the message.
 func TestJourneySavedAsTakenOut(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	st := takingOut{p.app.st, t, p.ownerID}
@@ -163,6 +166,7 @@ func TestJourneySavedAsTakenOut(t *testing.T) {
 
 // An edit takes its link away just as its author is taken out: the link's preview goes too.
 func TestJourneyPreviewEditedAsTakenOut(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	p.put(t, den, p.memberID, true)
@@ -193,6 +197,7 @@ func (s deleting) CreateMessage(ctx context.Context, m domain.Message, to []stri
 
 // A message deleted before it was told isn't told as new.
 func TestJourneySavedAsDeleted(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	st := deleting{p.app.st, t}
 	s := messages.NewService(st, st, st, communities.NewService(st), directs.NewService(st), gifs.NewService(nil, nil), nil, st, 0)
@@ -203,6 +208,7 @@ func TestJourneySavedAsDeleted(t *testing.T) {
 
 // An admin who added themselves stays in once demoted: who is in the channel tells it beforehand.
 func TestJourneyPrivateChannelAdminAdded(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	in := func() string {
@@ -234,6 +240,7 @@ func TestJourneyPrivateChannelAdminAdded(t *testing.T) {
 
 // Whatever the way out of the community, someone back in it isn't back in its private channels.
 func TestJourneyPrivateChannelRejoin(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	den := privateChannel(t, p.owner, p.id, "text")
 	say(t, p.owner, den, "secret", "")
@@ -262,6 +269,7 @@ func TestJourneyPrivateChannelRejoin(t *testing.T) {
 
 // Taken out, or demoted, a watcher's screen and a sharer's end at once.
 func TestJourneyPrivateScreens(t *testing.T) {
+	t.Parallel()
 	app := newTestAppWith(t, func(c *config.Config) { c.PublicIP, c.MaxScreens, c.ScreenKbps = "127.0.0.1", 2, 1000 })
 	adm := app.setUp(t)
 	ana, bo, cy := app.join(t, adm, "ana@kipitchat.test", "Ana"), app.join(t, adm, "bo@kipitchat.test", "Bo"), app.join(t, adm, "cy@kipitchat.test", "Cy")
@@ -306,6 +314,7 @@ func TestJourneyPrivateScreens(t *testing.T) {
 
 // Kept out, a reply to, or a read up to, a private message from a channel they are in is not found, as for no message.
 func TestJourneyPrivateChannelAcross(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	den := privateChannel(t, p.owner, p.id, "text")

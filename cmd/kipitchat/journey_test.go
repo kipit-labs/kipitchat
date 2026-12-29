@@ -253,6 +253,7 @@ func (u user) admin() bool { return slices.Contains(u.Groups, "admin") }
 // invites people; invites work once, can be revoked, and sessions end on
 // sign-out.
 func TestJourneyAccounts(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	anon := app.client(t)
 
@@ -323,6 +324,7 @@ func TestJourneyAccounts(t *testing.T) {
 // Sign-up is by invite only unless the hoster turns registration on; then
 // anyone signs up once the admin exists, and invites still work.
 func TestJourneyRegistration(t *testing.T) {
+	t.Parallel()
 	body := map[string]string{"email": "zoe@kipitchat.test", "name": "Zoé", "password": password}
 	var state struct{ RegistrationOpen bool }
 

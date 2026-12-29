@@ -83,6 +83,7 @@ func newPeople(t *testing.T) *people {
 // Every community route, for everyone: outsiders (never in it, banned, kicked) are told it doesn't exist, members see
 // it, admins manage it, the owner alone deletes it.
 func TestJourneyCommunityAccess(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	base := "/api/communities/" + p.id
 	var c community
@@ -201,6 +202,7 @@ func TestJourneyCommunityAccess(t *testing.T) {
 // An admin of one community reaches nothing of another through their own community's routes: its members, bans,
 // invites and channels are not found there.
 func TestJourneyCommunityIDOR(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	base := "/api/communities/" + p.id
 	var b community
@@ -256,6 +258,7 @@ func TestJourneyCommunityIDOR(t *testing.T) {
 // The owner can't be kicked, banned nor leave; no one gives a role above their own or acts on someone they don't
 // outrank; the owner hands the community on.
 func TestJourneyCommunityRoles(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	base := "/api/communities/" + p.id
 	role := func(r string) map[string]string { return map[string]string{"role": r} }
@@ -295,6 +298,7 @@ func TestJourneyCommunityRoles(t *testing.T) {
 // Invites: expiry, the use limit, revocation, joining twice, the banned and the kicked, a signed-out preview, and an
 // invite that stops with its maker's admin role.
 func TestJourneyCommunityInvites(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	base := "/api/communities/" + p.id
 	anon := p.app.client(t)
@@ -365,6 +369,7 @@ func TestJourneyCommunityInvites(t *testing.T) {
 
 // Channels: a community starts with #general; admins add, rename, reorder and delete them.
 func TestJourneyChannels(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	base := "/api/communities/" + p.id
 	var c community
@@ -396,6 +401,7 @@ func TestJourneyChannels(t *testing.T) {
 
 // An owner deleting their account passes the community to its admin.
 func TestJourneyOwnerDeletesAccount(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	want(t, "delete", p.owner.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
 	var c community

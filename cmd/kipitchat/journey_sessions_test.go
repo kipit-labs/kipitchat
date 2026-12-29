@@ -14,6 +14,7 @@ type signedIn struct {
 
 // Ana signs in on her phone too, sees both browsers, signs the laptop out from the phone, then everything but the phone.
 func TestJourneySessions(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	admin := app.setUp(t)
 	laptop := app.join(t, admin, "ana@kipitchat.test", "Ana")

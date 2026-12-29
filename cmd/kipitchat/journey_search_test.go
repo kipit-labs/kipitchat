@@ -16,6 +16,7 @@ func search(t *testing.T, c *client, room, q, before string) (out []message) {
 // Members search the community's messages, newest first, whatever the case and accents: an edited message by its new
 // words, a deleted one by none. The others are told there is no such community, and so is who was put out of it.
 func TestJourneySearch(t *testing.T) {
+	t.Parallel()
 	p := newPeople(t)
 	gen := general(t, p.owner, p.id)
 	first := say(t, p.owner, gen, "Les prunes sont mûres", "")
