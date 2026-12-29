@@ -50,7 +50,10 @@ Two layouts from one app, chosen by width.
   it when it isn't, flashes it and takes the focus there. The actions button sits on the message's first line, always shown on
   a touch screen. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions (`@name` with autocomplete), Enter to send
   (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
-  in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it.
+  in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it,
+  one written offline says it goes once you are back. Opening a channel on a desktop puts the focus in the composer,
+  unless the address names a message or push-to-talk is on (V is its key); a community opening on its last channel has it
+  on its heading, and on a touch screen it would open the keyboard.
 - **Voice channel** — one tap on it in the channel list joins, the page open staying open, as Discord's: the browser's
   microphone prompt follows a user gesture. Once in it, a tap opens its page: the people in it, a green halo while each
   talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by

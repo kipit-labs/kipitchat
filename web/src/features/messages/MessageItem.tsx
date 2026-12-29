@@ -20,7 +20,7 @@ import { Gif } from "./Gif";
 import { opens } from "./group";
 import { LinkPreview } from "./LinkPreview";
 import { Picture } from "./Picture";
-import { inWords } from "./pictures";
+import { inWords, says } from "./pictures";
 import { ReactItems, Reactions } from "./Reactions";
 import { tally, type Tally } from "./tally";
 
@@ -185,7 +185,7 @@ function Menu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-xs" variant="ghost" className="bg-background shadow-xs ring-1 ring-border pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:ring-0" aria-label={t("messages.actions", { name, time, text: m.gif ? m.gif.title || t("gifs.gif") : inWords(t, !!m.picture, m.file?.name, excerpt(m.body)) })}>
+        <Button size="icon-xs" variant="ghost" className="bg-background shadow-xs ring-1 ring-border pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:ring-0" aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
