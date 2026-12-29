@@ -76,6 +76,7 @@ func previewed(t *testing.T) (*Service, *fakePages, func() []domain.Preview) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	go s.Run(ctx, slog.New(slog.DiscardHandler))
+	synctest.Wait() // its first sweep reads the fakes, which nothing locks
 	return s, pages, func() []domain.Preview {
 		synctest.Wait()
 		mu.Lock()
