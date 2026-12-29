@@ -1,6 +1,6 @@
-import type { Page, Route } from "@playwright/test";
+import type { BrowserContext, Page, Route } from "@playwright/test";
 
-import { expect, home, homepage, test } from "./fixtures";
+import { expect, home, homepage, orchard, test } from "./fixtures";
 
 const card = (page: Page) => page.getByRole("region", { name: "Install kipitchat" });
 
@@ -168,4 +168,57 @@ test("the home page never becomes the app's kept page", async ({ page, context }
   await expect(page.getByRole("status").getByText("You're offline. kipitchat opens when the connection is back.")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+});
+
+/** A tap on a notification leading to url, as the worker gets it; Playwright can't tap one. Only a real tap may focus a
+ * window, or open one: those are faked. Resolves to the addresses it opened windows at. */
+async function tapNotification(context: BrowserContext, url: string) {
+  const [worker] = context.serviceWorkers();
+  return worker.evaluate(async (url) => {
+    const scope = self as unknown as { clients: { openWindow: unknown }; WindowClient: { prototype: { focus: unknown } } };
+    const opened: string[] = [];
+    scope.WindowClient.prototype.focus = async function (this: unknown) {
+      return this;
+    };
+    scope.clients.openWindow = async (to: string) => void opened.push(to);
+    let done: Promise<unknown> | undefined;
+    const tap = Object.assign(new Event("notificationclick"), {
+      notification: { close: () => {}, data: { url } },
+      waitUntil: (p: Promise<unknown>) => (done = p),
+    });
+    self.dispatchEvent(tap);
+    await done;
+    return opened;
+  }, url);
+}
+const marked = (page: Page) => page.evaluate(() => (window as unknown as { marked?: boolean }).marked === true);
+const mark = (page: Page) => page.evaluate(() => void ((window as unknown as { marked?: boolean }).marked = true));
+
+// A page load would end the call one is in. A page from before this one's messages, or the signed out's home page, says
+// nothing back: it loads the address, as it did.
+test("a tap on a notification opens its channel in the open app, without a page load", async ({ page, context, account: _, bo, phone }) => {
+  test.skip(phone, "Playwright reaches service workers in Chromium only");
+  const { id, general } = await orchard(page, bo);
+  await controlled(page);
+  await mark(page);
+  expect(await tapNotification(context, `/c/${id}/${general}`)).toEqual([]);
+  await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/c/${id}/${general}`);
+  expect(await marked(page), "the same page").toBe(true);
+
+  await page.addInitScript(() => navigator.serviceWorker.addEventListener("message", (e) => e.stopImmediatePropagation()));
+  await page.goto("/");
+  await expect(home(page)).toBeVisible();
+  await mark(page);
+  await tapNotification(context, `/c/${id}/${general}`);
+  await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+  expect(await marked(page), "a page loaded").toBe(false);
+});
+
+test("a tap on a notification opens the app when it isn't", async ({ page, context, account: _, baseURL, phone }) => {
+  test.skip(phone, "Playwright reaches service workers in Chromium only");
+  await controlled(page);
+  await page.goto("about:blank");
+  expect(await tapNotification(context, "/d/x")).toEqual([`${baseURL}/d/x`]);
+  expect(await tapNotification(context, "https://elsewhere.test/")).toEqual([]);
 });

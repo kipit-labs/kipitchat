@@ -100,5 +100,13 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
+// A tap on a notification: its page opens here, without a page load, which would end the call. Said back, or the worker
+// loads the page itself (public/sw.js).
+navigator.serviceWorker?.addEventListener("message", (e: MessageEvent<{ open?: string }>) => {
+  if (!e.data?.open) return;
+  e.ports[0]?.postMessage(true);
+  void router.navigate(e.data.open);
+});
+
 // Keeps the app shell for opening with no signal, and shows pushes (public/sw.js).
 if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
