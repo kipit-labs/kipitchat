@@ -42,7 +42,8 @@ test("a message found opens in its channel, however old, and the newest are one 
   // What comes in meanwhile waits at the end.
   await say(page, plums, `picked ${unique}`);
   await bo.getByRole("button", { name: "Back to the newest" }).click();
-  await expect(list.getByText(`picked ${unique}`)).toBeInViewport();
+  // The first: a test running beside this one may reply to it, quoting it.
+  await expect(list.getByText(`picked ${unique}`, { exact: true }).first()).toBeInViewport();
   await expect(bo.getByRole("button", { name: "Back to the newest" })).toHaveCount(0);
 
   // The other result, in the channel open already; then one deleted since the search.
