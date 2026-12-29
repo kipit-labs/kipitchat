@@ -35,6 +35,8 @@ func FileName(name string) string {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
+		case r == '\u200c' || r == '\u200d': // joiners: Persian words and emoji are written with them
+			return r
 		case unicode.IsControl(r), unicode.In(r, unicode.Cf):
 			return -1
 		case strings.ContainsRune(`<>:"|?*`, r):

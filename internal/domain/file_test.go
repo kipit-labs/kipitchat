@@ -9,6 +9,7 @@ func TestFileName(t *testing.T) {
 	for in, want := range map[string]string{
 		"report.pdf":                         "report.pdf",
 		"Été à Nîmes 🍅.zip":                  "Été à Nîmes 🍅.zip",
+		"می\u200cروم 👨\u200d👧.txt":           "می\u200cروم 👨\u200d👧.txt",
 		"../../etc/passwd":                   "passwd",
 		`C:\Users\ana\plan.docx`:             "plan.docx",
 		"/":                                  "file",
