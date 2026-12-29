@@ -169,7 +169,7 @@ func TestSlowness(t *testing.T) {
 	for i, tc := range []struct {
 		lost uint8
 		past bool
-	}{{255, false}, {255, false}, {0, false}, {slowLoss, false}, {30, false}, {255, false}, {30, true}} {
+	}{{255, false}, {255, false}, {0, false}, {slowLoss, false}, {30, false}, {255, true}} {
 		if got := s.past(at.Add(time.Duration(i)*time.Second), tc.lost); got != tc.past {
 			t.Errorf("second %d, %d lost: %v", i, tc.lost, got)
 		}

@@ -51,6 +51,8 @@ Two layouts from one app, chosen by width.
   talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by
   its link. Screen readers hear who joins, leaves and
   starts talking, politely and at most every 10 s a person.
+  Someone sharing their screen shows a Watch button; the screen sits over the people, with full screen and a way to stop
+  watching. Leaving the page stops watching.
 - **Community settings** — name, icon, channels (add, rename, reorder, delete, who is in the private ones), members and roles, invite links.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
@@ -86,6 +88,7 @@ Two layouts from one app, chosen by width.
   button on a phone.
 - Up to 25 people per voice channel in v1.
 - A call says it reconnects as soon as its connection, the socket or the network is down, and joins again by itself.
+- Share a screen or a window, for those of the call who choose to watch.
 
 ### Sounds
 - You hear yourself join, leave, mute, unmute, deafen and undeafen, the connection lost, the call ending on you, and it
@@ -251,6 +254,31 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
 - **Known costs:** links in private channels and conversations are opened too, so one meant to be opened once may be
   used up; the site sees the server's address and that someone shared the link.
 
+### Shared screens (decided with #70)
+Someone in a call, in a voice channel or between two friends, shares a screen or a window; the others see that they do
+and choose to watch.
+
+- **Beside the voices, not with them:** a screen shared, and one watched, is a peer connection of its own on the same
+  port, offered once (`infrastructure/sfu/screen.go`). Voice's connections, memory and negotiation don't change, a screen that
+  fails leaves the call as it is, and over TCP a late video packet doesn't hold the voices back.
+- **VP8 only,** the codec every browser sends and takes, forwarded as it came, never decoded. The app asks for 1920×1080
+  and 15 frames a second at most, text kept sharp before moves smooth. No sound of the screen.
+- **Limits:** `KIPITCHAT_MAX_SCREENS` at once on the whole server (4; 0 turns sharing off, and the button goes), as it
+  is the hoster's upload they guard: 24 watchers of a 2.5 Mbit/s screen take 60. `KIPITCHAT_SCREEN_KBPS` (2500) goes to
+  the browser in the offer (`b=AS`, `b=TIAS`), and past one and a half times that, over 4 s, the server drops the packets. A
+  person shares one and watches one, 20 starts a minute.
+- **On a poor link, voice first.** *The sharer's:* the server reports when each packet came (transport-cc), and the browser
+  lowers the picture to what the link takes. *A watcher's:* one picture goes to all, so it can't be lowered for one; when
+  a browser reports a tenth of its packets lost for 2 s, it stops watching (`screen_slow`) and the call goes on. What was
+  lost is sent again from one copy a screen keeps of its last 512 packets, up to a tenth of what a watcher gets: without
+  that cap, packets sent again took a full link whole.
+- **A watcher starts from a whole picture,** asked of the sharer's browser when they connect and when theirs says it
+  needs one, once a second at most.
+- **It ends at once** with its call, however that ends: `voice.Service.drop` is the one way out, and stops both.
+- **Phones watch only:** their browsers can't share a screen. An iPhone's full screen is the video's own.
+- **Known costs:** the sharer's browser sends its screen even when no one watches. On a link with a long queue, a watcher's
+  voices may lag for a few seconds until the watching ends.
+
 ### Search
 - **What:** the messages of the community or the private conversation you are in, by the button in a channel's top bar;
   newest first, 25 at a time. Every word has to be there, whatever its case and accents; the last one may be only begun
@@ -282,7 +310,7 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
 - Group conversations, and private messages to people who aren't friends.
 - Several pictures or files a message, a PDF or a video shown in the app, a bar for an upload's progress, a still
   first frame of an uploaded GIF for reduced motion.
-- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; per-channel permissions, and a channel turned private or public; other emoji to react with; threads;
+- Per-person volume on your side (iOS Safari can't set an audio element's volume). Video in voice, and the sound of a shared screen; per-channel permissions, and a channel turned private or public; other emoji to react with; threads;
   a preview for each link of a message; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
@@ -323,7 +351,8 @@ web/                 React app, go:embed web/dist
   without decoding (no transcoding, little CPU). The voice use case owns the rules (who may join, the 25 cap, mute
   state); `infrastructure/sfu` owns pion behind a domain port, so use-case tests run on a fake. The server always
   offers, waiting for its own candidates first (it never trickles); the client answers and trickles. No interceptors
-  (no NACK, reports or congestion control for audio), Opus only, with the audio-level header extension.
+  (no NACK, reports or congestion control for audio), Opus only, with the audio-level header extension. Shared screens
+  go the same way on connections of their own (see Shared screens).
 - **Voice networking.** All voice traffic goes through one UDP port (ICE UDP mux, `KIPITCHAT_VOICE_PORT`, default
   7881) with ICE over TCP on the same port number as a fallback for networks that block UDP. The server announces
   `KIPITCHAT_PUBLIC_IP` as its candidate (it runs in a container behind the host). The server has a public address,
@@ -432,7 +461,7 @@ JSON, session cookie, as kipitfit.
 | GET PUT DELETE | `/api/social/blocks[/{id}]` | signed in: whom you blocked; block, unblock, at kipitid when both are linked to it |
 | GET | `/api/directs` | signed in: your private conversations with a message, the latest first, then your friends without one, `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]` (`channel_id` `""` before the first opening, `user_id` `""` for a deleted account) |
 | PUT | `/api/directs/{user}` | signed in: the conversation with a friend, made when there is none; `not_friends` for anyone else, an unknown id included |
-| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, those they are in, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first |
+| GET | `/api/communities/{id}/voice` | member: who is in its voice channels, those they are in, `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing, sharing}]`, by channel then by who came first |
 | GET | `/api/directs/voice` | signed in: who is in the calls of your private conversations, the same way (`community_id` `""`, `ringing` for who calls and has no answer yet) |
 | GET | `/api/channels/{id}/messages?before=&after=` | member: 50 a page, oldest first; `before` the 50 before that id, `after` the 50 after it, neither the newest; deleted messages left out |
 | PUT, DELETE | `/api/channels/{id}/messages/{msg}/reactions/{emoji}` | who may write there, taking theirs back even when they no longer may; `invalid_reaction` for another emoji than the six, `too_many_reactions` past 100 on the message; 20 per 10 s a person |
@@ -477,22 +506,29 @@ the community's, fewer for a private channel, or the two people of a private con
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `voice.join` | to the server | a member, for a voice channel of theirs, or one of two friends, for their conversation (calling the other when no one is in it): the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
 | `voice.offer` | to you | the socket in the call: the server's SDP offer, at the join and when someone starts or stops sending | `{sdp}` |
-| `voice.answer` | to the server | the socket in the call, answering the last offer | `{sdp}`, up to 32 KiB (the only frame over 4 KiB) |
+| `voice.answer` | to the server | the socket in the call, answering the last offer | `{sdp}`, up to 32 KiB (with `screen.answer`, the only frames over 4 KiB) |
 | `voice.candidate` | to the server | the socket in the call, trickling its ICE candidates; past 32, ignored | `RTCIceCandidate.toJSON()`: `{candidate, sdpMid, sdpMLineIndex, usernameFragment}` |
 | `voice.mute` | to the server | the socket in the call, for itself only | `{muted, deafened}` |
 | `voice.leave` | to the server | the socket in the call | `{}` |
 | `voice.decline` | to the server | one of a conversation's two, called by the other: ends that call if it rings still | `{channel_id}` |
 | `voice.end` | to you | the socket whose call ended without its asking, or whose `voice.join` was refused | `{code, params?}`: `not_found` (not a member any more, the channel gone, friends no more), `not_friends`, `voice_declined`, `voice_no_answer`, `voice_moved`, `voice_channel_full`, `voice_ice_failed`, `voice_no_media`, `rate_limited` |
-| `voice.state` | to members | those in the channel: someone joined, muted, deafened, started or stopped talking, or their call was answered | `{community_id, channel_id, user_id, name, muted, deafened, talking, ringing}` |
+| `voice.state` | to members | those in the channel: someone joined, muted, deafened, started or stopped talking or sharing their screen, or their call was answered | `{community_id, channel_id, user_id, name, muted, deafened, talking, ringing, sharing}` |
 | `voice.left` | to members | those in the channel: someone left a voice channel | `{community_id, channel_id, user_id}` |
+| `screen.share` | to the server | the socket in a call: shares its screen, in place of the one it shares. `n` is the client's own number for it, which every frame about it carries | `{n}` |
+| `screen.watch` | to the server | the socket in a call: watches the screen someone of the same call shares, in place of another | `{n, user_id}` |
+| `screen.offer` | to you | that socket: the server's SDP offer for its screen `n`, the only one | `{n, sdp}` |
+| `screen.answer` | to the server | that socket | `{n, sdp}`, up to 32 KiB |
+| `screen.candidate` | to the server | that socket, as `voice.candidate` | `{n, candidate, …}` |
+| `screen.stop` | to the server | that socket: stops sharing, or watching | `{n}` |
+| `screen.end` | to you | the socket whose screen `n` ended without its asking, or was refused | `{n, code?, params?}`: none when whoever shared it stopped, else `not_found`, `screens_off`, `screens_full`, `screen_slow`, `screen_failed`, `rate_limited` |
 | `error` | to you | a frame the server refused | `{code}`: `invalid_frame`, `not_found`… |
 
-No voice frame names a peer: the socket is the call, so a socket can't answer, mute or leave for another. Voice
-frames count 50 a second per socket, past that dropped (`voice.leave` never is).
+No voice frame names a peer: the socket is the call, so a socket can't answer, mute or leave for another, nor for
+another's screen. Voice and screen frames count 50 a second per socket, past that dropped (`voice.leave` and `screen.stop` never are).
 
 Coming: `community.*`, and channels made, renamed or moved. A socket
 closes with `4001` when its session ends (signed out, banned, deleted), `1001` when it misses a heartbeat, `1009` on a
-frame over 4 KiB (a `voice.answer` over 32 KiB); one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
+frame over 4 KiB (an answer over 32 KiB); one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
 except after `4001`, and catches up over HTTP on `hello`.
 
 ## Rules of the domain
@@ -588,7 +624,7 @@ except after `4001`, and catches up over HTTP on `hello`.
   would need an AudioContext per stream on every phone. A change goes to the use case from a goroutine of the peer's,
   the latest value only, and the use case tells its events after letting go of its lock: a join or a kick never holds
   up anyone's packets.
-- **Voice limits:** audio only (the server's offers carry one audio m-line, Opus; video can't be answered in, a
+- **Voice limits:** audio only on its connections (the server's offers carry one audio m-line, Opus; video can't be answered in, a
   second track is stopped unread), 100 packets and 16 000 bytes (headers included: 128 kbit/s) a second a person,
   past which the second's packets are dropped (the offer asks 64 kbit/s of Opus), and never a padded packet or a
   payload over 1275 bytes, the biggest Opus makes: what a person sends goes out 24 times. 32 ICE candidates a peer; on
@@ -628,6 +664,8 @@ The reason kipitchat exists, so tests hold the numbers:
     the STUN checks, and pion's UDP mux holds 8 KB a queued packet: the server keeps one local address. 2 000
     strangers' TCP connections to the voice port, each a STUN binding naming no peer, held 6 000 goroutines and 41
     MB of heap for 30 s before the TCP caps; now 768 goroutines and 6 MB at most, gone in 3 s.
+    With 24 of them watching a screen of 2.5 Mbit/s and three talking: 4 MB of heap and 9 MB RSS more than without it,
+    and 15 % of a core.
   - **The binary** is 22.3 MB (17.5 before voice: pion's code) and idles at 23.3 MB RSS, 24.3 MB once it served the
     app. The push queue holds message ids only (1024 at most) and at most 32 sends are in flight. The GIF cache holds
     the file URLs of 1024 GIFs at most, about 0.5 MB full (`TestCacheMemory`).
@@ -652,6 +690,10 @@ plus:
   channel list joins; the microphone is tested and picked; it is asked for on a join or a test only; refused or
   missing, the call says why. WebKit has no fake microphone: it runs the text
   journeys, and voice on an iPhone is tested by hand (the PR's checklist).
+- **Screens:** `infrastructure/sfu` tests the packets, those sent again and a poor link on loopback;
+  `journey_screens_test.go` who may watch, and that a kick and a ban stop the packets at once. In Chromium, one page shares
+  its fake screen and another, at phone size, watches it. Playwright's WebKit decodes the video but paints no media stream,
+  so watching on an iPhone is tested by hand.
 - **Calls:** `usecase/voice` tests the ringing on a fake clock, `journey_calls_test.go` the calls through `wire()`. In
   the browser, a call ringing and declined runs on both engines (the caller a bare socket), an answered one on Chromium.
 - **Sounds:** vitest has which sound each change plays, on a fake AudioContext and fake locks; the browser journeys

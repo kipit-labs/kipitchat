@@ -32,7 +32,7 @@ const (
 	// A watcher reporting slowLoss of its packets lost (of 256) for slowFor has a link too poor for the screen, which would
 	// take the voices with it: it stops watching.
 	slowLoss = 26
-	slowFor  = 3 * time.Second
+	slowFor  = 2 * time.Second
 )
 
 // vp8 is the one codec every browser sends and takes (RFC 7742), H.264 being absent from some.

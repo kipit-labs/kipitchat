@@ -21,7 +21,7 @@ profile), and so do communities (create one, invite people by link, roles, kicks
 messages (send, with a picture, a file or neither, with a preview of its link if turned on, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
 small markdown, history and search), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
-push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
+push-to-talk, a ring around who talks, share your screen), on desktop and phone layouts. It installs from the home screen, opens with
 no signal and says so, and its memory is measured by `make bench-memory`; see [docs/design.md](docs/design.md) for
 the plan and the numbers.
 
@@ -115,6 +115,8 @@ Environment variables, all optional:
 | `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
 | `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it there is no GIF button. See **GIFs** below. |
 | `KIPITCHAT_GIF_API_URL` | `https://api.klipy.com` | Another KLIPY API, for tests: GIF files then come only from its own host. |
+| `KIPITCHAT_MAX_SCREENS` | `4` | How many screens may be shared at once in calls, on the whole server, `100` at most; `0` turns sharing off. |
+| `KIPITCHAT_SCREEN_KBPS` | `2500` | The most a shared screen sends, in kbit/s, from `200` to `20000`: once to the server, then once to each person watching. |
 | `KIPITCHAT_LINK_PREVIEWS` | `false` | `true` shows the title, text and picture of the first link of a message under it: the server then opens the pages people link to. See **Link previews** below. |
 | `KIPITCHAT_LINK_PREVIEW_TEST_ADDR` | none | An address and port link previews may reach though it isn't public, for tests. Leave it unset: whoever can write a message could make the server open pages there. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. The sign-in page then goes straight to the provider, except just after signing out or leaving, or when a sign-in there failed. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
@@ -140,6 +142,9 @@ directory, they show again.
 without decoding. All of it goes through `KIPITCHAT_VOICE_PORT`, UDP, or TCP where UDP is blocked; there is no STUN
 nor TURN server, so a browser must reach `KIPITCHAT_PUBLIC_IP` on that port directly. Networks that allow only web
 ports (80 and 443) out, or only a web proxy, can't join voice; IPv6-only networks need NAT64, as phone networks have.
+
+**Shared screens** go through the same port. A screen sends up to `KIPITCHAT_SCREEN_KBPS` to the server, which sends as
+much to each person watching: 24 of them at 2500 take 60 Mbit/s of upload. Phones can watch but not share.
 
 **Link previews**, once on, have the server open links as they are sent, those of private channels and conversations
 too: sites see the server's address, never a reader's, but a link meant to be opened once may be used up. It reaches
@@ -253,7 +258,7 @@ internal/
   usecase/directs/         private conversations: between friends, who may write
   usecase/messages/        a channel's messages: send, edit, delete, reply, history, typing, mentions, unreads
   usecase/push/            Web Push of messages: subscriptions, the queue and its workers
-  usecase/voice/           who is in which voice channel or friends' call: joins, ringing, the limits, mute and deafen, drops on a kick or ban
+  usecase/voice/           who is in which voice channel or friends' call: joins, ringing, shared screens, the limits, mute and deafen, drops on a kick or ban
   usecase/limit/           the per-person rate limiter
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
@@ -261,7 +266,7 @@ internal/
     linkpreview/           reads the pages people link to, from public addresses only
     pictures/              the pictures, without their metadata, and other files, on the local disk or in S3
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
-    sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
+    sfu/                   the voice SFU (pion): one UDP and TCP port, audio and shared screens forwarded, audio levels read
   delivery/http/           handlers, the accounts module's routes (accountshttp), kipitid sign-in, security headers
   delivery/ws/             the WebSocket hub: sockets per person, events to those in a channel or a community, typing, voice signalling
   config/                  KIPITCHAT_* settings
@@ -280,7 +285,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 |---|---|---|---|
 | GET | `/` | none | The home page, or the app for the signed-in; `?lang=en` or `fr` keeps that language and comes back. |
 | GET | `/api/health` | none | 204 when up. |
-| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on, and `max_file?`, the largest file taken in bytes, left out when none is. |
+| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on, `max_file?`, the largest file taken in bytes, left out when none is, and `screens?`, whether a screen may be shared in a call. |
 | | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, changing the email, second factors, passkeys, sessions, invites, members, bans, the audit log. |
 | POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
 | GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |
@@ -310,7 +315,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]`; `picture`, here and wherever a person shows, is its version, left out without one. |
 | PUT | `/api/directs/{user}` | session | Your conversation with a friend, made when there is none (`not_friends` for anyone else). Its `channel_id` takes the `/api/channels/{id}/…` message routes below; writing there needs you to be friends still. |
 | GET | `/api/directs/voice` | session | Who is in the calls of your private conversations, as below; `ringing` is who calls and has no answer yet. |
-| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels you are in: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
+| GET | `/api/communities/{id}/voice` | member | Who is in its voice channels you are in: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing, sharing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |
 | GET | `/api/channels/{id}/messages` | member | 50 messages, oldest first: the newest, or `?before={msg}` / `?after={msg}`. Deleted ones are left out; a voice channel is `not_found`. |
 | POST | `/api/channels/{id}/messages` | member | `{nonce, body, gif?, reply_to?}`: body 1 to 4000 characters (`invalid_message`), or a GIF by its KLIPY slug and no body (`invalid_gif` for one KLIPY hasn't, `gifs_off` without a key; looking it up counts as one of your GIF searches, not a send), a reply to a message of the channel. `201` with the message, or `200` with the same one for a nonce sent before. 5 per 5 s per channel, 10 across channels (`rate_limited`). |
 | POST | `/api/channels/{id}/pictures` | member | Sends a message with a picture: a `multipart/form-data` of `message`, the JSON above without `gif` and whose `body` may be empty, then `picture`, the file. JPEG, PNG, WebP or GIF (`invalid_picture`), 10 MB (`picture_too_big`), 50 megapixels and 12 000 pixels a side (`picture_too_large`) at most; 30 per 10 minutes besides the messages' limits. Answers as above. |

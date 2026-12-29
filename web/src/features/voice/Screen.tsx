@@ -33,18 +33,25 @@ export function ShareToggle({ size }: { size?: "sm" }) {
   );
 }
 
-/** Watches the screen p shares in your call. */
+/** Watches the screen p shares in your call, or stops. */
 export function WatchButton({ p }: { p: Participant }) {
   const { t } = useTranslation();
   const me = useMe().id;
   const [c] = useCall();
   const [s, screens] = useScreens();
-  if (!p.sharing || p.user_id === me || c.channel !== p.channel_id || s.watching === p.user_id) return null;
+  if (!p.sharing || p.user_id === me || c.channel !== p.channel_id) return null;
   return (
-    <Button size="sm" variant="outline" aria-label={t("screen.watchOf", { name: p.name })} disabled={c.status !== "connected"} onClick={() => screens.watch(p.user_id)}>
+    <Toggle
+      size="sm"
+      variant="outline"
+      aria-label={t("screen.watchOf", { name: p.name })}
+      pressed={s.watching === p.user_id}
+      disabled={c.status !== "connected"}
+      onPressedChange={(v) => (v ? screens.watch(p.user_id) : screens.unwatch())}
+    >
       <ScreenShare />
       {t("screen.watch")}
-    </Button>
+    </Toggle>
   );
 }
 
@@ -52,21 +59,26 @@ export function WatchButton({ p }: { p: Participant }) {
 export function Stage({ people }: { people: Participant[] }) {
   const { t } = useTranslation();
   const [s, screens] = useScreens();
+  const stage = useRef<HTMLDivElement>(null);
   useEffect(() => () => screens.unwatch(), [screens]);
+  const close = (end: () => void) => () => {
+    stage.current?.focus({ preventScroll: true }); // the button goes
+    end();
+  };
   const watched = people.find((p) => p.user_id === s.watching);
   return (
-    <>
+    <div ref={stage} tabIndex={-1} className="outline-none">
       {s.sharing && (
         <div role="status" className="mb-4 flex items-center gap-3 rounded-md border p-3 text-sm">
           <ScreenShare className="size-4 shrink-0 text-success" aria-hidden />
           <p className="flex-1">{t("screen.yours")}</p>
-          <Button size="sm" variant="outline" onClick={() => screens.unshare()}>
+          <Button size="sm" variant="outline" onClick={close(() => screens.unshare())}>
             {t("screen.stop")}
           </Button>
         </div>
       )}
-      {watched && <Watched key={watched.user_id} name={watched.name} video={s.video} close={() => screens.unwatch()} />}
-    </>
+      {watched && <Watched key={watched.user_id} name={watched.name} video={s.video} close={close(() => screens.unwatch())} />}
+    </div>
   );
 }
 
