@@ -227,6 +227,30 @@ by the same code, under the same name (`pictures/<message id>`) and through the 
 - **Memory:** streamed both ways, 32 KB at a time; to S3 in one request, as an upload in parts cut short stays in the
   bucket unseen.
 
+### Link previews (decided with #69)
+The first web link of a message, as the app's markdown finds it, gets the title, text and picture of its page under it.
+Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses anyone can write.
+
+- **After the message:** sending never waits. A worker reads the page, saves what it says and tells the channel with
+  `message.preview`. 4 pages at once and 64 waiting, everyone's together, 10 a minute a person; past that, a page that
+  fails or one without a title, there is no preview and nothing says so.
+- **Where it may go** (`infrastructure/linkpreview`): the address is checked as each socket connects, after the name is
+  looked up, so a redirect or a DNS answer that changes meets the same check. Public addresses only: no private,
+  loopback, link-local (a cloud's metadata), shared, reserved nor documentation range, nor an IPv6 address standing for
+  an IPv4 one (mapped, NAT64, 6to4, Teredo); none of the server's own, on its interfaces or `KIPITCHAT_PUBLIC_IP`. Ports
+  80 and 443, no user in the URL, 3 redirects at most, no cookie, no referrer, and no proxy from the environment, which
+  would connect in the check's place.
+- **What is read:** 1 MB of an HTML page, tag by tag up to the end of its head (`golang.org/x/net/html`'s tokenizer),
+  nothing run; Open Graph's tags, then Twitter's, then the title and description. 5 s, and 5 s for the picture. UTF-8 and
+  Western pages only.
+- **The picture,** 2 MB and 16 megapixels at most, is kept by the message pictures' code: its type read from its bytes,
+  no SVG, no metadata. The server serves it, so a site never learns who reads.
+- **Its words are the page's,** so a preview always shows the host that answered, and nothing in it is markup.
+- **Going:** the sender removes it for everyone, and an edit that keeps the link doesn't bring it back; another link
+  does. It goes with its message by a trigger, and after 30 days, its picture through `loose_pictures`.
+- **Known costs:** links in private channels and conversations are opened too, so one meant to be opened once may be
+  used up; the site sees the server's address and that someone shared the link.
+
 ### Search
 - **What:** the messages of the community or the private conversation you are in, by the button in a channel's top bar;
   newest first, 25 at a time. Every word has to be there, whatever its case and accents; the last one may be only begun
@@ -259,7 +283,7 @@ by the same code, under the same name (`pictures/<message id>`) and through the 
 - Several pictures or files a message, a PDF or a video shown in the app, a bar for an upload's progress, a still
   first frame of an uploaded GIF for reduced motion.
 - Per-person volume on your side (iOS Safari can't set an audio element's volume). Video and screen sharing in voice; per-channel permissions, and a channel turned private or public; other emoji to react with; threads;
-  link previews; custom emoji; bots and webhooks; end-to-end encryption; federation.
+  a preview for each link of a message; custom emoji; bots and webhooks; end-to-end encryption; federation.
 
 ## Architecture
 
@@ -378,6 +402,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, only the owner, the admins and `channel_people` for a private one, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
 | `messages` | channel_id, author_id, nonce, body, gif, picture, file, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, nonce), the sender's idempotency key; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; a delete keeps the row with an empty body, no gif, no picture and no file, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `previews` | message_id, preview, picture_id, due_at | a message's link preview as JSON `{url, site, title, text, picture, picture_id}`, until due_at; its picture's file is under picture_id; goes with its message, by a trigger when that is only emptied (see Link previews) |
 | `loose_pictures` | id, due_at | pictures and files to remove from due_at on: written by triggers on `messages`, and before one is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
 | `reactions` | message_id, user_id, emoji, created_at | primary key (message_id, user_id, emoji); goes with its message, deleted by a trigger when that is only emptied; no cascade from the user (see Reactions) |
@@ -421,6 +446,8 @@ JSON, session cookie, as kipitfit.
 | GET | `/api/channels/{id}/files/{msg}` | member: the message's file, as an attachment |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author: `{body}`, which may be `""` beside a picture or a file |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, an admin or the owner |
+| GET | `/api/channels/{id}/previews/{msg}` | member: the picture of the message's link preview |
+| DELETE | `/api/channels/{id}/messages/{msg}/preview` | the author |
 | GET | `/api/unreads` | signed in: yours in every text channel of your communities and conversations (`community_id` `""`, each unread message of theirs a mention), `[{community_id, channel_id, last_read_id, unread, mentions, notify}]`, one query |
 | PUT | `/api/channels/{id}/read` | member: `{last_read_id}`, a message of that text channel; never moves back; answers your unread there, and sends it as `read` to your sockets |
 | PUT | `/api/channels/{id}/notify` | member: `{level}`, `all`, `mentions`, `none`, or `""` to follow the community; `204` |
@@ -440,6 +467,7 @@ the community's, fewer for a private channel, or the two people of a private con
 | `message.edit` | to members | the same | the message |
 | `message.delete` | to members | the same | `{id, channel_id, community_id}` |
 | `message.react` | to members | the same | `{id, channel_id, community_id, emoji, user_id, name, on}`: a reaction added (on), or taken back |
+| `message.preview` | to members | the same | `{id, channel_id, community_id, preview}`: the page of its link, or null once removed |
 | `typing` | both | sent by a member in a text channel of theirs, at most once a second per socket; to the others in it | to the server `{channel_id}`; from it `{community_id, channel_id, user_id, name}` |
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |

@@ -18,7 +18,7 @@ desktops. One instance holds many communities. Invite-only unless you open regis
 
 **Status: v1 features done.** Accounts work (first admin, sign-in, kipitid sign-in and its people sync, invites,
 profile), and so do communities (create one, invite people by link, roles, kicks and bans, text and voice channels, private ones too),
-messages (send, with a picture, a file or neither, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
+messages (send, with a picture, a file or neither, with a preview of its link if turned on, reply, react, edit and delete in a text channel, live over a WebSocket, with typing, a
 small markdown, history and search), unreads (mentions and unread channels on the rail, the channel list and the tab's title, synced across
 tabs), private messages and calls between kipitid friends, blocking someone, Web Push of mentions or every message, by notify level, and voice (join a voice channel, mute, deafen,
 push-to-talk, a ring around who talks), on desktop and phone layouts. It installs from the home screen, opens with
@@ -115,6 +115,8 @@ Environment variables, all optional:
 | `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
 | `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it there is no GIF button. See **GIFs** below. |
 | `KIPITCHAT_GIF_API_URL` | `https://api.klipy.com` | Another KLIPY API, for tests: GIF files then come only from its own host. |
+| `KIPITCHAT_LINK_PREVIEWS` | `false` | `true` shows the title, text and picture of the first link of a message under it: the server then opens the pages people link to. See **Link previews** below. |
+| `KIPITCHAT_LINK_PREVIEW_TEST_ADDR` | none | An address and port link previews may reach though it isn't public, for tests. Leave it unset: whoever can write a message could make the server open pages there. |
 | `KIPITCHAT_LOCAL_LOGIN` | `true` | `false` hides the password form and refuses password and passkey sign-in, setup, invites and resets: the provider is the only way in. The sign-in page then goes straight to the provider, except just after signing out or leaving, or when a sign-in there failed. Linking an account made before still takes its password or a passkey, once. Needs an issuer. |
 
 **Push** needs no setting: the VAPID keys are made on first use and kept in the database, the private one sealed
@@ -138,6 +140,11 @@ directory, they show again.
 without decoding. All of it goes through `KIPITCHAT_VOICE_PORT`, UDP, or TCP where UDP is blocked; there is no STUN
 nor TURN server, so a browser must reach `KIPITCHAT_PUBLIC_IP` on that port directly. Networks that allow only web
 ports (80 and 443) out, or only a web proxy, can't join voice; IPv6-only networks need NAT64, as phone networks have.
+
+**Link previews**, once on, have the server open links as they are sent, those of private channels and conversations
+too: sites see the server's address, never a reader's, but a link meant to be opened once may be used up. It reaches
+public addresses only, on ports 80 and 443, never your network nor its own addresses (`KIPITCHAT_PUBLIC_IP` included),
+and doesn't go through a proxy. The sender can remove a preview; it goes by itself after 30 days.
 
 **GIFs** come from KLIPY, through the server only: it searches for the picker and streams the GIFs' files, so
 browsers never reach KLIPY and viewers' addresses stay with the instance. It fetches files only from KLIPY's media
@@ -251,6 +258,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
+    linkpreview/           reads the pages people link to, from public addresses only
     pictures/              the pictures, without their metadata, and other files, on the local disk or in S3
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
     sfu/                   the voice SFU (pion): one UDP and TCP port, audio forwarded, audio levels read
@@ -311,6 +319,8 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | GET | `/api/channels/{id}/files/{msg}` | member | The file of a message, always as an attachment of type `application/octet-stream`. |
 | PATCH | `/api/channels/{id}/messages/{msg}` | the author | `{body}`, which may be empty beside a picture or a file; a GIF can't be edited. |
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
+| GET | `/api/channels/{id}/previews/{msg}` | member | The picture of a message's link preview. The message has `preview`: `{url, site, title, text, picture, picture_id}`, or `null`; it comes after the message, by a `message.preview` frame. |
+| DELETE | `/api/channels/{id}/messages/{msg}/preview` | the author | Removes its link preview, for everyone. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
 | GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; this and `friends/{id}` only when connected to kipitid, or since leaving it |
