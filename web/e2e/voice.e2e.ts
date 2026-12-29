@@ -129,7 +129,9 @@ test.describe("voice", () => {
     const community = new URL(page.url()).pathname.split("/")[2];
     const made = await page.request.post("/api/channels", { data: { community_id: community, kind: "voice", name: "studio" } });
     expect(made.ok()).toBeTruthy();
-    await page.goto(`/c/${community}`);
+    // Beside the call's own page, where the bar shows: the community alone would open on the lounge again.
+    const { channels: all } = await (await page.request.get(`/api/communities/${community}`)).json();
+    await page.goto(`/c/${community}/${all[0].id}`);
     await bo.reload();
     const channels = page.getByRole("navigation", { name: "Channels" });
     await channels.getByRole("button", { name: "Join lounge" }).click();
