@@ -174,8 +174,12 @@ func TestJourneyPrivateVoice(t *testing.T) {
 
 	for name, way := range map[string]struct{ in, out func() }{
 		"taken out": {
-			func() { want(t, "add", ana.do("PUT", "/api/channels/"+den+"/members/"+boID, nil, nil), http.StatusNoContent) },
-			func() { want(t, "take out", ana.do("DELETE", "/api/channels/"+den+"/members/"+boID, nil, nil), http.StatusNoContent) },
+			func() {
+				want(t, "add", ana.do("PUT", "/api/channels/"+den+"/members/"+boID, nil, nil), http.StatusNoContent)
+			},
+			func() {
+				want(t, "take out", ana.do("DELETE", "/api/channels/"+den+"/members/"+boID, nil, nil), http.StatusNoContent)
+			},
 		},
 		"demoted": {func() { role("admin") }, func() { role("member") }},
 	} {
