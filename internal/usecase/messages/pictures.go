@@ -30,7 +30,7 @@ func (s *Service) savePicture(ctx context.Context, me string, m *domain.Message,
 	if err := s.loose.AddLoosePicture(ctx, m.ID, time.Now().Add(unsentAfter)); err != nil {
 		return err
 	}
-	p, err := s.pictures.Save(m.ID, r)
+	p, err := s.pictures.Save(ctx, m.ID, r)
 	m.Picture = &p
 	return err
 }
@@ -44,7 +44,7 @@ func (s *Service) Picture(ctx context.Context, me, channelID, id string) (domain
 	if err != nil {
 		return domain.Picture{}, nil, err
 	}
-	f, err := s.pictures.Open(id)
+	f, err := s.pictures.Open(ctx, id)
 	return *m.Picture, f, err
 }
 
@@ -57,7 +57,7 @@ func (s *Service) SweepPictures(ctx context.Context) error {
 			return err
 		}
 		for _, id := range ids {
-			if err := s.pictures.Remove(id); err != nil {
+			if err := s.pictures.Remove(ctx, id); err != nil {
 				return err
 			}
 		}

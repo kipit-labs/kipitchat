@@ -20,7 +20,7 @@ type fakePictures struct {
 	err   error
 }
 
-func (f *fakePictures) Save(id string, r io.Reader) (domain.Picture, error) {
+func (f *fakePictures) Save(_ context.Context, id string, r io.Reader) (domain.Picture, error) {
 	b, err := io.ReadAll(r)
 	if err != nil || string(b) == "bad" {
 		return domain.Picture{}, domain.ErrInvalidPicture
@@ -29,7 +29,7 @@ func (f *fakePictures) Save(id string, r io.Reader) (domain.Picture, error) {
 	return domain.Picture{Type: "image/png", Width: 4, Height: 3}, nil
 }
 
-func (f *fakePictures) Open(id string) (io.ReadSeekCloser, error) {
+func (f *fakePictures) Open(_ context.Context, id string) (io.ReadSeekCloser, error) {
 	b, ok := f.files[id]
 	if !ok {
 		return nil, domain.ErrNotFound
@@ -40,7 +40,7 @@ func (f *fakePictures) Open(id string) (io.ReadSeekCloser, error) {
 	}{strings.NewReader(b), io.NopCloser(nil)}, nil
 }
 
-func (f *fakePictures) Remove(id string) error {
+func (f *fakePictures) Remove(_ context.Context, id string) error {
 	if f.err == nil {
 		delete(f.files, id)
 	}

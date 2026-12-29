@@ -59,9 +59,15 @@ type Config struct {
 	// GIFAPIURL (KIPITCHAT_GIF_API_URL) replaces KLIPY's API, for tests: its media then come only from its own host.
 	GIFAPIKey, GIFAPIURL string
 
+	// S3 is the bucket the messages' pictures go to; nil keeps them in PicturesPath.
+	S3 *S3
+
 	// Version is the running build (set by main, not the environment).
 	Version string
 }
+
+// S3 is an S3-compatible bucket (KIPITCHAT_S3_*).
+type S3 struct{ Endpoint, Bucket, AccessKeyID, SecretAccessKey, Region string }
 
 func Load() (Config, error) {
 	addr := env("KIPITCHAT_ADDR", ":8080")
@@ -93,6 +99,13 @@ func Load() (Config, error) {
 		PublicIP:         strings.TrimSpace(env("KIPITCHAT_PUBLIC_IP", "")),
 		GIFAPIKey:        strings.TrimSpace(env("KIPITCHAT_GIF_API_KEY", "")),
 		GIFAPIURL:        strings.TrimSpace(env("KIPITCHAT_GIF_API_URL", "")),
+	}
+	if endpoint := strings.TrimRight(env("KIPITCHAT_S3_ENDPOINT", ""), "/"); endpoint != "" {
+		c.S3 = &S3{Endpoint: endpoint, Bucket: env("KIPITCHAT_S3_BUCKET", "kipitchat"), AccessKeyID: env("KIPITCHAT_S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey: env("KIPITCHAT_S3_SECRET_ACCESS_KEY", ""), Region: env("KIPITCHAT_S3_REGION", "us-east-1")}
+		if c.S3.AccessKeyID == "" || c.S3.SecretAccessKey == "" {
+			return c, errors.New("KIPITCHAT_S3_ENDPOINT needs KIPITCHAT_S3_ACCESS_KEY_ID and KIPITCHAT_S3_SECRET_ACCESS_KEY")
+		}
 	}
 	var err error
 	if c.SMTPPort, err = strconv.Atoi(env("KIPITCHAT_SMTP_PORT", "587")); err != nil {
@@ -127,7 +140,7 @@ func (c Config) DBPath() string {
 	return filepath.Join(c.DataDir, "kipitchat.db")
 }
 
-// PicturesPath is the directory of the messages' pictures.
+// PicturesPath is the directory of the messages' pictures; with S3, of those kept before it.
 func (c Config) PicturesPath() string {
 	return filepath.Join(c.DataDir, "pictures")
 }

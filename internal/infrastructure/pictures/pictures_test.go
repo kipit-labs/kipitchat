@@ -99,7 +99,7 @@ func riff(chunks ...string) []byte {
 func save(t *testing.T, b []byte) (domain.Picture, []byte, error) {
 	t.Helper()
 	d := Dir(t.TempDir() + "/pictures")
-	p, err := d.Save("a", iotest.HalfReader(bytes.NewReader(b)))
+	p, err := d.Save(t.Context(), "a", iotest.HalfReader(bytes.NewReader(b)))
 	got, rerr := os.ReadFile(d.path("a"))
 	if (err == nil) != (rerr == nil) {
 		t.Fatalf("saved with %v, its file %v", err, rerr)
@@ -239,20 +239,20 @@ func TestSaveRefuses(t *testing.T) {
 
 func TestFiles(t *testing.T) {
 	d := Dir(t.TempDir() + "/pictures")
-	if _, err := d.Open("a"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := d.Open(t.Context(), "a"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("open none: %v", err)
 	}
-	if err := d.Remove("a"); err != nil {
+	if err := d.Remove(t.Context(), "a"); err != nil {
 		t.Errorf("remove none: %v", err)
 	}
 	pic := pngOf(t, 2, 2)
-	if _, err := d.Save("a", bytes.NewReader(pic)); err != nil {
+	if _, err := d.Save(t.Context(), "a", bytes.NewReader(pic)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Save("a", bytes.NewReader(gifOf(t))); err == nil {
+	if _, err := d.Save(t.Context(), "a", bytes.NewReader(gifOf(t))); err == nil {
 		t.Error("saved over another")
 	}
-	f, err := d.Open("a")
+	f, err := d.Open(t.Context(), "a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,16 +261,16 @@ func TestFiles(t *testing.T) {
 	if !bytes.Equal(got, pic) {
 		t.Error("another file than the one saved")
 	}
-	if err := d.Remove("a"); err != nil {
+	if err := d.Remove(t.Context(), "a"); err != nil {
 		t.Error(err)
 	}
-	if _, err := d.Open("a"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := d.Open(t.Context(), "a"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("open once removed: %v", err)
 	}
 	if err := os.WriteFile(string(d)+"-file", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (d + "-file").Save("a", bytes.NewReader(pic)); err == nil {
+	if _, err := (d + "-file").Save(t.Context(), "a", bytes.NewReader(pic)); err == nil {
 		t.Error("saved under a file")
 	}
 }

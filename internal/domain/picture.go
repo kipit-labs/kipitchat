@@ -33,11 +33,11 @@ type Picture struct {
 type PictureStore interface {
 	// Save keeps the picture r streams, without what its file says beside the picture (where and when it was taken, with
 	// what, by whom): ErrInvalidPicture, ErrPictureTooBig or ErrPictureTooLarge when it can't be one.
-	Save(id string, r io.Reader) (Picture, error)
-	// Open is the file of picture id: ErrNotFound when there is none.
-	Open(id string) (io.ReadSeekCloser, error)
+	Save(ctx context.Context, id string, r io.Reader) (Picture, error)
+	// Open is the file of picture id, to read while ctx lasts: ErrNotFound when there is none.
+	Open(ctx context.Context, id string) (io.ReadSeekCloser, error)
 	// Remove deletes the file of picture id, if there is one.
-	Remove(id string) error
+	Remove(ctx context.Context, id string) error
 }
 
 // PictureRepository keeps which files no message holds, for them to be removed: those of messages that went, whatever
