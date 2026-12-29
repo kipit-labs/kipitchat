@@ -4,7 +4,7 @@
 // - /assets (hashed names): from the cache, else the network, kept; a new release's index.html drops what it doesn't name.
 // - /api is never cached: an old message list would look live. Offline, the app shows it is (src/lib/online.ts).
 // - Push: shows what the server sends, one notification per channel (its tag), the newest replacing the last.
-// - A tap focuses an open tab on the channel, else opens one.
+// - A tap focuses an open tab and has it open the channel, without a page load; else opens one.
 // public/ is copied as is, so sw.js changes only when it is edited: a new release's page and assets come through the
 // rules above, not a new worker. An edited sw.js installs on the next load and takes over the open tabs at once.
 
@@ -14,6 +14,7 @@ const ASSETS = "app-assets";
 // them until this one takes over, so a write of theirs still under way can't touch these.
 const OLD = ["shell", "assets"];
 const WAIT_MS = 4000;
+const REPLY_MS = 1000;
 
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
 
@@ -97,6 +98,17 @@ self.addEventListener("push", (e) => {
   );
 });
 
+// Asks the app in win to open url (src/main.tsx). False when nothing there answers: a version from before it listened, or
+// the home page.
+function opens(win, url) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => resolve(true);
+    setTimeout(resolve, REPLY_MS, false);
+    win.postMessage({ open: url.pathname + url.search + url.hash }, [port2]);
+  });
+}
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || "/", self.location.origin);
@@ -107,7 +119,7 @@ self.addEventListener("notificationclick", (e) => {
       const win = wins.find((w) => new URL(w.url).origin === url.origin);
       if (!win) return self.clients.openWindow(url.href);
       await win.focus();
-      await win.navigate(url.href).catch(() => {});
+      if (!(await opens(win, url))) await win.navigate(url.href).catch(() => {});
     })(),
   );
 });
