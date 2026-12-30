@@ -37,6 +37,9 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			pushes.Message(out.ID)
 			m.Preview(out)
 		}
+		if err == nil {
+			err = m.MayAnswer(r.Context(), a.me(r), out.ChannelID)
+		}
 		a.reply(w, status, out, err)
 	}
 	mux.HandleFunc("POST /api/channels/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +59,7 @@ func (a *API) mountMessages(mux *http.ServeMux, m *messages.Service, hub *ws.Hub
 			publish(r, out, ws.MessageEdit, out)
 			mentions(r, hub, out)
 			m.Preview(out)
+			err = m.MayAnswer(r.Context(), a.me(r), out.ChannelID)
 		}
 		a.reply(w, http.StatusOK, out, err)
 	})
