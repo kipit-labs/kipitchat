@@ -315,6 +315,17 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 				map[string]string{"community_id": community, "channel_id": channel, "user_id": user}, "")
 		},
 		Ring: func(p domain.Participant) { pushes.Call(p.ChannelID, p.UserID) },
+		Missed: func(p domain.Participant) {
+			m, err := ms.Missed(context.WithoutCancel(ctx), p.UserID, p.ChannelID)
+			if err != nil {
+				if !domain.IsKind(err, domain.ErrNotFound) && !domain.IsKind(err, domain.ErrForbidden) { // parted meanwhile
+					log.Error("missed call not saved", "channel", p.ChannelID, "err", err)
+				}
+				return
+			}
+			pushes.Message(m.ID) // first: who sees the message can count on its push being queued
+			hub.Publish(context.WithoutCancel(ctx), m.ChannelID, ws.MessageNew, m, "")
+		},
 	})
 	hub = ws.New(ws.Options{
 		Authenticate: func(ctx context.Context, token string) (string, string, error) {

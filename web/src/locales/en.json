@@ -140,7 +140,8 @@
     "incoming": "Incoming call",
     "from": "{{name}} is calling you",
     "answer": "Answer",
-    "decline": "Decline"
+    "decline": "Decline",
+    "missed": "Missed call"
   },
   "microphone": {
     "title": "Microphone",

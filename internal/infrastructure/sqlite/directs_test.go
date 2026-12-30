@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/client"
@@ -240,4 +241,72 @@ func TestChannelMembersUseIndexes(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A missed call is unread for the one called, puts the conversation first, pushes as a message and says so in the replies
+// to it; its caller has read it, but not what the other wrote meanwhile. Deleted, or its caller gone, nothing is left of it.
+func TestMissedCalls(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	ana, bo, cy := newUser(t, s, "Ana"), newUser(t, s, "Bo"), newUser(t, s, "Cy")
+	befriend(t, s, ana, bo, true)
+	befriend(t, s, bo, cy, true)
+	dm := open(t, s, ana, bo)
+	write(t, s, open(t, s, bo, cy), cy, "hi")
+	miss := func() string {
+		t.Helper()
+		id := ids.New()
+		isKind(t, "missed", create(s, domain.Message{ID: id, ChannelID: dm, AuthorID: ana, Nonce: id, MissedCall: true}), nil)
+		return id
+	}
+	unread := func(what, who string, want bool, n int) {
+		t.Helper()
+		if u := unreadOf(t, s, who, dm); u.Unread != want || u.Mentions != n {
+			t.Errorf("%s: %+v, want unread %v, %d", what, u, want, n)
+		}
+	}
+	session(t, s, "sess-bo", bo, "", time.Now())
+	subscribe(t, s, bo, "sess-bo", "https://push/bo")
+
+	first := miss()
+	if m, err := s.Message(ctx, bo, dm, first); err != nil || !m.MissedCall || m.Body != "" {
+		t.Fatalf("missed = %+v, %v", m, err)
+	}
+	unread("called", bo, true, 1)
+	unread("the caller", ana, false, 0)
+	if got := with(t, s, bo); !slices.Equal(got, []string{"Ana", "Cy"}) {
+		t.Errorf("bo's conversations: %v", got)
+	}
+	if ts, err := s.PushTargets(ctx, first, false); err != nil || len(ts) != 1 || !ts[0].MissedCall || ts[0].Call || ts[0].Body != "" {
+		t.Errorf("pushes %+v, %v", ts, err)
+	}
+	reply := post(t, s, dm, bo, "I was out", first)
+	if m, _ := s.Message(ctx, ana, dm, reply); m.ReplyTo == nil || !m.ReplyTo.MissedCall || m.MissedCall {
+		t.Errorf("reply = %+v", m)
+	}
+	second := miss()
+	unread("called again", bo, true, 1)
+	unread("the caller, with bo's reply not read", ana, true, 1)
+	isKind(t, "read", s.MarkRead(ctx, ana, dm, second), nil)
+	unread("the caller, once read", ana, false, 0)
+
+	isKind(t, "silence", s.SetChannelNotify(ctx, bo, dm, domain.NotifyNone), nil)
+	if ts, err := s.PushTargets(ctx, second, false); err != nil || len(ts) != 0 {
+		t.Errorf("silenced, pushes %+v, %v", ts, err)
+	}
+	unread("silenced", bo, true, 1)
+	isKind(t, "delete", del(s, dm, second, ana), nil)
+	unread("deleted", bo, false, 0)
+	gone := func(what, id string) {
+		t.Helper()
+		if m, err := s.Message(ctx, bo, dm, id); err != nil || m.MissedCall || m.DeletedAt == nil {
+			t.Errorf("%s = %+v, %v", what, m, err)
+		}
+	}
+	gone("deleted", second)
+	third := miss()
+	isKind(t, "the caller goes", s.DeleteUser(ctx, ana), nil)
+	unread("caller gone", bo, false, 0)
+	gone("caller gone", third)
+	isKind(t, "a call of an account gone", create(s, domain.Message{ID: ids.New(), ChannelID: dm, AuthorID: ana, Nonce: "n", MissedCall: true}), domain.ErrNotFound)
 }

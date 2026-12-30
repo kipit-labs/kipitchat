@@ -50,11 +50,11 @@ function change(list: Unread[] | undefined, channel: string, f: (u: Unread) => U
 export const setUnread = (list: Unread[] | undefined, u: Unread) =>
   change(list, u.channel_id, (o) => (o.last_read_id > u.last_read_id ? o : u));
 
-/** list after a message: yours reads the channel up to it (as the server does), another's makes it unread, and counts
- * in a private conversation. */
+/** list after a message: yours reads the channel up to it (as the server does), but for a call of yours missed; another's
+ * makes it unread, and counts in a private conversation. */
 export const onMessage = (list: Unread[] | undefined, m: Message, me: string) =>
   change(list, m.channel_id, (u) =>
-    m.author_id === me ? { ...u, last_read_id: m.id, unread: false, mentions: 0 } : m.id > u.last_read_id ? { ...u, unread: true, mentions: u.mentions + (m.community_id ? 0 : 1) } : u,
+    m.author_id === me ? (m.missed_call ? u : { ...u, last_read_id: m.id, unread: false, mentions: 0 }) : m.id > u.last_read_id ? { ...u, unread: true, mentions: u.mentions + (m.community_id ? 0 : 1) } : u,
   );
 
 /** list after a mention, or its taking back, of a message after the last read: the count follows. */

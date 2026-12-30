@@ -141,7 +141,8 @@
     "incoming": "Appel entrant",
     "from": "{{name}} vous appelle",
     "answer": "Répondre",
-    "decline": "Refuser"
+    "decline": "Refuser",
+    "missed": "Appel manqué"
   },
   "microphone": {
     "title": "Micro",

@@ -7,6 +7,7 @@ package voice
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -58,6 +59,8 @@ type Events struct {
 	Left func(communityID, channelID, userID string)
 	// Ring is p starting to call the other person of their conversation.
 	Ring func(p domain.Participant)
+	// Missed is p's call, which rang the other person, ending without a word from them.
+	Missed func(p domain.Participant)
 }
 
 // call is a client in a voice channel.
@@ -128,6 +131,9 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 		return ErrFull
 	}
 	for _, k := range s.calls {
+		if k.p.UserID == c.User && k.p.ChannelID == channelID {
+			k.p.Ringing = false // the same call, which goes on: not missed
+		}
 		if k.c.ID == c.ID {
 			s.drop(k, nil) // joined again from the same tab: it knows
 		} else if k.p.UserID == c.User {
@@ -225,6 +231,10 @@ func (s *Service) drop(k *call, err error) {
 			c.Ended(err)
 		}
 	})
+	// ErrNotFound: they are friends no more, or an account went.
+	if p.Ringing && !errors.Is(err, ErrDeclined) && !errors.Is(err, domain.ErrNotFound) {
+		s.told = append(s.told, func() { s.events.Missed(p) })
+	}
 }
 
 // current is the client's call, if the SFU's peer is still its own.

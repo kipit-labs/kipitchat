@@ -18,11 +18,13 @@ type Message struct {
 	AuthorPicture string `json:"author_picture,omitempty"`
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
 	Nonce string `json:"-"`
-	// Body is "" for a GIF message, maybe for one with a picture or a file, and once deleted.
+	// Body is "" for a GIF message and a missed call, maybe for one with a picture or a file, and once deleted.
 	Body    string   `json:"body"`
 	GIF     *GIF     `json:"gif"`
 	Picture *Picture `json:"picture"`
 	File    *File    `json:"file"`
+	// MissedCall says it is no message written, but a call of its author's the other person of the conversation missed.
+	MissedCall bool `json:"missed_call,omitempty"`
 	// Preview is of the page its first link leads to, nil without one.
 	Preview *Preview `json:"preview"`
 	ReplyTo *Reply   `json:"reply_to"`
@@ -60,6 +62,8 @@ type Reply struct {
 	Picture bool `json:"picture"`
 	// File is the name of its file, "" without one.
 	File string `json:"file"`
+	// MissedCall says it replies to a missed call.
+	MissedCall bool `json:"missed_call,omitempty"`
 }
 
 // MessageRepository keeps the messages. Each call names the channel, and who asks: a message of another channel is not
@@ -67,7 +71,7 @@ type Reply struct {
 type MessageRepository interface {
 	PreviewRepository
 	// CreateMessage saves m, replying to m.ReplyTo.ID if set, mentioning those of mentioned still members who didn't block its author, whom it
-	// returns, and read by its author; ErrConflict when its author already sent one there with its nonce, ErrNotFound when they are no longer in the channel. The file it holds
+	// returns, and read by its author unless it is a missed call; ErrConflict when its author already sent one there with its nonce, ErrNotFound when they are no longer in the channel. The file it holds
 	// is its own from then on: ErrNotFound when it was to be removed already (PictureRepository).
 	CreateMessage(ctx context.Context, m Message, mentioned []string) ([]string, error)
 	// Message is the message id of the channel, a deleted one too.

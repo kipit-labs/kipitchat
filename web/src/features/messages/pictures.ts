@@ -26,8 +26,8 @@ export const inWords = (t: TFunction, picture: boolean, file: string | undefined
 };
 
 /** What m says in one line, text being its body's; a GIF, its title. */
-export const says = (t: TFunction, m: Partial<Pick<Message, "gif" | "picture" | "file">>, text: string) =>
-  m.gif ? m.gif.title || t("gifs.gif") : inWords(t, !!m.picture, m.file?.name, text);
+export const says = (t: TFunction, m: Partial<Pick<Message, "gif" | "picture" | "file" | "missed_call">>, text: string) =>
+  m.missed_call ? t("calls.missed") : m.gif ? m.gif.title || t("gifs.gif") : inWords(t, !!m.picture, m.file?.name, text);
 
 /** The file of a paste, a picture first; nothing for a paste of text too, as from a spreadsheet, which gives a picture of it beside. */
 export function fileIn(data: DataTransfer): File | undefined {

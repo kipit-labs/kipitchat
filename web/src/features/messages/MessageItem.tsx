@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, PhoneMissed } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
@@ -180,6 +180,12 @@ export function MessageItem({
             >
               {m.picture && <Picture m={m} picture={m.picture} name={name} />}
               {m.file && <File m={m} file={m.file} />}
+              {m.missed_call && (
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <PhoneMissed aria-hidden className="size-4" />
+                  {t("calls.missed")}
+                </span>
+              )}
               {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} names={names} person={cards.named} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
               {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
@@ -213,7 +219,7 @@ export function MessageItem({
 function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump: () => void }) {
   const { t } = useTranslation();
   const name = r.author_name || t("messages.deletedUser");
-  const text = r.gif ? t("gifs.gif") : inWords(t, r.picture, r.file, plain(parse(r.body)));
+  const text = r.missed_call ? t("calls.missed") : r.gif ? t("gifs.gif") : inWords(t, r.picture, r.file, plain(parse(r.body)));
   // Read out as one line, "In reply to Ana: Tomatoes are ripe"; the parts shown are for the eyes.
   const hidden = r.deleted ? t("messages.replyToDeleted") : blocked && t("messages.blocked");
   const said = hidden || t("messages.quote", { name, text });

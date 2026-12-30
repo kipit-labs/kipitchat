@@ -272,19 +272,20 @@ func (r channelRow) domain() domain.Channel {
 type messageRow struct {
 	bun.BaseModel `bun:"table:messages,alias:msg"`
 
-	ID        string `bun:"id,pk"`
-	ChannelID string
-	AuthorID  string `bun:"author_id,nullzero"` // NULL once the author's account is deleted
-	Nonce     string
-	Body      string
-	ReplyTo   string `bun:"reply_to,nullzero"`
-	GIF       string `bun:"gif,nullzero"`     // JSON, domain.GIF
-	Picture   string `bun:"picture,nullzero"` // JSON, domain.Picture
-	File      string `bun:"file,nullzero"`    // JSON, domain.File
-	CreatedAt time.Time
-	EditedAt  *time.Time
-	DeletedAt *time.Time
-	Seq       int64 `bun:"seq,scanonly"` // set by a trigger: its place in the search index
+	ID         string `bun:"id,pk"`
+	ChannelID  string
+	AuthorID   string `bun:"author_id,nullzero"` // NULL once the author's account is deleted
+	Nonce      string
+	Body       string
+	ReplyTo    string `bun:"reply_to,nullzero"`
+	GIF        string `bun:"gif,nullzero"`     // JSON, domain.GIF
+	Picture    string `bun:"picture,nullzero"` // JSON, domain.Picture
+	File       string `bun:"file,nullzero"`    // JSON, domain.File
+	MissedCall bool
+	CreatedAt  time.Time
+	EditedAt   *time.Time
+	DeletedAt  *time.Time
+	Seq        int64 `bun:"seq,scanonly"` // set by a trigger: its place in the search index
 	// From the channel, the authors and the message replied to.
 	CommunityID        string `bun:"community_id,scanonly"`
 	AuthorName         string `bun:"author_name,scanonly"`
@@ -297,16 +298,17 @@ type messageRow struct {
 	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
 	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
 	ReplyFile          string `bun:"reply_file,scanonly"`
+	ReplyMissedCall    bool   `bun:"reply_missed_call,scanonly"`
 	Preview            string `bun:"preview,scanonly"`   // JSON, domain.Preview
 	Reactions          string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
 }
 
 func (r messageRow) domain() domain.Message {
 	m := domain.Message{ID: r.ID, ChannelID: r.ChannelID, CommunityID: r.CommunityID, AuthorID: r.AuthorID, AuthorName: r.AuthorName,
-		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
+		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, MissedCall: r.MissedCall, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
 		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, Body: r.ReplyBody,
-			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture, File: r.ReplyFile}
+			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture, File: r.ReplyFile, MissedCall: r.ReplyMissedCall}
 	}
 	if r.GIF != "" {
 		var g domain.GIF

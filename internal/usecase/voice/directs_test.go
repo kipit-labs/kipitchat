@@ -133,3 +133,53 @@ func TestDirectCallAccess(t *testing.T) {
 		}
 	})
 }
+
+// A call that stops ringing with no word from the other is missed, whatever stopped it; one answered, on any device,
+// declined, or cut by the server isn't, nor one its caller goes on with from another tab.
+func TestMissedCall(t *testing.T) {
+	ctx := context.Background()
+	leave := func(f *fixture) { f.s.Leave("tab-ana") }
+	answered := func(f *fixture) { _ = f.s.Join(ctx, newTab("tab-bo", "bo").Client, "d1") }
+	again := func(client, channel string) func(f *fixture) {
+		return func(f *fixture) { _ = f.s.Join(ctx, newTab(client, "ana").Client, channel) }
+	}
+	for name, c := range map[string]struct {
+		do     []func(f *fixture)
+		missed int
+	}{
+		"hung up, or the socket closed": {[]func(f *fixture){leave}, 1},
+		"no one answers":                {[]func(f *fixture){func(*fixture) { time.Sleep(ringFor + time.Second) }}, 1},
+		"the connection drops": {[]func(f *fixture){func(f *fixture) {
+			_, p, _ := f.sfu.byUser("ana")
+			p.ev.Ended(errors.New("ICE failed"))
+		}}, 1},
+		"left for a voice channel":       {[]func(f *fixture){again("tab-ana", "v1")}, 1},
+		"left for another, on a new tab": {[]func(f *fixture){again("tab-2", "v1")}, 1},
+		"two in a row":                   {[]func(f *fixture){leave, again("tab-ana", "d1"), leave}, 2},
+		"declined":                       {[]func(f *fixture){func(f *fixture) { _ = f.s.Decline(ctx, "bo", "d1") }}, 0},
+		"answered, then hung up":         {[]func(f *fixture){answered, leave}, 0},
+		"answered, the other leaving":    {[]func(f *fixture){answered, func(f *fixture) { f.s.Leave("tab-bo") }, leave}, 0},
+		"joined again from its tab":      {[]func(f *fixture){again("tab-ana", "d1")}, 0},
+		"joined again from another tab":  {[]func(f *fixture){again("tab-2", "d1")}, 0},
+		"unfriended or blocked": {[]func(f *fixture){func(f *fixture) {
+			f.st.unfriend()
+			f.s.DropUnfriended(ctx, "bo")
+		}}, 0},
+		"the caller's account gone": {[]func(f *fixture){func(f *fixture) { f.s.DropUser("ana") }}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFixture()
+				f.in(t, "ana")
+				for _, do := range c.do {
+					do(f)
+				}
+				synctest.Wait()
+				if got := f.ev.misses(); len(got) != c.missed || slices.ContainsFunc(got, func(m string) bool { return m != "d1/ana" }) {
+					t.Errorf("missed %v, want %d of Ana's", got, c.missed)
+				}
+				time.Sleep(2 * ringFor) // no timer left behind
+			})
+		})
+	}
+}

@@ -49,3 +49,27 @@ func TestDirectNotFriends(t *testing.T) {
 	_, err = s.Delete(ctx, "mem", "ex", "old")
 	is(t, "delete one's own", err, nil)
 }
+
+// A call missed is a message of its caller's with no text, which can't be edited; each call its own. Friends no more, or
+// out of the conversation, it leaves none.
+func TestMissed(t *testing.T) {
+	s, msgs, _ := club(t)
+	m, err := s.Missed(ctx, "mem", "dm")
+	if err != nil || !m.MissedCall || m.AuthorID != "mem" || m.ChannelID != "dm" || m.Body != "" {
+		t.Fatalf("missed = %+v, %v", m, err)
+	}
+	_, err = s.Edit(ctx, "mem", "dm", m.ID, "words")
+	is(t, "edit it", err, domain.ErrInvalid)
+	_, err = s.Missed(ctx, "mem", "dm")
+	is(t, "the next one", err, nil)
+	_, err = s.Missed(ctx, "mem", "ex")
+	is(t, "friends no more", err, directs.ErrNotFriends)
+	_, err = s.Missed(ctx, "out", "dm")
+	is(t, "not theirs", err, domain.ErrNotFound)
+	if len(msgs.msgs) != 2 {
+		t.Errorf("%d messages, want one a call", len(msgs.msgs))
+	}
+	msgs.err = domain.ErrNotFound // the account goes as it is saved
+	_, err = s.Missed(ctx, "mem", "dm")
+	is(t, "account gone", err, domain.ErrNotFound)
+}

@@ -24,7 +24,7 @@ type unreadRow struct {
 // the other's counts as a mention. Those of someone the member blocked count for nothing.
 var unreads = `SELECT coalesce(ch.community_id, '') AS community_id, ch.id AS channel_id, coalesce(rs.last_read_id, '') AS last_read_id,
 	EXISTS (SELECT 1 FROM messages AS m WHERE m.channel_id = ch.id AND m.id > coalesce(rs.last_read_id, '')
-		AND m.deleted_at IS NULL AND ` + notBlockedBy("mb.user_id", "m.author_id") + `) AS unread,
+		AND m.deleted_at IS NULL AND m.author_id != mb.user_id AND ` + notBlockedBy("mb.user_id", "m.author_id") + `) AS unread,
 	CASE WHEN ch.community_id IS NULL THEN (SELECT count(*) FROM messages AS m WHERE m.channel_id = ch.id
 		AND m.id > coalesce(rs.last_read_id, '') AND m.deleted_at IS NULL AND m.author_id != mb.user_id
 		AND ` + notBlockedBy("mb.user_id", "m.author_id") + `)
@@ -88,8 +88,11 @@ func (s *Store) MarkRead(ctx context.Context, userID, channelID, messageID strin
 }
 
 // readOwn moves the author's read state in the channel to their message, in the transaction saving it: what one writes
-// is read.
+// is read, and what came before. Not by a call of theirs missed, which is saved whatever they look at.
 func readOwn(ctx context.Context, tx bun.Tx, m domain.Message) error {
+	if m.MissedCall {
+		return nil
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?)
 		ON CONFLICT (user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id
 		WHERE excluded.last_read_id > read_states.last_read_id`, m.AuthorID, m.ChannelID, m.ID)

@@ -163,6 +163,10 @@ Two layouts from one app, chosen by width.
   (`not_friends`).
 - They call each other from it, too: the call rings the other's open tabs and pushes to their devices, until they
   answer, decline, or 45 s pass. Either leaves when they like; the one left can be joined again, without ringing.
+- A call that rang and ended with no word from the other (the caller hung up or lost their connection, or 45 s passed)
+  leaves a "Missed call" line in the conversation, as a message of the caller's: it counts as unread, pushes and sounds as
+  one, and can be replied to, reacted to and deleted, not edited. One line for each time it rang. Declined, answered on
+  any device, or ended by the two parting, it leaves none.
 
 ### Push
 - Mentions (`@name`, `@everyone` from an admin or the owner, a reply to you) push to your devices by default; the
@@ -464,13 +468,13 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 | `channel_people` | channel_id, community_id, user_id | the members added to a private channel; a foreign key to `members`, so whoever leaves the community leaves them; its owner and admins are in without a row, and one who has one stays in without their role |
 | `directs` | channel_id, user_a, user_b | the two people of a conversation, the lower id first, one per pair; kept when someone leaves kipitchat; a deleted account leaves its side NULL, and the conversation goes with the second |
 | `channel_members` (view) | channel_id, user_id, role, notify, joined_at | who is in a channel: its community's members, only the owner, the admins and `channel_people` for a private one, or the two of a conversation (role `member`, notify `all`); always asked for one channel or one person, as anything else reads every membership |
-| `messages` | channel_id, author_id, nonce, body, gif, picture, file, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, channel_id, nonce), the sender's idempotency key in the channel: across them, it told whether another still exists; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; a delete keeps the row with an empty body, no gif, no picture and no file, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
+| `messages` | channel_id, author_id, nonce, body, gif, picture, file, missed_call, reply_to, created_at, edited_at, deleted_at, seq | id a server ULID; unique (author_id, channel_id, nonce), the sender's idempotency key in the channel: across them, it told whether another still exists; gif the KLIPY GIF as JSON `{slug, width, height, title}` (body `''`), found by the server; picture the picture as JSON `{type, width, height}`, read from its file by the server, which is under the message's id; file another file as JSON `{name, size}`, there too; missed_call 1 for a call of its author's the other person of the conversation missed (body `''`); a delete keeps the row with an empty body, no gif, no picture, no file and no missed call, so replies still point somewhere; author_id NULL once the account is deleted, a foreign key with no cascade (see Rules of the domain); goes with its channel |
 | `previews` | message_id, preview, picture_id, due_at | a message's link preview as JSON `{url, site, title, text, picture, picture_id}`, until due_at; its picture's file is under picture_id; goes with its message, by a trigger when that is only emptied (see Link previews) |
 | `loose_pictures` | id, due_at | pictures and files to remove from due_at on: written by triggers on `messages`, and before one is stored until its message is (see Pictures) |
 | `messages_fts` | rowid (`messages.seq`), body | the search index, without the text; written by triggers on `messages` (see Search) |
 | `reactions` | message_id, user_id, emoji, created_at | primary key (message_id, user_id, emoji); goes with its message, deleted by a trigger when that is only emptied; no cascade from the user (see Reactions) |
 | `mentions` | user_id, channel_id, message_id | written on send and edit, from the parsed body, for members only; an edit or a delete takes its rows back; channel_id (the message's) makes each channel's count one index range; goes with its message |
-| `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message reads the channel up to it; unread = a message after last_read_id; none = never read; goes with its channel |
+| `read_states` | user_id, channel_id, last_read_id | only moves forward; your own message, but a missed call, reads the channel up to it; unread = someone else's message after last_read_id; none = never read; goes with its channel |
 | `notify_prefs` | user_id, channel_id, level (all\|mentions\|none) | a channel's own level; no row follows the community's (`members.notify`); goes with its channel |
 
 Voice state (who is in which channel, mute) stays in memory: it means nothing after a restart.
@@ -571,7 +575,7 @@ except after `4001`, and catches up over HTTP on `hello`.
   both go through it. A user who isn't a member gets `not_found`, never `forbidden`, so community ids leak nothing.
 - **Rate limits** per user: 5 messages per 5 s per channel and 10 across channels, 10 invites joined per hour;
   answer `rate_limited` with `retry_after`. Each limiter (`usecase/limit`) forgets the keys whose window passed once it holds 10 000.
-- **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`), or none for a GIF, which can't be edited; a reply is to a message of the same
+- **Messages:** a body is 1 to 4000 characters once trimmed (`invalid_message`), or none for a GIF or a missed call, which can't be edited; a reply is to a message of the same
   channel that isn't deleted. Only the author edits; the author, an admin or the owner deletes, and the rank is
   checked in the write's own `WHERE` (the person still a member, the role still theirs), so a demotion or a kick
   racing it loses. Deleted, a message keeps its row with an empty body: a reply to it still shows, saying it was
@@ -646,9 +650,11 @@ except after `4001`, and catches up over HTTP on `hello`.
   one lock, so a kick racing a join leaves no call behind.
 - **Calls** use the conversation's own channel as the voice channel: its two people only, while friends (`not_friends`;
   parting ends the call, `not_found`). Who joins it empty is `ringing` until the other joins, declines
-  (`voice_declined`) or 45 s pass (`voice_no_answer`), kept by the server, so every tab agrees. The push is sent once,
-  for 45 s at most, to the devices of the one called, unless they silenced the conversation or a tab of theirs shows
-  it.
+  (`voice_declined`) or 45 s pass (`voice_no_answer`), kept by the server, so every tab agrees. One that stops ringing
+  otherwise than by an answer, a refusal or a parting is missed: the server writes its message, which, unlike one its
+  author sends, doesn't mark the conversation read for them, as they may be on another page when it ends. The ring's push
+  is sent once, for 45 s at most, to the devices of the one called, unless they silenced the conversation or a tab of
+  theirs shows it; the missed call's replaces it.
 - **Mute is the server's:** a muted person's packets aren't forwarded, whatever their client does, and a deafened one
   hears nothing and is muted too. Only the person mutes themselves; there is no muting others in v1. The client also
   turns its microphone track off, so a muted browser sends silence.
@@ -729,7 +735,8 @@ plus:
   its fake screen and another, at phone size, watches it. Playwright's WebKit decodes the video but paints no media stream,
   so watching on an iPhone is tested by hand.
 - **Calls:** `usecase/voice` tests the ringing on a fake clock, `journey_calls_test.go` the calls through `wire()`. In
-  the browser, a call ringing and declined runs on both engines (the caller a bare socket), an answered one on Chromium.
+  the browser, a call ringing, declined and missed runs on both engines (the caller a bare socket), an answered one on
+  Chromium.
 - **Sounds:** vitest has which sound each change plays, on a fake AudioContext and fake locks; the browser journeys
   note every note two people's pages start. An iPhone is tried by hand.
 - Two-browser journeys for live messages: one page sends, the other sees it without reloading.

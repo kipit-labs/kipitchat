@@ -261,6 +261,18 @@ func TestFilePush(t *testing.T) {
 	}
 }
 
+// A missed call says so in the reader's language, in place of the call's own notification.
+func TestMissedCallPush(t *testing.T) {
+	for lang, want := range map[string]string{"en": "Missed call", "fr": "Appel manqué"} {
+		tg := domain.PushTarget{Language: lang, ChannelID: "dm", AuthorName: "Ana", MissedCall: true}
+		calling := tg
+		calling.Call, calling.MissedCall = true, false
+		if got := notice(tg); got.Title != "Ana" || got.Body != want || got.Tag != notice(calling).Tag || got.TTL != 0 {
+			t.Errorf("%s: %+v", lang, got)
+		}
+	}
+}
+
 // A call pushes who calls, in the other's language, unless they are looking at the conversation.
 func TestCall(t *testing.T) {
 	s, subs, sender, _ := newService(func(user, _ string) bool { return user == "cy" })
