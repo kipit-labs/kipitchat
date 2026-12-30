@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -107,6 +108,34 @@ func TestJourneyKipitidProfile(t *testing.T) {
 	w.pull()
 	if got := me(t, ana); got.Name != "Ana C" || got.Language != "fr" {
 		t.Errorf("after kipitid's change: %+v", got)
+	}
+}
+
+// A person's id at kipitid, which their avatar is drawn from, comes wherever they show.
+func TestJourneyAvatarID(t *testing.T) {
+	t.Parallel()
+	w := connected(t)
+	ana, bo := w.signIn("sub-ana", "Ana"), w.signIn("sub-bo", "Bo")
+	if err := w.k.Befriend("sub-ana", "sub-bo", true); err != nil {
+		t.Fatal(err)
+	}
+	w.pull()
+	var club community
+	want(t, "create", ana.do("POST", "/api/communities", map[string]string{"name": "Club"}, &club), http.StatusCreated)
+	joins(t, bo, newInvite(t, ana, club.ID, map[string]int{}).Code)
+	gen := general(t, ana, club.ID)
+	say(t, bo, gen, "yes", say(t, ana, gen, "hi", "").ID)
+	avatarID := regexp.MustCompile(`"(author_)?avatar(_id|Id)":"sub-ana"`)
+	for path, n := range map[string]int{"/api/social/people/" + me(t, ana).ID: 1, "/api/social/connections": 1, "/api/directs": 1,
+		"/api/channels/" + gen + "/messages": 2, "/api/communities/" + club.ID + "/members": 1} { // 2: her message, and the reply to it
+		if r := bo.do("GET", path, nil, nil).String(); len(avatarID.FindAllString(r, -1)) != n {
+			t.Errorf("%s: want her avatar id %d times: %s", path, n, r)
+		}
+	}
+	for _, path := range []string{"/api/me", "/api/auth/state"} {
+		if r := ana.do("GET", path, nil, nil).String(); !avatarID.MatchString(r) {
+			t.Errorf("%s, her own: %s", path, r)
+		}
 	}
 }
 

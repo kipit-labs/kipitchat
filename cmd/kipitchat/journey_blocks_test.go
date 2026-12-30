@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -54,8 +53,7 @@ func TestBlockedReads(t *testing.T) {
 		get := func(path string) func(viewer, other string) string {
 			return func(viewer, other string) string {
 				r := people[viewer].do("GET", strings.ReplaceAll(path, "{id}", other), nil, nil)
-				// Their id at kipitid is one more of their ids, which the comparison takes for the same.
-				return fmt.Sprint(r.status, " ", strings.ReplaceAll(r.String(), `"`+subjects[other]+`"`, `"`+other+`"`))
+				return fmt.Sprint(r.status, " ", strings.ReplaceAll(r.String(), `"`+subjects[other]+`"`, `"`+other+`"`)) // their id at kipitid: one more of theirs
 			}
 		}
 		// mentioned has other mention viewer, and says what see makes of it.
@@ -453,8 +451,7 @@ func TestJourneyBlocksWithoutKipitid(t *testing.T) {
 	want(t, "no picture", p.member.do("GET", "/api/social/people/"+p.ownerID+"/picture?v=1", nil, nil), http.StatusNotFound, "not_found")
 }
 
-// A person's picture and avatar id, kipitid's, show wherever they do, and kipitchat serves the picture; removed, it is
-// gone and the avatar id stays.
+// A person's picture, kipitid's, shows wherever they do, and kipitchat serves it; removed, it is gone.
 func TestJourneyPictures(t *testing.T) {
 	t.Parallel()
 	w := connected(t)
@@ -483,18 +480,11 @@ func TestJourneyPictures(t *testing.T) {
 	if got := shown(); len(got) != 5 {
 		t.Errorf("shown at %v", got)
 	}
-	avatarID := regexp.MustCompile(`"(author_)?avatar(_id|Id)":"sub-ana"`)
-	for path, n := range map[string]int{"/api/social/people/" + anaID: 1, "/api/social/connections": 1, "/api/directs": 1,
-		"/api/channels/" + gen + "/messages": 2, "/api/communities/" + club.ID + "/members": 1} { // 2: her message, and the reply to it
-		if r := bo.do("GET", path, nil, nil).String(); len(avatarID.FindAllString(r, -1)) != n {
-			t.Errorf("%s: want her avatar id %d times: %s", path, n, r)
-		}
-	}
-	var self struct{ Picture, AvatarID string }
+	var self struct{ Picture string }
 	want(t, "me", ana.do("GET", "/api/me", nil, &self), http.StatusOK)
 	picture := func(v string) response { return bo.do("GET", "/api/social/people/"+anaID+"/picture?v="+v, nil, nil) }
-	if r := picture("v1"); self.Picture != "v1" || self.AvatarID != "sub-ana" || r.status != http.StatusOK || !slices.Equal(r.body, clienttest.Picture("v1")) || r.header.Get("Content-Type") != "image/jpeg" {
-		t.Errorf("her own %+v, served %d %s", self, r.status, r)
+	if r := picture("v1"); self.Picture != "v1" || r.status != http.StatusOK || !slices.Equal(r.body, clienttest.Picture("v1")) || r.header.Get("Content-Type") != "image/jpeg" {
+		t.Errorf("her own %q, served %d %s", self.Picture, r.status, r)
 	}
 	want(t, "another version", picture("v0"), http.StatusNotFound, "not_found")
 	want(t, "signed out", w.app.client(t).do("GET", "/api/social/people/"+anaID+"/picture?v=v1", nil, nil), http.StatusUnauthorized)
