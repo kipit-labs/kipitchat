@@ -1,5 +1,6 @@
 import type { Frame } from "@/lib/socket";
 
+import type { Params } from "./call";
 import { stop } from "./microphone";
 
 export type ScreensState = {
@@ -17,7 +18,7 @@ export type ScreensDeps = {
   display: () => Promise<MediaStream>;
   peer: () => RTCPeerConnection;
   /** Tells why one failed or ended: an error code of the server's, or no_screen when the browser or the system refused. */
-  failed: (code: string) => void;
+  failed: (code: string, params?: Params) => void;
 };
 
 /** One shared or watched: n is its number, which its frames carry, either way. */
@@ -112,7 +113,7 @@ export class Screens {
     this.end(this.theirs);
   }
 
-  private end(s: Screen | undefined, error?: string) {
+  private end(s: Screen | undefined, error?: string, params?: Params) {
     if (!s) return;
     s.pc?.close();
     if (s === this.mine) {
@@ -123,16 +124,16 @@ export class Screens {
       this.theirs = undefined;
       this.set({ watching: undefined, video: undefined });
     }
-    if (error) this.deps.failed(error);
+    if (error) this.deps.failed(error, params);
   }
 
   /** Takes the socket's frames: a screen's offer, and its end. One about a screen since replaced is ignored. */
   receive = (f: Frame) => {
     if (f.t !== "screen.offer" && f.t !== "screen.end") return;
-    const d = f.d as { n: number; sdp: string; code?: string };
+    const d = f.d as { n: number; sdp: string; code?: string; params?: Params };
     const s = [this.mine, this.theirs].find((x) => x?.n === d.n);
     if (!s) return;
-    if (f.t === "screen.end") this.end(s, d.code);
+    if (f.t === "screen.end") this.end(s, d.code, d.params);
     else void this.answer(s, d.sdp);
   };
 

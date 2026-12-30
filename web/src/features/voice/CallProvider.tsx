@@ -26,7 +26,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         send: (type, d) => socket?.send(type, d),
         display,
         peer: () => new RTCPeerConnection(),
-        failed: (code) => toast.error(code === "no_screen" ? t("screen.noScreen") : errorMessage(new ApiError(0, t("errors.generic"), code))),
+        failed: (code, params) => toast.error(code === "no_screen" ? t("screen.noScreen") : errorMessage(new ApiError(0, t("errors.generic"), code, params))),
       }),
   );
   const [call] = useState(

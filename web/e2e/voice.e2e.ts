@@ -284,6 +284,19 @@ test.describe("voice", () => {
     await expect(bar(page)).toHaveCount(0);
   });
 
+  test("a call refused for too many tries says how long to wait", async ({ page, account: _, bo }) => {
+    await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        if (JSON.parse(String(m)).t === "voice.join") ws.send(JSON.stringify({ t: "voice.end", d: { code: "rate_limited", params: { retry_after: 7 } } }));
+        else server.send(m);
+      });
+    });
+    await lounge(page, bo);
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await expect(page.getByRole("alert")).toContainText("Too many tries. Wait 7 seconds and try again.");
+  });
+
   // The network or the socket down shows at once, not once the call has given up on it, and goes when it is back.
   test("a call whose connection drops says so until it is back", async ({ page, context, account: _, bo }) => {
     let drop = () => Promise.resolve();

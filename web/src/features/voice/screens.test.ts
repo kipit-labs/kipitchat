@@ -30,7 +30,7 @@ function setup(display?: () => Promise<MediaStream>) {
   const stream = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
   const peers: FakePeer[] = [];
   const sent: [string, unknown][] = [];
-  const failed: string[] = [];
+  const failed: unknown[] = [];
   const screens = new Screens({
     send: (t, d) => sent.push([t, d]),
     display: display ?? (async () => stream),
@@ -38,7 +38,7 @@ function setup(display?: () => Promise<MediaStream>) {
       peers.push(new FakePeer());
       return peers.at(-1) as unknown as RTCPeerConnection;
     },
-    failed: (code) => failed.push(code),
+    failed: (code, params) => failed.push(params ? { code, params } : code),
   });
   return { screens, track, peers, sent, failed };
 }
@@ -94,6 +94,9 @@ describe("Screens", () => {
     screens.unwatch();
     expect(sent.at(-1)).toEqual(["screen.stop", { n: 4 }]);
     expect(failed).toHaveLength(1);
+    screens.watch("bo");
+    screens.receive({ t: "screen.end", d: { n: 5, code: "rate_limited", params: { retry_after: 7 } } });
+    expect(failed.at(-1)).toEqual({ code: "rate_limited", params: { retry_after: 7 } });
   });
 
   it("says why the screen can't be shared, but not to who changed their mind", async () => {
