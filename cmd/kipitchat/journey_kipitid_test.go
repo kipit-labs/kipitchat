@@ -35,6 +35,10 @@ func connectTo(t *testing.T, k *clienttest.Kipitid, app *testApp) *world {
 	if app.sync == nil {
 		t.Fatal("not connected")
 	}
+	// The app's own first sync, under way since it started: who signs in meanwhile may be signed out (kipitid#172).
+	if err := app.sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	k.PokeURL = app.url + kipitid.PokePath
 	return &world{t: t, k: k, app: app}
 }
