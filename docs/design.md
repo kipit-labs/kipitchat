@@ -528,7 +528,7 @@ the community's, fewer for a private channel, or the two people of a private con
 | `member.remove` | to members, and the one removed | someone kicked, banned or leaving; an account going (`erased`: its messages went too), told to its friends and the people it has a conversation with too, `community_id` `""` | `{community_id, user_id, erased?}` |
 | `read` | to you | your sockets, after a read on any of them | your unread in the channel, as `GET /api/unreads` lists it |
 | `friends` | to you | your sockets, when a friendship of yours is asked, accepted or gone, or you block or unblock someone, here or in another app: fetch them again. The one blocked gets it only when a friendship or request of theirs ends, as when unfriended | `{}` |
-| `channels` | to you | your sockets, when you are added to a private channel or taken out, your role changes, or a channel of yours is deleted: fetch your communities' channels again | `{}` |
+| `channels` | to you | your sockets, when a channel you are in is added, renamed, moved or deleted, you are added to a private one or taken out, or your role changes: fetch your communities' channels again. Who isn't in a private channel gets nothing of it, not even that it moved | `{}` |
 | `mention` | to you | your sockets, when a message after your last read mentions you (`on`) or stops to (an edit, a delete) | `{community_id, channel_id, message_id, on}` |
 | `focus` | to the server | a socket's tab shows a text channel while visible (`""` for none): no push of that channel to you meanwhile; sent again after a reconnect | `{channel_id}`, at most 64 characters; 10 a second per socket, past that dropped |
 | `voice.join` | to the server | a member, for a voice channel of theirs, or one of two friends, for their conversation (calling the other when no one is in it): the socket's call (one per socket; joining another channel moves it) | `{channel_id}` |
@@ -553,7 +553,7 @@ the community's, fewer for a private channel, or the two people of a private con
 No voice frame names a peer: the socket is the call, so a socket can't answer, mute or leave for another, nor for
 another's screen. Voice and screen frames count 50 a second per socket, past that dropped (`voice.leave` and `screen.stop` never are).
 
-Coming: `community.*`, and channels made, renamed or moved. A socket
+Coming: `community.*`. A socket
 closes with `4001` when its session ends (signed out, banned, deleted), `1001` when it misses a heartbeat, `1009` on a
 frame over 4 KiB (an answer over 32 KiB); one 64 events behind is cut. The client reconnects with backoff (1 s doubling to 30 s, jittered),
 except after `4001`, and catches up over HTTP on `hello`.

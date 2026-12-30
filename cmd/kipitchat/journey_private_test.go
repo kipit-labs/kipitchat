@@ -149,6 +149,76 @@ func TestJourneyPrivateChannelEvents(t *testing.T) {
 	nothingFrom(t, p.member, member, "member")
 }
 
+// A channel added, renamed, moved or deleted reaches the open apps of those who see it: they are told to fetch their
+// channels again. Someone not in a private one hears nothing of it, not even that it moved.
+func TestJourneyChannelsLive(t *testing.T) {
+	t.Parallel()
+	p := newPeople(t)
+	owner, member, outsider := p.owner.socket(), p.member.socket(), p.outsider.socket()
+	first := general(t, p.owner, p.id)
+	told := func(ss ...*socket) {
+		t.Helper()
+		for _, s := range ss {
+			s.expect(ws.Channels, nil)
+		}
+	}
+	create := func(name string, private bool) string {
+		t.Helper()
+		var ch struct{ ID string }
+		want(t, "create "+name, p.admin.do("POST", "/api/channels", map[string]any{"community_id": p.id, "kind": "text", "name": name, "private": private}, &ch),
+			http.StatusCreated)
+		return ch.ID
+	}
+	rename := func(id string) {
+		t.Helper()
+		want(t, "rename", p.admin.do("PATCH", "/api/channels/"+id, map[string]string{"name": "renamed"}, nil), http.StatusOK)
+	}
+	order := func(ids ...string) {
+		t.Helper()
+		want(t, "order", p.admin.do("PUT", "/api/communities/"+p.id+"/channels/order", map[string][]string{"ids": ids}, nil), http.StatusOK)
+	}
+	remove := func(id string) {
+		t.Helper()
+		want(t, "delete", p.admin.do("DELETE", "/api/channels/"+id, nil, nil), http.StatusNoContent)
+	}
+
+	open := create("open", false)
+	told(owner, member)
+	rename(open)
+	told(owner, member)
+	order(open, first)
+	told(owner, member)
+
+	// The member hears of none of these: their next frame is of the open channel's end.
+	den, attic := create("den", true), create("attic", true)
+	told(owner, owner)
+	rename(den)
+	told(owner)
+	order(den, open, attic, first)
+	told(owner)
+	remove(attic)
+	told(owner)
+	remove(open)
+	told(owner, member)
+	nothingFrom(t, p.member, member, "member")
+
+	// In it, they do.
+	want(t, "add", p.admin.do("PUT", "/api/channels/"+den+"/members/"+p.memberID, nil, nil), http.StatusNoContent)
+	told(member)
+	rename(den)
+	told(owner, member)
+	order(first, den)
+	told(owner, member)
+	remove(den)
+	told(owner, member)
+
+	want(t, "refused", p.member.do("PATCH", "/api/channels/"+first, map[string]string{"name": "x"}, nil), http.StatusForbidden, "not_allowed")
+	want(t, "refused", p.admin.do("PUT", "/api/communities/"+p.id+"/channels/order", map[string][]string{"ids": {}}, nil), http.StatusBadRequest, "invalid_channel_order")
+	for who, s := range map[*client]*socket{p.owner: owner, p.member: member, p.outsider: outsider} {
+		nothingFrom(t, who, s, "someone")
+	}
+}
+
 // A private voice channel: someone kept out neither joins it nor sees who is in it; taken out, or no longer an admin,
 // their call ends at once.
 func TestJourneyPrivateVoice(t *testing.T) {

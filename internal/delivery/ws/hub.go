@@ -33,7 +33,7 @@ const (
 	Mention = "mention"
 	// Friends tells both people of a friendship that it changed: asked, accepted or gone.
 	Friends = "friends"
-	// Channels tells a person that the channels they are in changed: fetch them again.
+	// Channels tells a person that the channels they are in changed, one of them or which they are: fetch them again.
 	Channels = "channels"
 	Error    = "error"
 

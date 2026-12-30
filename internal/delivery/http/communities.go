@@ -152,7 +152,16 @@ func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
 	mux.HandleFunc("PUT /api/communities/{id}/channels/order", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ IDs []string }
 		if a.decode(w, r, &in) {
-			out, err := ch.Order(r.Context(), a.me(r), r.PathValue("id"), in.IDs)
+			me, id := a.me(r), r.PathValue("id")
+			sees, err := ch.OrderShowsTo(r.Context(), me, id, in.IDs)
+			if err != nil {
+				a.fail(w, err)
+				return
+			}
+			out, err := ch.Order(r.Context(), me, id, in.IDs)
+			if err == nil {
+				a.fetchChannels(sees)
+			}
 			a.reply(w, http.StatusOK, out, err)
 		}
 	})
@@ -165,6 +174,9 @@ func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
 		}
 		if a.decode(w, r, &in) {
 			out, err := ch.Create(r.Context(), a.me(r), in.CommunityID, in.Kind, in.Name, in.Private)
+			if err == nil {
+				a.tellChannel(r, out.ID)
+			}
 			a.reply(w, http.StatusCreated, out, err)
 		}
 	})
@@ -172,6 +184,9 @@ func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
 		var in struct{ Name string }
 		if a.decode(w, r, &in) {
 			out, err := ch.Rename(r.Context(), a.me(r), r.PathValue("id"), in.Name)
+			if err == nil {
+				a.tellChannel(r, out.ID)
+			}
 			a.reply(w, http.StatusOK, out, err)
 		}
 	})
@@ -183,9 +198,7 @@ func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
 		}
 		if err == nil {
 			a.voice.DropChannel(id)
-			for _, user := range in {
-				a.hub.ToUser(user, ws.Channels, struct{}{})
-			}
+			a.fetchChannels(in)
 		}
 		a.reply(w, http.StatusNoContent, nil, err)
 	})
@@ -210,7 +223,19 @@ func (a *API) mountCommunities(mux *http.ServeMux, s Services) {
 // channelsChanged ends the user's call in a channel they are no longer in, and has their app fetch their channels again.
 func (a *API) channelsChanged(r *http.Request, user string) {
 	a.voice.DropBarred(context.WithoutCancel(r.Context()), user)
-	a.hub.ToUser(user, ws.Channels, struct{}{})
+	a.fetchChannels([]string{user})
+}
+
+// tellChannel has the apps of those in the channel fetch their channels again.
+func (a *API) tellChannel(r *http.Request, id string) {
+	a.hub.Publish(context.WithoutCancel(r.Context()), id, ws.Channels, struct{}{}, "")
+}
+
+// fetchChannels has the users' apps fetch their channels again.
+func (a *API) fetchChannels(users []string) {
+	for _, u := range users {
+		a.hub.ToUser(u, ws.Channels, struct{}{})
+	}
 }
 
 // me is the signed-in user's id: Protect let only them through to these routes.

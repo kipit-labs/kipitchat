@@ -4,6 +4,7 @@ package channels
 
 import (
 	"context"
+	"slices"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
@@ -100,6 +101,41 @@ func (s *Service) Order(ctx context.Context, me, communityID string, ids []strin
 		return nil, err
 	}
 	return s.repo.Channels(ctx, me, communityID)
+}
+
+// OrderShowsTo are the people whose own channels the order of ids moves, asked before Order: who isn't in a private
+// channel isn't told that it moved.
+func (s *Service) OrderShowsTo(ctx context.Context, me, communityID string, ids []string) ([]string, error) {
+	if err := s.manager(ctx, me, communityID); err != nil {
+		return nil, err
+	}
+	chs, err := s.repo.Channels(ctx, me, communityID) // all of them: me manages them
+	if err != nil {
+		return nil, err
+	}
+	var before []string
+	in := map[string]map[string]bool{} // who is in each private channel
+	for _, c := range chs {
+		before = append(before, c.ID)
+		if c.Private {
+			people, err := s.communities.Audience(ctx, c.ID)
+			if err != nil {
+				return nil, err
+			}
+			in[c.ID] = map[string]bool{}
+			for _, u := range people {
+				in[c.ID][u] = true
+			}
+		}
+	}
+	everyone, err := s.communities.Audience(ctx, communityID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(everyone, func(user string) bool {
+		hidden := func(id string) bool { return in[id] != nil && !in[id][user] }
+		return slices.Equal(slices.DeleteFunc(slices.Clone(before), hidden), slices.DeleteFunc(slices.Clone(ids), hidden))
+	}), nil
 }
 
 // Members are who is in the channel, for those in it.
