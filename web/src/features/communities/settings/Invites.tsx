@@ -57,7 +57,7 @@ export function InviteSettings({ community: c }: { community: CommunityWithChann
           onValueChange={setMax}
           options={uses.map((u) => ({ value: String(u), label: u ? String(u) : t("invites.noLimit") }))}
         />
-        <Button type="submit" loading={create.isPending} className="sm:h-full">
+        <Button type="submit" size="field" loading={create.isPending}>
           {t("invites.create")}
         </Button>
       </form>

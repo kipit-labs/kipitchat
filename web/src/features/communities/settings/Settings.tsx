@@ -89,7 +89,7 @@ function General({ community: c }: { community: CommunityWithChannels }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Button type="submit" loading={rename.isPending}>
+        <Button type="submit" size="field" loading={rename.isPending}>
           {t("common.save")}
         </Button>
       </form>

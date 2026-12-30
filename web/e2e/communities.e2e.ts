@@ -118,6 +118,20 @@ test("an owner creates a community and arranges its channels", async ({ page, ac
   await expect(page.getByRole("link", { name: "Book club" })).toHaveCount(0);
 });
 
+// Save and Create are as tall as the fields they go with, and in line with them where there is room beside.
+test("a form's button lines up with its fields", async ({ page, account: _, phone }) => {
+  await createCommunity(page, "Book club");
+  await openSettings(page);
+  for (const [button, field] of [
+    [page.getByRole("button", { name: "Save" }), page.getByRole("textbox", { name: "Name" })],
+    [page.getByRole("button", { name: "Create invite link" }), page.getByRole("combobox", { name: "Expires after" })],
+  ]) {
+    const [b, f] = [(await button.boundingBox())!, (await field.boundingBox())!];
+    expect(b.height).toBeCloseTo(f.height, 0);
+    if (!phone) expect(b.y).toBeCloseTo(f.y, 0);
+  }
+});
+
 // From 768px a community opens on the channel last open in it on this device, else its first text one; phones show its
 // channels. The address is replaced, so Back leaves the community.
 test("a community opens where you left it", async ({ page, account, phone }) => {
