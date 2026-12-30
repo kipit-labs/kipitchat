@@ -198,6 +198,9 @@ minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries noth
 - **Blocks:** the same in every app, both ways, once both people are linked to kipitid. On a server without kipitid, or
   with an account not linked to it, they are kept here, and go to kipitid with the friendships once linked. This needs
   kipitid 0.10.0; an older one knows neither blocks nor pictures, and blocking someone linked to it fails.
+- **Theme:** kipitchat can wear kipitid's (0.12.0 or later). "Use this server's theme" on kipitchat, in Admin › Apps at
+  kipitid, gives it the colours, corners, font and density set there, within 5 minutes and at the next page load. Off,
+  or alone, it has its own.
 
 Every person of kipitid's world is a user here, with no email until they sign in; they don't count as members.
 Deleting your account in kipitchat while linked to kipitid only leaves kipitchat: you stay a person of kipitid's world,
@@ -286,7 +289,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 |---|---|---|---|
 | GET | `/` | none | The home page, or the app for the signed-in; `?lang=en` or `fr` keeps that language and comes back. |
 | GET | `/api/health` | none | 204 when up. |
-| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, and `gifs?`, true when the GIF picker is on, `max_file?`, the largest file taken in bytes, left out when none is, and `screens?`, whether a screen may be shared in a call. |
+| GET | `/api/auth/state` | none | The accounts module's state (`setupRequired`, `registrationOpen`, `emailEnabled`, `passkeys`, `localOff`, `user?`, `adminAccess?`, `mfa?`…) with `oidc?`, the provider's issuer URL, `account?`, its account page when it is kipitid, `theme?`, the look kipitid's admin has the app take, `gifs?`, true when the GIF picker is on, `max_file?`, the largest file taken in bytes, left out when none is, and `screens?`, whether a screen may be shared in a call. |
 | | `/api/auth/…`, `/api/me/…`, `/api/invites/…`, `/api/admin/users…`, `/api/admin/invites…`, `/api/admin/groups`, `/api/admin/audit` | | The accounts module's routes (`accountshttp`, see its `routes.go`): setup, sign-in, sign-up and its email check, resets, recovery, changing the email, second factors, passkeys, sessions, invites, members, bans, the audit log. |
 | POST | `/api/auth/logout` | none | Ends the session: `204`, or `200` `{redirect}` for a session signed in at the provider, where the page sends the browser to sign out there too. |
 | GET | `/api/auth/oidc/start` | none | `?next=/page`: sends the browser to the provider to sign in. |

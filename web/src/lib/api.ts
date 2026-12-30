@@ -1,4 +1,5 @@
 import type { Account, AuthState as AccountsState } from "@kipit-labs/accounts";
+import type { AppTheme } from "@kipit-labs/kipitidy/app-theme";
 
 export { isAdmin } from "@kipit-labs/accounts";
 
@@ -43,7 +44,7 @@ export type User = Account & { picture?: string; avatarId?: string };
 /** The accounts module's state; oidc is the provider's issuer, when there is one, account its account page when it is
  * kipitid, friends whether they are on, gifs whether the GIF picker is, max_file how large a file may be, none for no files, and screens
  * whether a screen may be shared in a call. */
-export type AuthState = AccountsState<User> & { oidc?: string; account?: string; friends?: boolean; gifs?: boolean; max_file?: number; screens?: boolean };
+export type AuthState = AccountsState<User> & { oidc?: string; account?: string; friends?: boolean; gifs?: boolean; max_file?: number; screens?: boolean; /** The look kipitid's admin has the app take, unset for its own. */ theme?: AppTheme };
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),

@@ -65,6 +65,8 @@ type Services struct {
 	FriendsOn bool
 	// Picture is a person's picture, from kipitid; nil when not connected to it.
 	Picture func(ctx context.Context, id, version string) ([]byte, error)
+	// Theme is the look to take from kipitid, zero for the app's own: nil when not connected to it.
+	Theme func() client.Theme
 	// Web is the built web app (web.Dist): the home page and the app's index.html, one of which is served at /.
 	Web fs.FS
 }
@@ -77,6 +79,7 @@ type API struct {
 	oidc    *client.Client       // nil: no provider
 	friends bool                 // whether there are any
 	kipitid bool                 // connected to it
+	theme   func() client.Theme  // nil: not connected to kipitid
 	hub     *ws.Hub
 	voice   *voice.Service
 	gifs    *gifs.Service
@@ -85,7 +88,7 @@ type API struct {
 }
 
 func New(s Services, cfg config.Config, log *slog.Logger) *API {
-	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.FriendsOn, kipitid: s.Poke != nil, hub: s.Hub, voice: s.Voice, gifs: s.GIFs, maxFile: s.Messages.MaxFile()}
+	a := &API{cfg: cfg, log: log, limiter: accountshttp.NewLimiter(10, 15*time.Minute), friends: s.FriendsOn, kipitid: s.Poke != nil, theme: s.Theme, hub: s.Hub, voice: s.Voice, gifs: s.GIFs, maxFile: s.Messages.MaxFile()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if cfg.OIDCIssuer != "" {

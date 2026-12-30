@@ -55,13 +55,18 @@ func (a *API) state(_ context.Context, st accounts.State[domain.User]) any {
 		accounts.State[domain.User]
 		OIDC    string `json:"oidc,omitempty"`
 		Account string `json:"account,omitempty"`
-		Friends bool   `json:"friends,omitempty"`
-		GIFs    bool   `json:"gifs,omitempty"`
-		MaxFile int64  `json:"max_file,omitempty"`
-		Screens bool   `json:"screens,omitempty"`
+		// Theme is the look kipitid's admin has the app take, left out for its own.
+		Theme   client.Theme `json:"theme,omitzero"`
+		Friends bool         `json:"friends,omitempty"`
+		GIFs    bool         `json:"gifs,omitempty"`
+		MaxFile int64        `json:"max_file,omitempty"`
+		Screens bool         `json:"screens,omitempty"`
 	}{State: st, OIDC: a.cfg.OIDCIssuer, Friends: a.friends, GIFs: a.gifs.On(), MaxFile: a.maxFile, Screens: a.cfg.MaxScreens > 0}
 	if a.kipitid {
 		out.Account = strings.TrimSuffix(a.cfg.OIDCIssuer, "/") + "/account?" + url.Values{"from": {a.cfg.OIDCClientID}}.Encode()
+	}
+	if a.theme != nil {
+		out.Theme = a.theme()
 	}
 	return out
 }
