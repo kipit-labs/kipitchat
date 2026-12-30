@@ -134,6 +134,16 @@ test("a community opens its channel at the first new message", async ({ page, ac
   }
 });
 
+test("the button back to the newest fits the smallest phone, in French", async ({ page, account: _ }) => {
+  const { id, general } = await joinArchive(page);
+  const [oldest] = await (await page.request.get(`/api/channels/${general}/messages`)).json();
+  expect((await page.request.put(`/api/channels/${general}/read`, { data: { last_read_id: oldest.id } })).ok(), "read").toBeTruthy();
+  expect((await page.request.patch("/api/me", { data: { language: "fr" } })).ok(), "French").toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/c/${id}/${general}`);
+  await expect(page.getByRole("button", { name: /derniers messages.*\d+\+? nouveaux\)$/i })).toBeInViewport({ ratio: 1 });
+});
+
 // Further back than what loads at once, the line stays before the same message while older and newer ones load around.
 test("a channel opens at its first new message, however many came", async ({ page, account: _ }) => {
   const { id, general } = await joinArchive(page);
