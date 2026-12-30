@@ -274,6 +274,12 @@
     "members_other": "{{count}} members",
     "join": "Join community"
   },
+  "theme": {
+    "title": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
   "me": {
     "owned": "When your account goes, the communities you own pass to their oldest admin or member."
   },
