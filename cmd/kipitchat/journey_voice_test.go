@@ -156,7 +156,9 @@ func TestJourneyVoice(t *testing.T) {
 	}
 
 	watcher := bo.socket() // Bo's other tab, not in the call
-	a, b := call(t, ana, lounge), call(t, bo, lounge)
+	a := call(t, ana, lounge)
+	a.until(t, ws.VoiceState) // in before Bo: the list below is in the order they joined
+	b := call(t, bo, lounge)
 	a.Talk(true)
 	b.Talk(false)
 	b.heard(t, a.id, 20)
