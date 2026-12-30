@@ -1,6 +1,7 @@
 import { AccountPage } from "@kipit-labs/accounts";
 import { useTranslation } from "react-i18next";
 import { Section } from "@kipit-labs/kipitidy/section";
+import { ThemeSelect } from "@kipit-labs/kipitidy/theme-select";
 import { BlockedList } from "@kipit-labs/social";
 
 import { useFriendsOn } from "@/lib/auth";
@@ -9,7 +10,7 @@ import { MicrophonePanel } from "@/features/voice/MicrophonePanel";
 
 import { Notifications } from "./Notifications";
 
-/** The account: profile and language, password, passkeys and second factors, notifications and microphone on this device, sessions,
+/** The account: profile, language and theme, password, passkeys and second factors, notifications and microphone on this device, sessions,
  * sign-out, deletion, and what becomes of the communities one owns. */
 export function Me() {
   const { t } = useTranslation();
@@ -17,6 +18,13 @@ export function Me() {
   return (
     <Page>
       <AccountPage
+        // As the accounts' Setting, which would be a second group of the same name around the choice's own.
+        profile={
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-sm font-medium">{t("theme.title")}</p>
+            <ThemeSelect labels={{ theme: t("theme.title"), light: t("theme.light"), dark: t("theme.dark"), system: t("theme.system") }} />
+          </div>
+        }
         aside={
           <>
             <Notifications />

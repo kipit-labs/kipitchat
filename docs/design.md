@@ -86,8 +86,10 @@ Two layouts from one app, chosen by width.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
   what the server takes as talking, and hearing yourself. The switch of the app's sounds is there too.
-- **Me** — profile, notifications on this device (what pushes is set from each community's and channel's bell), sessions,
-  passkeys, language, theme, delete account. Shared with kipitfit where kipitidy has the pieces.
+- **Me** — profile, theme (light, dark or the device's), notifications on this device (what pushes is set from each
+  community's and channel's bell), sessions, passkeys, language, delete account. Shared with kipitfit where kipitidy has
+  the pieces. The theme is kept on the device, and set before the first paint by the one inline script of `index.html`,
+  which the CSP allows by its hash. The home page of the signed out follows the device's.
 
 ## Features in v1, and what waits
 

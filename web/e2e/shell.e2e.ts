@@ -166,7 +166,7 @@ test("pages fit the screen", async ({ page, account: _ }) => {
 });
 
 // The UI speaks the account's language: French, picked on the account page, follows it.
-test("the app speaks French", async ({ page, account: _ }) => {
+test("the app speaks French", async ({ page, account: _, phone }) => {
   await page.goto("/settings");
   await page.getByRole("group", { name: "Language" }).getByRole("radio", { name: "Français" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeVisible();
@@ -175,11 +175,69 @@ test("the app speaks French", async ({ page, account: _ }) => {
   await page.getByRole("link", { name: "Réglages" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeFocused();
   await expect(page).toHaveTitle("Réglages · kipitchat");
+  const theme = page.getByRole("radiogroup", { name: "Thème" });
+  await expect(theme.getByRole("radio")).toHaveText(["Clair", "Sombre", "Système"]);
+  // Its words are longer than in English: it ends with its card's other settings, however narrow the phone.
+  if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  const right = async (of: typeof theme) => (({ x, width }) => x + width)((await of.boundingBox())!);
+  expect(await right(theme)).toBeLessThanOrEqual((await right(page.getByRole("group", { name: "Langue" }))) + 0.5);
   // The kit's sheets are named in French too.
   await page.goto("/");
   await page.getByRole("button", { name: "Créer une communauté" }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+// Light, dark or the device's, kept on this device. The theme is there before the app runs, so no page flashes the other
+// one, and the browser's own bars take its colour.
+test("the theme chosen on the account page is there from the first paint", async ({ page, account: _ }) => {
+  type Look = { theme: string; scheme: string; bars?: string };
+  await page.addInitScript(() => {
+    const w = window as unknown as { look: () => Look; first?: Look };
+    w.look = () => ({
+      theme: document.documentElement.className,
+      scheme: document.documentElement.style.colorScheme,
+      bars: [...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")].find((m) => !m.media || matchMedia(m.media).matches)?.content,
+    });
+    // The page is read down to where the app goes: none of its modules has run.
+    new MutationObserver((_, seen) => {
+      if (!document.getElementById("root")) return;
+      seen.disconnect();
+      w.first = w.look();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const look = () => page.evaluate(() => (window as unknown as { look: () => Look }).look());
+  const first = () => page.evaluate(() => (window as unknown as { first: Look }).first);
+  const dark = { theme: "dark", scheme: "dark", bars: "#0a0a0a" };
+  const light = { theme: "light", scheme: "light", bars: "#ffffff" };
+  const choose = (name: string) => page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name }).click();
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/settings");
+  await expect(page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" })).toBeChecked();
+  expect(await first()).toEqual(light);
+  const white = await background();
+
+  await choose("Dark");
+  await expect.poll(look).toEqual(dark);
+  expect(await background()).not.toBe(white);
+  await page.reload();
+  expect(await first(), "dark, on a light device").toEqual(dark);
+  await expect(page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" })).toBeChecked();
+  expect(await look()).toEqual(dark);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await choose("Light");
+  await expect.poll(look).toEqual(light);
+  await page.reload();
+  expect(await first(), "light, on a dark device").toEqual(light);
+
+  // The device's again: as it is now, and as it changes.
+  await choose("System");
+  await expect.poll(look).toEqual(dark);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(look).toEqual(light);
 });
 
 test("the rail shows the version", async ({ page, account: _ }) => {
