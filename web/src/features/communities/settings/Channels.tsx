@@ -161,7 +161,7 @@ function ChannelPeople({ community: c, channel }: { community: CommunityWithChan
           <Users />
         </Button>
       </ResponsiveSheetTrigger>
-      <ResponsiveSheetContent>
+      <ResponsiveSheetContent closeLabel={t("common.close")}>
         <ResponsiveSheetHeader>
           <ResponsiveSheetTitle>{label}</ResponsiveSheetTitle>
           <ResponsiveSheetDescription>{t("channels.peopleHint")}</ResponsiveSheetDescription>

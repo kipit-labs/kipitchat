@@ -8,7 +8,6 @@ import { Input } from "@kipit-labs/kipitidy/input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { ResponsiveSheet, ResponsiveSheetContent, ResponsiveSheetHeader, ResponsiveSheetTitle } from "@kipit-labs/kipitidy/responsive-sheet";
-import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { errorMessage } from "@/lib/errors";
 import { parse, plain } from "@/lib/markdown";
@@ -47,13 +46,12 @@ export function SearchMessages({
   const status = found.isSuccess && (messages.length ? t(found.hasNextPage ? "search.foundMore" : "search.found", { count: messages.length }) : t("search.none"));
   return (
     <>
-      <Tip content={t("search.open")}>
-        <Button ref={button} size="icon-sm" variant="ghost" aria-label={t("search.open")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          <Search />
-        </Button>
-      </Tip>
+      <Button ref={button} size="icon-sm" variant="ghost" aria-label={t("search.open")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Search />
+      </Button>
       <ResponsiveSheet open={open} onOpenChange={setOpen}>
         <ResponsiveSheetContent
+          closeLabel={t("common.close")}
           desktop="right"
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {

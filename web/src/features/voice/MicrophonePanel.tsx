@@ -166,7 +166,7 @@ export function MicrophoneButton({ size }: { size?: "sm" }) {
           <Settings2 />
         </Button>
       </ResponsiveSheetTrigger>
-      <ResponsiveSheetContent>
+      <ResponsiveSheetContent closeLabel={t("common.close")}>
         <ResponsiveSheetHeader>
           <ResponsiveSheetTitle>{t("microphone.title")}</ResponsiveSheetTitle>
         </ResponsiveSheetHeader>

@@ -96,13 +96,13 @@ export function RailLink({
   return (
     <div className="relative flex w-full justify-center">
       <Tip content={label} side="right">
-        <Button asChild size="icon-lg" variant="ghost" className="peer relative aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
+        <Button asChild size="icon-lg" variant="ghost" aria-label={name} className="peer relative aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
           {here === undefined ? (
-            <NavLink to={to} replace={replace} aria-label={name}>
+            <NavLink to={to} replace={replace}>
               {children}
             </NavLink>
           ) : (
-            <Link to={to} aria-label={name} aria-current={here ? "page" : undefined}>
+            <Link to={to} aria-current={here ? "page" : undefined}>
               {children}
             </Link>
           )}

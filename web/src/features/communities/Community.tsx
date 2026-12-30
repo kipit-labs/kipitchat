@@ -15,7 +15,6 @@ import {
   ResponsiveSheetHeader,
   ResponsiveSheetTitle,
 } from "@kipit-labs/kipitidy/responsive-sheet";
-import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
@@ -148,13 +147,11 @@ export function Community() {
               </InvitePeople>
             )}
             <CommunityNotify community={c} />
-            <Tip content={t("community.settings")}>
-              <Button asChild size="icon-sm" variant="ghost">
-                <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
-                  <Settings />
-                </Link>
-              </Button>
-            </Tip>
+            <Button asChild size="icon-sm" variant="ghost">
+              <Link to={`/c/${c.id}/settings`} aria-label={t("community.settings")}>
+                <Settings />
+              </Link>
+            </Button>
           </header>
           <nav aria-label={t("community.channels")} className="flex-1 space-y-4 overflow-y-auto p-2">
             <Channels title={t("community.textChannels")} community={c} kind="text" />
@@ -177,20 +174,18 @@ export function Community() {
             {channel?.private && <Private />}
             <SearchMessages key={c.id} room={c.id} name={c.name} path={(ch) => `/c/${c.id}/${ch}`} channel={(id) => c.channels.find((ch) => ch.id === id)?.name} />
             {channel?.kind === "text" && <ChannelNotify community={c} channel={channel} />}
-            <Tip content={t("home.members")}>
-              <Button
-                ref={toggle}
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("home.members")}
-                aria-controls={wide ? "members" : sheet ? "members-sheet" : undefined}
-                aria-expanded={wide ? members : sheet}
-                aria-haspopup={wide ? undefined : "dialog"}
-                onClick={() => (wide ? setMembers(!members) : setSheet(true))}
-              >
-                <Users />
-              </Button>
-            </Tip>
+            <Button
+              ref={toggle}
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("home.members")}
+              aria-controls={wide ? "members" : sheet ? "members-sheet" : undefined}
+              aria-expanded={wide ? members : sheet}
+              aria-haspopup={wide ? undefined : "dialog"}
+              onClick={() => (wide ? setMembers(!members) : setSheet(true))}
+            >
+              <Users />
+            </Button>
           </header>
           {channel?.kind === "text" ? (
             <CommunityText key={channel.id} community={c} channel={channel} />
@@ -233,6 +228,7 @@ export function Community() {
         </aside>
         <ResponsiveSheet open={sheet} onOpenChange={setSheet}>
           <ResponsiveSheetContent
+            closeLabel={t("common.close")}
             id="members-sheet"
             onCloseAutoFocus={(e) => {
               // Back to the button, which a tap doesn't focus (Safari).
@@ -263,11 +259,9 @@ function CommunityCards({ id, children }: { id: string; children: ReactNode }) {
 function InviteButton(props: ComponentProps<"button">) {
   const { t } = useTranslation();
   return (
-    <Tip content={t("invites.people")}>
-      <Button size="icon-sm" variant="ghost" aria-label={t("invites.people")} {...props}>
-        <UserPlus />
-      </Button>
-    </Tip>
+    <Button size="icon-sm" variant="ghost" aria-label={t("invites.people")} {...props}>
+      <UserPlus />
+    </Button>
   );
 }
 

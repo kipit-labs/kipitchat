@@ -53,7 +53,7 @@ export function NameDialog({
   return (
     <ResponsiveSheet open={open} onOpenChange={onOpenChange}>
       <ResponsiveSheetTrigger asChild>{trigger}</ResponsiveSheetTrigger>
-      <ResponsiveSheetContent>
+      <ResponsiveSheetContent closeLabel={t("common.close")}>
         <form
           className="contents"
           onSubmit={(e) => {

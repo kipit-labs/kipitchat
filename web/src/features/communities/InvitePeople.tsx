@@ -41,7 +41,7 @@ export function InvitePeople({ community: c, children }: { community: CommunityW
       }}
     >
       <ResponsiveSheetTrigger asChild>{children}</ResponsiveSheetTrigger>
-      <ResponsiveSheetContent>
+      <ResponsiveSheetContent closeLabel={t("common.close")}>
         <ResponsiveSheetHeader>
           <ResponsiveSheetTitle>{t("invites.people")}</ResponsiveSheetTitle>
           <ResponsiveSheetDescription>{t("invites.peopleDescription", { name: c.name })}</ResponsiveSheetDescription>
