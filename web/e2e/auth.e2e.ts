@@ -43,3 +43,20 @@ test("the admin pages are the admin's", async ({ page, account: _, admin }) => {
   await mainNav(admin).getByRole("link", { name: "Admin" }).click();
   await expect(admin.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
 });
+
+// Its words are longer than in English.
+test("the sign-in page's buttons hold their words on the smallest phone, in French", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Français" }).click();
+  await page.goto("/login");
+  for (const button of [page.getByRole("button", { name: /clé d'accès$/ }), page.getByRole("link", { name: /^Continuer avec localhost:\d+$/ })]) {
+    await expect(button).toBeVisible();
+    const room = await button.evaluate((el) => {
+      // The icon first; the words, in a box of their own when an ellipsis may end them, last.
+      const [box, first, last] = [el, el.firstElementChild!, el.lastElementChild!].map((e) => e.getBoundingClientRect());
+      return Math.min(first!.left - box!.left, box!.right - last!.right);
+    });
+    expect.soft(room, "between the words and the edge").toBeGreaterThanOrEqual(8);
+  }
+});
