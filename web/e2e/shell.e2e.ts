@@ -201,8 +201,11 @@ test("the rail and the channels show where you are and what is new", async ({ pa
       const link = box(li.querySelector("a")!);
       const drawn = [...li.querySelectorAll("*")].map(box).filter((b) => b.width && b.height);
       const marks = drawn.filter((b) => b.right <= link.left);
+      const [tile, count] = [...li.querySelectorAll("a > span")].map(box);
       return {
         cut: drawn.some((b) => b.left < clip.left || b.right > clip.right || b.top < clip.top || b.bottom > clip.bottom),
+        // The initials stand on the tile's middle, 14 px tall.
+        over: count ? tile.top + tile.height / 2 + 5 > count.top : false,
         mark: marks.length ? { width: marks[0].width, height: marks[0].height } : null,
         tile: getComputedStyle(li.querySelector("a > span")!).backgroundColor,
       };
@@ -213,7 +216,7 @@ test("the rail and the channels show where you are and what is new", async ({ pa
     await page.goto("/");
     await expect(list.getByRole("link", { name: "Orchard, 1 mention", exact: true })).toBeVisible();
     const unread = await row("Orchard, 1 mention");
-    expect(unread, "its count and its mark, whole").toMatchObject({ cut: false, mark: { width: 4, height: 8 } });
+    expect(unread, "its count and its mark, whole, the count under its initials").toMatchObject({ cut: false, over: false, mark: { width: 4, height: 8 } });
     expect((await row("Quiet club")).mark).toBeNull();
 
     await list.getByRole("link", { name: "Quiet club", exact: true }).click();
