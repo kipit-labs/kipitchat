@@ -227,7 +227,7 @@ function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump: () => v
       ) : (
         <>
           <PersonAvatar person={{ id: r.author_id || "deleted", name }} src={pictureSrc(r.author_id, r.author_picture)} aria-hidden className="size-4" />
-          <span aria-hidden className="shrink-0 font-semibold text-foreground/80">
+          <span aria-hidden className="max-w-1/2 shrink-0 truncate font-semibold text-foreground/80">
             {name}
           </span>
           <span aria-hidden className="truncate">
