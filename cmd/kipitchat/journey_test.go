@@ -33,6 +33,7 @@ type testApp struct {
 	// wait returns once the emails under way are sent.
 	wait func()
 	st   *sqlite.Store
+	db   string // the database's file, "" once restarted
 	// sync pulls kipitid's changes now, nil when not connected to it.
 	sync func(context.Context) error
 	// pushes are the pushes sent, instead of reaching push services.
@@ -88,12 +89,15 @@ func newTestApp(t *testing.T) *testApp {
 // newTestAppWith is newTestApp with set changing the config.
 func newTestAppWith(t *testing.T, set func(*config.Config)) *testApp {
 	t.Helper()
-	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "kipitchat.db"))
+	path := filepath.Join(t.TempDir(), "kipitchat.db")
+	st, err := sqlite.Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	return serveStore(t, st, t.TempDir(), set)
+	a := serveStore(t, st, t.TempDir(), set)
+	a.db = path
+	return a
 }
 
 // restarted serves a's database again, with set changing the config.

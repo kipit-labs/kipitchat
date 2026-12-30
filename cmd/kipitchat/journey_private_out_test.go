@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -162,6 +163,45 @@ func TestJourneySavedAsTakenOut(t *testing.T) {
 	if ms := history(t, p.owner, den, ""); len(ms) != 1 || ms[0].Body != "last words @Owner" {
 		t.Errorf("the channel reads %+v", ms)
 	}
+}
+
+// Taken out as their message or edit is saved, the author is answered as anyone kept out, not with what was written since
+// in the message they reply to; the channel is told of theirs. A trigger does both on the last write, the mention.
+func TestJourneyAnswerAsTakenOut(t *testing.T) {
+	t.Parallel()
+	p := newPeople(t)
+	den := privateChannel(t, p.owner, p.id, "text")
+	quoted := say(t, p.owner, den, "nothing yet", "")
+	p.put(t, den, p.memberID, true)
+	db, err := sql.Open("sqlite", p.app.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER out AFTER INSERT ON mentions BEGIN
+		DELETE FROM channel_people WHERE channel_id = NEW.channel_id AND user_id = (SELECT author_id FROM messages WHERE id = NEW.message_id);
+		UPDATE messages SET body = 'SECRET since' WHERE id = (SELECT reply_to FROM messages WHERE id = NEW.message_id); END`); err != nil {
+		t.Fatal(err)
+	}
+	in := "/api/channels/" + den + "/messages"
+	keptOut := func(what string, r response, body string) {
+		t.Helper()
+		if r.status != http.StatusNotFound || strings.Contains(r.String(), "SECRET") {
+			t.Errorf("%s, taken out, answered %d %s", what, r.status, r)
+		}
+		if ms := history(t, p.owner, den, ""); ms[len(ms)-1].Body != body {
+			t.Errorf("%s: the channel reads %+v", what, ms)
+		}
+	}
+	keptOut("sent", p.member.do("POST", in, map[string]string{"nonce": "n", "body": "@Owner", "reply_to": quoted.ID}, nil), "@Owner")
+
+	p.put(t, den, p.memberID, true)
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM mentions"); err != nil { // for the edit to write it again
+		t.Fatal(err)
+	}
+	ms := history(t, p.owner, den, "")
+	mine := ms[len(ms)-1]
+	keptOut("edited", p.member.do("PATCH", in+"/"+mine.ID, map[string]string{"body": "@Owner again"}, nil), "@Owner again")
 }
 
 // An edit takes its link away just as its author is taken out: the link's preview goes too.

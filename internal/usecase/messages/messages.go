@@ -217,6 +217,13 @@ func (s *Service) saved(ctx context.Context, channelID, id string) (domain.Messa
 	return s.repo.SavedMessage(context.WithoutCancel(ctx), channelID, id)
 }
 
+// MayAnswer is nil when me is in the channel still, so may be answered with what Send or Edit gave to tell it. Asked
+// once that was read, it covers all of it: the message replied to and the reactions may be newer than my way out.
+func (s *Service) MayAnswer(ctx context.Context, me, channelID string) error {
+	_, _, err := s.channel(ctx, me, channelID)
+	return err
+}
+
 // message is the message id of the channel, not deleted, and me in its community.
 func (s *Service) message(ctx context.Context, me, channelID, id string) (domain.Message, domain.Member, error) {
 	_, member, err := s.channel(ctx, me, channelID)
