@@ -32,7 +32,7 @@ export function MentionList({ id, found, active, setActive, pick }: Pick<ReturnT
               onClick={() => pick(p)}
               className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground pointer-coarse:min-h-11"
             >
-              <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-6" />
+              <PersonAvatar person={{ id: p.user_id, name: p.name, avatarId: p.avatar_id }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-6" />
               <span className="truncate">{p.name}</span>
             </li>
           ))}

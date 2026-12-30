@@ -32,6 +32,7 @@ type userRow struct {
 	SessionsRevokedAt *time.Time
 	KipitidBanned     bool
 	Picture           string
+	AvatarID          string     `bun:"avatar_id"`
 	MFA               bool       `bun:"mfa,scanonly"`
 	LastSignInAt      *time.Time `bun:"last_sign_in_at,scanonly"`
 	Groups            []groupRow `bun:"rel:has-many,join:id=user_id"`
@@ -47,7 +48,7 @@ type groupRow struct {
 func newUserRow(u domain.User) userRow {
 	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, Username: u.Username,
 		PasswordHash: u.PasswordHash, Language: u.Language, BannedAt: tsp(u.BannedAt), BanReason: u.BanReason, CreatedAt: u.CreatedAt,
-		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed, SessionsRevokedAt: tsp(u.SessionsRevokedAt), KipitidBanned: u.KipitidBanned, Picture: u.Picture}
+		TOTPSecret: u.TOTPSecret, LinkOwed: u.LinkOwed, SessionsRevokedAt: tsp(u.SessionsRevokedAt), KipitidBanned: u.KipitidBanned, Picture: u.Picture, AvatarID: u.AvatarID}
 }
 
 // domain lists groups as an empty list rather than nil, for the JSON.
@@ -59,7 +60,7 @@ func (r userRow) domain() domain.User {
 	return domain.User{Account: accounts.Account{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name,
 		Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups, Language: r.Language, BannedAt: r.BannedAt,
 		BanReason: r.BanReason, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA, LastSignInAt: r.LastSignInAt,
-		LinkOwed: r.LinkOwed}, SessionsRevokedAt: r.SessionsRevokedAt, KipitidBanned: r.KipitidBanned, Picture: r.Picture}
+		LinkOwed: r.LinkOwed}, SessionsRevokedAt: r.SessionsRevokedAt, KipitidBanned: r.KipitidBanned, Picture: r.Picture, AvatarID: r.AvatarID}
 }
 
 type sessionRow struct {
@@ -206,15 +207,16 @@ type memberRow struct {
 	Role        string
 	JoinedAt    time.Time
 	// Notify is what the community pushes them; written alone (SetCommunityNotify), its default when they join.
-	Notify  string `bun:"notify,scanonly"`
-	Name    string `bun:"name,scanonly"`
-	Picture string `bun:"picture,scanonly"`
+	Notify   string `bun:"notify,scanonly"`
+	Name     string `bun:"name,scanonly"`
+	Picture  string `bun:"picture,scanonly"`
+	AvatarID string `bun:"avatar_id,scanonly"`
 	// Added is ChannelMembers' alone.
 	Added bool `bun:"added,scanonly"`
 }
 
 func (r memberRow) domain() domain.Member {
-	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
+	return domain.Member{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, AvatarID: r.AvatarID, Role: domain.Role(r.Role), JoinedAt: r.JoinedAt,
 		Notify: domain.NotifyLevel(r.Notify), Added: r.Added}
 }
 
@@ -228,10 +230,11 @@ type banRow struct {
 	CreatedAt   time.Time
 	Name        string `bun:"name,scanonly"`
 	Picture     string `bun:"picture,scanonly"`
+	AvatarID    string `bun:"avatar_id,scanonly"`
 }
 
 func (r banRow) domain() domain.Ban {
-	return domain.Ban{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, By: r.BannedBy, Reason: r.Reason, CreatedAt: r.CreatedAt}
+	return domain.Ban{CommunityID: r.CommunityID, UserID: r.UserID, Name: r.Name, Picture: r.Picture, AvatarID: r.AvatarID, By: r.BannedBy, Reason: r.Reason, CreatedAt: r.CreatedAt}
 }
 
 type communityInviteRow struct {
@@ -287,27 +290,29 @@ type messageRow struct {
 	DeletedAt  *time.Time
 	Seq        int64 `bun:"seq,scanonly"` // set by a trigger: its place in the search index
 	// From the channel, the authors and the message replied to.
-	CommunityID        string `bun:"community_id,scanonly"`
-	AuthorName         string `bun:"author_name,scanonly"`
-	AuthorPicture      string `bun:"author_picture,scanonly"`
-	ReplyAuthorID      string `bun:"reply_author_id,scanonly,nullzero"`
-	ReplyAuthorName    string `bun:"reply_author_name,scanonly"`
-	ReplyAuthorPicture string `bun:"reply_author_picture,scanonly"`
-	ReplyBody          string `bun:"reply_body,scanonly"`
-	ReplyDeleted       bool   `bun:"reply_deleted,scanonly"`
-	ReplyGIF           bool   `bun:"reply_gif,scanonly"`
-	ReplyPicture       bool   `bun:"reply_has_picture,scanonly"`
-	ReplyFile          string `bun:"reply_file,scanonly"`
-	ReplyMissedCall    bool   `bun:"reply_missed_call,scanonly"`
-	Preview            string `bun:"preview,scanonly"`   // JSON, domain.Preview
-	Reactions          string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
+	CommunityID         string `bun:"community_id,scanonly"`
+	AuthorName          string `bun:"author_name,scanonly"`
+	AuthorPicture       string `bun:"author_picture,scanonly"`
+	AuthorAvatarID      string `bun:"author_avatar_id,scanonly"`
+	ReplyAuthorID       string `bun:"reply_author_id,scanonly,nullzero"`
+	ReplyAuthorName     string `bun:"reply_author_name,scanonly"`
+	ReplyAuthorPicture  string `bun:"reply_author_picture,scanonly"`
+	ReplyAuthorAvatarID string `bun:"reply_author_avatar_id,scanonly"`
+	ReplyBody           string `bun:"reply_body,scanonly"`
+	ReplyDeleted        bool   `bun:"reply_deleted,scanonly"`
+	ReplyGIF            bool   `bun:"reply_gif,scanonly"`
+	ReplyPicture        bool   `bun:"reply_has_picture,scanonly"`
+	ReplyFile           string `bun:"reply_file,scanonly"`
+	ReplyMissedCall     bool   `bun:"reply_missed_call,scanonly"`
+	Preview             string `bun:"preview,scanonly"`   // JSON, domain.Preview
+	Reactions           string `bun:"reactions,scanonly"` // JSON, []domain.Reaction (reactionsOf)
 }
 
 func (r messageRow) domain() domain.Message {
 	m := domain.Message{ID: r.ID, ChannelID: r.ChannelID, CommunityID: r.CommunityID, AuthorID: r.AuthorID, AuthorName: r.AuthorName,
-		AuthorPicture: r.AuthorPicture, Nonce: r.Nonce, Body: r.Body, MissedCall: r.MissedCall, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
+		AuthorPicture: r.AuthorPicture, AuthorAvatarID: r.AuthorAvatarID, Nonce: r.Nonce, Body: r.Body, MissedCall: r.MissedCall, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, DeletedAt: r.DeletedAt}
 	if r.ReplyTo != "" {
-		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, Body: r.ReplyBody,
+		m.ReplyTo = &domain.Reply{ID: r.ReplyTo, AuthorID: r.ReplyAuthorID, AuthorName: r.ReplyAuthorName, AuthorPicture: r.ReplyAuthorPicture, AuthorAvatarID: r.ReplyAuthorAvatarID, Body: r.ReplyBody,
 			Deleted: r.ReplyDeleted, GIF: r.ReplyGIF, Picture: r.ReplyPicture, File: r.ReplyFile, MissedCall: r.ReplyMissedCall}
 	}
 	if r.GIF != "" {

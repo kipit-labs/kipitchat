@@ -111,7 +111,7 @@ function List({ directs }: { directs: Direct[] }) {
               aria-label={[name, away, status].filter(Boolean).join(", ")}
               className={`flex min-h-10 items-center gap-3 rounded-md px-2 py-1 text-sm hover:bg-accent/50 aria-[current=page]:bg-accent ${u?.unread ? "font-semibold" : "font-medium"}`}
             >
-              <PersonAvatar person={{ id: d.user_id || "deleted", name }} src={pictureSrc(d.user_id, d.picture)} aria-hidden className="size-8" />
+              <PersonAvatar person={{ id: d.user_id || "deleted", name, avatarId: d.avatar_id }} src={pictureSrc(d.user_id, d.picture)} aria-hidden className="size-8" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{name}</span>
                 {away && <span className="block truncate text-xs font-normal text-muted-foreground in-aria-[current=page]:text-foreground">{away}</span>}
@@ -227,7 +227,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
     <>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:px-4">
         <Back />
-        <PersonAvatar person={{ id: direct.user_id || "deleted", name }} src={pictureSrc(direct.user_id, direct.picture)} aria-hidden className="size-6" />
+        <PersonAvatar person={{ id: direct.user_id || "deleted", name, avatarId: direct.avatar_id }} src={pictureSrc(direct.user_id, direct.picture)} aria-hidden className="size-6" />
         <h2 id="channel-title" className="flex-1 truncate font-semibold">
           {name}
         </h2>
@@ -235,7 +235,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
         <SearchMessages room={direct.channel_id} name={name} path={(ch) => `/d/${ch}`} />
         {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
       </header>
-      <DirectCall channel={direct.channel_id} name={name} user={direct.user_id || "deleted"} picture={direct.picture} />
+      <DirectCall channel={direct.channel_id} name={name} user={direct.user_id || "deleted"} picture={direct.picture} avatarId={direct.avatar_id} />
       <PersonCards>
         <TextChannel
           id={direct.channel_id}

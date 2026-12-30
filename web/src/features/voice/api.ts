@@ -13,6 +13,7 @@ export type Participant = {
   user_id: string;
   name: string;
   picture?: string;
+  avatar_id?: string;
   muted: boolean;
   deafened: boolean;
   talking: boolean;

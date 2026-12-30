@@ -10,6 +10,7 @@ export type Direct = {
   user_id: string;
   name: string;
   picture?: string;
+  avatar_id?: string;
   /** Whether they are a friend still: only friends write to each other. */
   friends: boolean;
   /** Whether they are on kipitchat, not only at kipitid. */

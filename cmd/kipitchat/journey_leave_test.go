@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -165,6 +166,11 @@ func (l *leaving) seen(c *client) string {
 	return out.String()
 }
 
+// withoutAvatarIDs is what seen gives once kipitchat left kipitid.
+func withoutAvatarIDs(seen string) string {
+	return regexp.MustCompile(`"(author_)?avatar_id":"[^"]*",`).ReplaceAllString(seen, "")
+}
+
 // leave is the command, run beside the app on its own connection, with kipitid's address in the settings.
 func (l *leaving) leave(email, issuer string) (string, error) {
 	l.t.Helper()
@@ -231,6 +237,9 @@ func TestJourneyLeaveKipitid(t *testing.T) {
 	l := newLeaving(t)
 	bos, owns := l.bo.socket(), l.own.socket()
 	boSaw := l.seen(l.bo)
+	if boSaw == withoutAvatarIDs(boSaw) {
+		t.Error("bo sees no avatar id to leave")
+	}
 	before := rows(t, l.path)
 	out, err := l.leave("sub-ana@kipitchat.test", l.k.URL)
 	if err != nil {
@@ -251,7 +260,7 @@ func TestJourneyLeaveKipitid(t *testing.T) {
 	if got := edited(after["identities"], " issuer=left:", " issuer="); !slices.Equal(got, before["identities"]) {
 		t.Errorf("identities = %v\nwere %v", got, before["identities"])
 	}
-	const ban = `banned_at=\S.*? ban_reason=|kipitid_banned=\d`
+	const ban = `banned_at=\S.*? ban_reason=|kipitid_banned=\d|avatar_id=\S*`
 	if got, was := edited(after["users"], ban, ""), edited(before["users"], ban, ""); !slices.Equal(got, was) {
 		t.Errorf("users = %v\nwere %v", got, was)
 	}
@@ -320,7 +329,7 @@ func (l *leaving) withoutKipitid(app *testApp, out, boSaw string) string {
 	if u := me(t, bo); u.ID != l.ids["sub-bo"] || len(connections(t, bo).Friends) != 2 {
 		t.Errorf("bo is %+v, with %+v", u, connections(t, bo))
 	}
-	if got := l.seen(bo); got != boSaw {
+	if got := l.seen(bo); got != withoutAvatarIDs(boSaw) { // kipitid's, as the pictures
 		t.Errorf("bo sees %s\nsaw %s", got, boSaw)
 	}
 	var st struct {

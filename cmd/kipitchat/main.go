@@ -161,6 +161,9 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	if !ok {
 		return disconnected()
 	}
+	if err := st.People(cfg.OIDCIssuer).FillAvatarIDs(ctx); err != nil {
+		return nil, err
+	}
 	puller := c.Puller(people, friendships)
 	puller.Log = log
 	log.Info("connected to kipitid: its friendships, bans, sign-outs and deletions reach kipitchat")
@@ -328,9 +331,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		},
 	})
 	hub = ws.New(ws.Options{
-		Authenticate: func(ctx context.Context, token string) (string, string, error) {
+		Authenticate: func(ctx context.Context, token string) (string, string, string, error) {
 			u, _, err := acc.CheckSession(ctx, token)
-			return u.Name, u.Picture, err
+			return u.Name, u.Picture, u.AvatarID, err
 		},
 		Audience: cs.Audience,
 		Typing:   ms.Typing,

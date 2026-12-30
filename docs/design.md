@@ -52,7 +52,7 @@ Two layouts from one app, chosen by width.
   message not read, under a "new messages" line, or at the end without any. The line is also drawn for what comes while
   the end isn't on screen or the tab is hidden, never for what you watch come, and goes when you write. A button leads
   back to the newest and says how many are new. Laid out as Discord's: a group's first message has its author's avatar (kipitidy's `PersonAvatar`,
-  a critter drawn from the user id until there are pictures) in a left column, then the name and time; the next ones line up
+  a critter drawn from their id at kipitid, else the user id, until there are pictures) in a left column, then the name and time; the next ones line up
   under its text, their time in that column on hover or focus. A reply has a one-line quote above it (a curved line
   from the avatar column, the small avatar, name and start of the message replied to); a tap scrolls to it, loading
   it when it isn't, flashes it and takes the focus there. Pointed at or focused, a message shows a small bar on its first
@@ -462,7 +462,7 @@ SQLite STRICT tables, TEXT ULID ids (message ids order messages), UTC TEXT times
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys, where kipitid's sync is (`kipitid_cursor`) and the kipitid left (`kipitid_left`); `users.picture` is the version of the picture at kipitid, `''` for none |
+| `users`, `sessions`, `invites`, `passkeys`, `password_resets`, `settings` | as kipitfit | `invites` are the instance's sign-up invites, not a community's; `settings` holds the VAPID keys, where kipitid's sync is (`kipitid_cursor`) and the kipitid left (`kipitid_left`); `users.picture` is the version of the picture at kipitid, `''` for none; `users.avatar_id` is the id there, which the avatar is drawn from, `''` for an account that isn't kipitid's |
 | `push_subscriptions` | user_id, session_id, name, endpoint (unique), p256dh, auth | a browser of yours that gets pushes while the session it subscribed with is live (not expired, used in the last 7 days, and signed in at the provider when local sign-in is off: what the accounts module takes); the app subscribes it again on each load, so a new sign-in takes it over; 10 per person, subscribing one more drops the oldest; a 404, 410 or 403 (subscribed with other keys) from its push service deletes it |
 | `communities` | name, owner_id | the owner's account deletion passes it on (see Rules of the domain); the icon comes with pictures |
 | `members` | community_id, user_id, role (owner\|admin\|member), joined_at, notify (all\|mentions\|none) | primary key (community_id, user_id); notify is the member's level for the community, default mentions; a nick comes when something shows one |

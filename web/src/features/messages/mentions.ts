@@ -1,7 +1,7 @@
 import { fold } from "./searching";
 
 /** Who a mention may name: a channel's people. */
-export type Mentionable = { user_id: string; name: string; picture?: string };
+export type Mentionable = { user_id: string; name: string; picture?: string; avatar_id?: string };
 
 /** How a mention names a person: their name without what a mention can't hold, as the server's Handle does. "Ana K." is @AnaK. */
 export const handle = (name: string) => name.replace(/[^\p{L}\p{N}\p{M}_.-]/gu, "").replace(/\.+$/, "");

@@ -37,7 +37,7 @@ export function CallButton({ channel, name }: { channel: string; name: string })
 
 /** The conversation's call, over its messages: who is in it, or who you call until they answer, and its controls, or Join
  * for one under way without you. One ringing you is IncomingCall's. */
-export function DirectCall({ channel, name, user, picture }: { channel: string; name: string; user: string; picture?: string }) {
+export function DirectCall({ channel, name, user, picture, avatarId }: { channel: string; name: string; user: string; picture?: string; avatarId?: string }) {
   const { t } = useTranslation();
   const me = useMe().id;
   const people = usePeople(channel);
@@ -53,7 +53,7 @@ export function DirectCall({ channel, name, user, picture }: { channel: string; 
         <section aria-label={t("calls.title", { name })} className="shrink-0 space-y-2 border-b bg-muted/40 p-3">
           {here && people && <Stage people={people} />}
           {here && (calling || !people?.length) ? (
-            <PersonAvatar person={{ id: user, name }} src={pictureSrc(user, picture)} className="mx-auto size-16" />
+            <PersonAvatar person={{ id: user, name, avatarId }} src={pictureSrc(user, picture)} className="mx-auto size-16" />
           ) : (
             <People people={people ?? []} label={t("calls.people")} className="mx-auto grid max-w-sm auto-cols-fr grid-flow-col gap-4" />
           )}
@@ -86,7 +86,7 @@ export function IncomingCall() {
       aria-live="off"
       className="pointer-events-auto fixed inset-x-4 top-[calc(env(safe-area-inset-top)+1rem)] z-60 mx-auto flex max-w-sm items-center gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
     >
-      <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-10" />
+      <PersonAvatar person={{ id: p.user_id, name: p.name, avatarId: p.avatar_id }} src={pictureSrc(p.user_id, p.picture)} aria-hidden className="size-10" />
       <p role="alert" className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
         {t("calls.from", { name: p.name })}
       </p>

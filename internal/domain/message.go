@@ -14,8 +14,9 @@ type Message struct {
 	// AuthorID is "" once the author's account is deleted: their messages are emptied then.
 	AuthorID   string `json:"author_id"`
 	AuthorName string `json:"author_name"`
-	// AuthorPicture is as User.Picture.
-	AuthorPicture string `json:"author_picture,omitempty"`
+	// AuthorPicture and AuthorAvatarID are as User's.
+	AuthorPicture  string `json:"author_picture,omitempty"`
+	AuthorAvatarID string `json:"author_avatar_id,omitempty"`
 	// Nonce is the sender's key for the message: sending again with it gives the same message, not a second one.
 	Nonce string `json:"-"`
 	// Body is "" for a GIF message and a missed call, maybe for one with a picture or a file, and once deleted.
@@ -50,12 +51,13 @@ type Reaction struct {
 
 // Reply is what a message shows of the one it replies to: its start, or that it was deleted.
 type Reply struct {
-	ID            string `json:"id"`
-	AuthorID      string `json:"author_id"`
-	AuthorName    string `json:"author_name"`
-	AuthorPicture string `json:"author_picture,omitempty"`
-	Body          string `json:"body"`
-	Deleted       bool   `json:"deleted"`
+	ID             string `json:"id"`
+	AuthorID       string `json:"author_id"`
+	AuthorName     string `json:"author_name"`
+	AuthorPicture  string `json:"author_picture,omitempty"`
+	AuthorAvatarID string `json:"author_avatar_id,omitempty"`
+	Body           string `json:"body"`
+	Deleted        bool   `json:"deleted"`
 	// GIF says the message replied to is a GIF.
 	GIF bool `json:"gif"`
 	// Picture says the message replied to has a picture.

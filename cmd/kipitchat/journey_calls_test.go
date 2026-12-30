@@ -48,7 +48,7 @@ func TestJourneyDirectCall(t *testing.T) {
 	tab := bo.socket()
 	k := call(t, ana, d.ChannelID)
 	var p domain.Participant
-	if tab.expect(ws.VoiceState, &p); p.UserID != anaID || !p.Ringing || p.ChannelID != d.ChannelID || p.CommunityID != "" {
+	if tab.expect(ws.VoiceState, &p); p.UserID != anaID || !p.Ringing || p.ChannelID != d.ChannelID || p.CommunityID != "" || p.AvatarID != "sub-ana" {
 		t.Errorf("bo is told %+v", p)
 	}
 	if ps := in(bo); len(ps) != 1 || !ps[0].Ringing {

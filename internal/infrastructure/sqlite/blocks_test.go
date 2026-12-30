@@ -111,7 +111,7 @@ func TestBlockAgain(t *testing.T) {
 	}
 }
 
-// A link moves the blocks and picture of the person the sync made onto the account, both ways round; a block ends the
+// A link moves the blocks, picture and avatar id of the person the sync made onto the account, both ways round; a block ends the
 // friendship it meets there, a request of the blocked person's stays.
 func TestHandOverBlocks(t *testing.T) {
 	ctx := context.Background()
@@ -142,7 +142,7 @@ func TestHandOverBlocks(t *testing.T) {
 		_, err = s.GetFriendship(ctx, ana, c.other)
 		isKind(t, "friendship", err, c.friendship)
 	}
-	if u, err := s.GetUser(ctx, ana); err != nil || u.Picture != "v1" {
+	if u, err := s.GetUser(ctx, ana); err != nil || u.Picture != "v1" || u.AvatarID != "sub-ana" {
 		t.Errorf("ana = %+v, %v", u, err)
 	}
 	if n := count(t, s, "blocks", "blocker_id = blocked_id"); n != 0 {
@@ -150,7 +150,7 @@ func TestHandOverBlocks(t *testing.T) {
 	}
 }
 
-// Leaving kipitchat keeps the blocks and picture, kipitid's; leaving kipitid keeps the blocks, and no picture.
+// Leaving kipitchat keeps the blocks, picture and avatar id, kipitid's; leaving kipitid keeps the blocks alone.
 func TestLeaveKeepsBlocks(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)
@@ -158,20 +158,20 @@ func TestLeaveKeepsBlocks(t *testing.T) {
 	isKind(t, "picture", s.People(idp).UpsertUser(ctx, client.User{Subject: "sub-ana", Name: "Ana", Picture: "v1"}), nil)
 	block(t, s, ana.ID, bo.ID)
 	block(t, s, bo.ID, ana.ID)
-	kept := func(picture string) {
+	kept := func(picture, avatarID string) {
 		t.Helper()
 		if ab, ba, err := s.BlocksBetween(ctx, ana.ID, bo.ID); err != nil || !ab || !ba {
 			t.Errorf("blocks: %v, %v, %v", ab, ba, err)
 		}
-		if ps, err := s.ListBlocks(ctx, bo.ID); err != nil || len(ps) != 1 || ps[0].Picture != picture {
+		if ps, err := s.ListBlocks(ctx, bo.ID); err != nil || len(ps) != 1 || ps[0].Picture != picture || ps[0].AvatarID != avatarID {
 			t.Errorf("bo's = %+v, %v", ps, err)
 		}
 	}
 	isKind(t, "leave", s.LeaveUser(ctx, ana.ID), nil)
-	kept("v1")
+	kept("v1", "sub-ana")
 	isKind(t, "leave kipitid", s.Leave(ctx, idp, bo.ID), nil)
-	kept("")
+	kept("", "")
 	isKind(t, "a sync since", SyncedFriendships{s}.CreateBlock(ctx, social.Block{BlockerID: ana.ID, BlockedID: bo.ID}), accounts.ErrLeftKipitid)
 	isKind(t, "a sync since", SyncedFriendships{s}.DeleteBlock(ctx, ana.ID, bo.ID), accounts.ErrLeftKipitid)
-	kept("")
+	kept("", "")
 }

@@ -19,8 +19,8 @@ const replyPreview = 200
 // each replies to.
 func (s *Store) messages(model any) *bun.SelectQuery {
 	return s.db.NewSelect().Model(model).
-		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name, coalesce(u.picture, '') AS author_picture").
-		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture").
+		ColumnExpr("msg.*, ch.community_id, coalesce(u.name, '') AS author_name, coalesce(u.picture, '') AS author_picture, coalesce(u.avatar_id, '') AS author_avatar_id").
+		ColumnExpr("r.author_id AS reply_author_id, coalesce(ru.name, '') AS reply_author_name, coalesce(ru.picture, '') AS reply_author_picture, coalesce(ru.avatar_id, '') AS reply_author_avatar_id").
 		ColumnExpr("coalesce(substr(r.body, 1, ?), '') AS reply_body, r.deleted_at IS NOT NULL AS reply_deleted", replyPreview).
 		ColumnExpr("r.gif IS NOT NULL AS reply_gif, r.picture IS NOT NULL AS reply_has_picture, coalesce(r.file ->> 'name', '') AS reply_file").
 		ColumnExpr("coalesce(r.missed_call, 0) AS reply_missed_call").

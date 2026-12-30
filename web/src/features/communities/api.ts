@@ -12,8 +12,8 @@ export type ChannelKind = "text" | "voice";
 export type Channel = { id: string; community_id: string; kind: ChannelKind; name: string; position: number; private: boolean };
 export type CommunityWithChannels = Community & { channels: Channel[] };
 /** added, on the members of a private channel, is whether they were added to it: an admin who was stays in without their role. */
-export type Member = { user_id: string; name: string; picture?: string; role: Role; joined_at: string; added?: boolean };
-export type Ban = { user_id: string; name: string; picture?: string; reason: string; created_at: string };
+export type Member = { user_id: string; name: string; picture?: string; avatar_id?: string; role: Role; joined_at: string; added?: boolean };
+export type Ban = { user_id: string; name: string; picture?: string; avatar_id?: string; reason: string; created_at: string };
 export type Invite = { code: string; created_by: string; max_uses: number; uses: number; expires_at: string | null; created_at: string };
 /** community_id is told to its members only. */
 export type Preview = { name: string; members: number; community_id?: string };

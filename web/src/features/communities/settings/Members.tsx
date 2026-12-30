@@ -70,7 +70,7 @@ export function MemberSettings({ community: c }: { community: CommunityWithChann
         {members.data?.map((m) => (
           <li key={m.user_id} className="py-2 first:pt-0 last:pb-0">
             <PersonRow
-              person={{ id: m.user_id, name: m.name }}
+              person={{ id: m.user_id, name: m.name, avatarId: m.avatar_id }}
               src={pictureSrc(m.user_id, m.picture)}
               meta={m.user_id === me.id ? t("members.you") : undefined}
               action={
@@ -160,7 +160,7 @@ export function BanSettings({ community: c }: { community: CommunityWithChannels
           {bans.data.map((b) => (
             <li key={b.user_id} className="py-2 first:pt-0 last:pb-0">
               <PersonRow
-                person={{ id: b.user_id, name: b.name }}
+                person={{ id: b.user_id, name: b.name, avatarId: b.avatar_id }}
                 src={pictureSrc(b.user_id, b.picture)}
                 meta={b.reason || undefined}
                 action={

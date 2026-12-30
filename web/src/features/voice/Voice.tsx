@@ -33,7 +33,7 @@ function Avatar({ p, className, glow }: { p: Participant; className: string; glo
     <span
       className={`shrink-0 rounded-[27%] ring-offset-2 ring-offset-background transition-shadow duration-150 ${p.talking ? `ring-2 ring-success ${glow}` : ""}`}
     >
-      <PersonAvatar person={{ id: p.user_id, name: p.name }} src={pictureSrc(p.user_id, p.picture)} className={className} />
+      <PersonAvatar person={{ id: p.user_id, name: p.name, avatarId: p.avatar_id }} src={pictureSrc(p.user_id, p.picture)} className={className} />
     </span>
   );
 }
