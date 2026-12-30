@@ -15,7 +15,7 @@ embedded, voice included in the same process. A PWA, so one app runs on phones a
 | Accounts | the shared `kipitid/accounts` module (kipitid's own account rules), as kipitid, kipitfit and kipitrek; kipitid sign-in optional |
 | Sign-up | invite-only unless the hoster enables registration |
 | Colour | orange `#ff9f1c`, slot 7 (the centre dot of the K, where its arms meet) |
-| Deploy | the homelab k3s cluster, by ArgoCD from the ops repo: HTTP through the Cloudflare tunnel, voice on the offsite node's public IP (see Stack) |
+| Deploy | one container: HTTP behind a proxy or tunnel, voice on a port of a public IP (see Stack) |
 | RAM | budgets checked by tests, client and server (see Memory budgets) |
 | GIFs | a picker on KLIPY, searched and streamed through the server only (see GIFs) |
 
@@ -400,12 +400,10 @@ web/                 React app, go:embed web/dist
 - **Voice networking.** All voice traffic goes through one UDP port (ICE UDP mux, `KIPITCHAT_VOICE_PORT`, default
   7881) with ICE over TCP on the same port number as a fallback for networks that block UDP. The server announces
   `KIPITCHAT_PUBLIC_IP` as its candidate (it runs in a container behind the host). The server has a public address,
-  so clients behind NAT reach it without TURN; TURN waits until a real network needs it. In the homelab the
-  Cloudflare tunnel carries only HTTP and the home connection blocks UDP, so the server runs on the offsite node and
-  publishes the port there (see Stack). IPv4 only, no mDNS. With no STUN nor TURN, a browser must reach the public
-  IP on 7881 directly, by UDP or TCP: networks that let only web ports (80, 443) out, or only through a web proxy,
-  can't join voice, and IPv6-only ones need NAT64 (phone networks have it). A network change (wifi to cellular) drops
-  the ICE path; the client joins again by itself (below).
+  so clients behind NAT reach it without TURN; TURN waits until a real network needs it. IPv4 only, no mDNS.
+  With no STUN nor TURN, a browser must reach the public IP on 7881 directly, by UDP or TCP: networks that let only web
+  ports (80, 443) out, or only through a web proxy, can't join voice, and IPv6-only ones need NAT64 (phone networks have
+  it). A network change (wifi to cellular) drops the ICE path; the client joins again by itself (below).
 
 ### Stack
 - Go 1.26, `net/http` ServeMux patterns, `log/slog`; `github.com/coder/websocket` for the socket;
@@ -426,23 +424,15 @@ web/                 React app, go:embed web/dist
   banner says what shows may be out of date, the app opened with no signal says it starts when the connection is back,
   and the socket reconnects as soon as it is. The same worker shows the pushes. An install card on Home: Chrome's and
   Android's install prompt, or Safari's Share steps on iPhone and iPad; dismissed, it stays hidden on that device.
-- Image `ghcr.io/kipit-labs/kipitchat` on the homelab k3s cluster: a release pins the image (tag and digest) in the
-  homelab ops repo, which ArgoCD syncs. One replica, `Recreate`.
-- **HTTP** comes through the Cloudflare tunnel to Traefik, like the other apps (an ingress, external-dns adds the
-  record).
-- **Voice** can't take that way: the tunnel carries no UDP and the home connection blocks it. So the pod runs as
-  minecraft does in the ops repo: pinned to the `homelab/site: offsite` node (tolerating its `homelab/region` taint),
-  port 7881 UDP and TCP published there with `hostPort`, and `KIPITCHAT_PUBLIC_IP` set to that node's public IP. A
-  NetworkPolicy lets in Traefik on the HTTP port and anyone on 7881.
-- **Data:** `/data` is a `local-path` volume on that node, which keeps the pod there. Longhorn and Velero's
-  node-agent don't run on it, so Velero's daily backup can't take the volume. A nightly CronJob on the same node
-  replaces it: `VACUUM INTO` a copy (consistent while the app writes) and upload it to a Garage S3 bucket, whose
-  copies sit on other nodes; restoring is putting the copy back as `/data/kipitchat.db` before the pod starts.
+- Image `ghcr.io/kipit-labs/kipitchat`, one replica: a new version stops the old container before it starts.
+- **HTTP** may come through a proxy or a tunnel. **Voice** can't take a tunnel that carries only HTTP: port 7881, UDP and
+  TCP, is published on a host with a public IP, which `KIPITCHAT_PUBLIC_IP` names.
+- **Data:** back up `/data` with `VACUUM INTO` a copy of the database (consistent while the app writes); restoring is
+  putting the copy back as `/data/kipitchat.db` before the app starts.
   **The pictures and files people send are beside the database** (`/data/pictures`), which `VACUUM INTO` doesn't hold, nor the snapshot
-  taken before a migration: the job must copy that directory too, after the database, so every picture the copy names is
+  taken before a migration: a backup must copy that directory too, after the database, so every picture the copy names is
   in it (but for those deleted in between). Files never change once written: copying the new ones is enough. A message
-  restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. With S3 (see Pictures), the bucket holds them instead. The
-  manifests are in the ops repo, `clusters/homelab/infrastructure/kipitchat/` (CronJob `kipitchat-backup`).
+  restored without its file says the picture is unavailable; a file restored without its message stays unread on the disk. With S3 (see Pictures), the bucket holds them instead.
 
 ## Shared accounts
 
@@ -754,8 +744,8 @@ One PR stack per phase.
 0. **`kipitid/accounts` and `@kipit-labs/accounts`** — in the kipitid repo (kipitid#74, see Shared accounts);
    kipitid, then kipitfit and kipitrek move onto them.
 1. **Skeleton from kipitfit** — config, ids, sqlite, accounts from the module, kipitid sign-in, middleware, embed,
-   React shell with both layouts, i18n with the missing-key tests. Docker image, CI, release workflow. Deployed in
-   the homelab (ArgoCD, from the ops repo). Slot 7 added to the kipit-labs site.
+   React shell with both layouts, i18n with the missing-key tests. Docker image, CI, release workflow. Slot 7
+   added to the kipit-labs site.
 2. **Communities and channels** — create, invite links, join, roles, kick and ban, channels.
 3. **Messages and the socket** — send, edit, delete, reply, history, the hub, typing, the markdown parser, the
    client memory cap and the client RAM test.

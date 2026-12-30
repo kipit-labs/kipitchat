@@ -1,7 +1,6 @@
 # Merging a change of VERSION (a release PR) into main tags that commit 1.2.3
 # and publishes ghcr.io/kipit-labs/kipitchat:1.2.3 and :latest for amd64 and
-# arm64, with the GitHub release. Deploying it is a bump in the homelab ops repo
-# (the release skill).
+# arm64, with the GitHub release.
 name: release
 
 on:
