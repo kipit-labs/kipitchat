@@ -33,7 +33,7 @@ import { InvitePeople } from "./InvitePeople";
 import { channelToOpen, keepChannel, type Opened } from "./lastChannel";
 
 const channelLink =
-  "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+  "flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent/50 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:[&>svg]:text-foreground";
 
 /** Whether the screen is as wide as pixels, or wider. */
 function useFrom(pixels: number) {

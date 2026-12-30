@@ -295,6 +295,46 @@ test("the rail and the channels show where you are and what is new", async ({ pa
   expect(await colour("general, 1 mention")).not.toBe(await colour("pears"));
 });
 
+// The row under the pointer isn't taken for the open one, and what the open one says stays readable, in both themes.
+test("the open channel stands out from the one pointed at", async ({ page, account: _, bo, phone }) => {
+  test.skip(phone, "no pointer, and the open channel hides the list");
+  const { id, general } = await orchard(page, bo);
+  await page.request.post("/api/channels", { data: { community_id: id, kind: "text", name: "plums" } });
+  const channels = page.getByRole("navigation", { name: "Channels", exact: true });
+  /** A row's background over what is under it, and the lowest contrast of its text and icons with it. */
+  const row = (name: string) =>
+    channels.getByRole("link", { name, exact: true }).evaluate((a) => {
+      const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      const paint = (...colours: string[]) => {
+        for (const c of colours) {
+          canvas.fillStyle = c;
+          canvas.fillRect(0, 0, 1, 1);
+        }
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const light = (rgb: number[]) => rgb.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const under = getComputedStyle(document.body).backgroundColor;
+      const own = getComputedStyle(a).backgroundColor;
+      const back = light(paint(under, own));
+      const contrasts = [a, ...a.querySelectorAll("*")].map((e) => light(paint(under, own, getComputedStyle(e).color))).map((l) => (Math.max(l, back) + 0.05) / (Math.min(l, back) + 0.05));
+      return { background: paint(under, own).join(), contrast: Math.min(...contrasts) };
+    });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`/c/${id}/${general}`);
+    await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
+    await page.mouse.move(0, 0);
+    const rest = await row("plums");
+    await channels.getByRole("link", { name: "plums", exact: true }).hover();
+    await expect.poll(async () => (await row("plums")).background, "pointed at").not.toBe(rest.background);
+    const pointed = await row("plums");
+    const open = await row("general");
+    expect(open.background).not.toBe(rest.background);
+    expect(open.background).not.toBe(pointed.background);
+    expect(open.contrast, colorScheme).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 // A button that is an icon alone says what it does, once: its name isn't its description too.
 test("an icon button shows its name", async ({ page, account: _, bo, phone }) => {
   test.skip(phone, "no pointer");

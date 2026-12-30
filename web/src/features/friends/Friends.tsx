@@ -108,7 +108,7 @@ function FriendsNavLink() {
     <NavLink
       to="/friends"
       aria-label={requests ? `${t("friends.title")}, ${t("friends.requests", { count: requests })}` : undefined}
-      className="flex h-10 items-center gap-3 rounded-md px-2 text-sm font-medium hover:bg-accent aria-[current=page]:bg-accent"
+      className="flex h-10 items-center gap-3 rounded-md px-2 text-sm font-medium hover:bg-accent/50 aria-[current=page]:bg-accent"
     >
       <span aria-hidden className="flex size-8 items-center justify-center">
         <Users className="size-5" />
