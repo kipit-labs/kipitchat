@@ -28,6 +28,71 @@ const ring = (page: Page) =>
     new URL(page.url()).pathname.split("/").pop(),
   );
 
+/** As ring, for the caller to give up: resolves to how, once it rings. */
+async function ringing(page: Page) {
+  const channel = new URL(page.url()).pathname.split("/").pop();
+  const ws = await page.evaluateHandle(
+    (channel_id) =>
+      new Promise<WebSocket>((resolve) => {
+        const ws = new WebSocket(`ws://${location.host}/api/ws`);
+        ws.onopen = () => ws.send(JSON.stringify({ t: "voice.join", d: { channel_id } }));
+        ws.onmessage = (e) => (JSON.parse(e.data as string).t === "voice.offer" ? resolve(ws) : undefined);
+      }),
+    channel,
+  );
+  return { channel: channel!, giveUp: () => ws.evaluate((ws) => ws.close()) };
+}
+
+const log = (page: Page, name: string) => page.getByRole("list", { name: `Messages with ${name}` });
+
+// The caller gives up before an answer.
+test("a call missed shows in the conversation, unread, and can be replied to", async ({ fromKipitid }) => {
+  const ana = await fromKipitid("Ana");
+  const bo = await fromKipitid("Bo");
+  await befriend(ana, bo);
+  await open(ana, "Bo");
+  const { giveUp } = await ringing(ana);
+  await expect(incoming(bo)).toBeVisible();
+  await giveUp();
+  await expect(incoming(bo)).toBeHidden();
+  await expect(mainNav(bo).getByRole("link", { name: "Messages, 1 unread message" })).toBeVisible();
+  await expect(log(ana, "Bo").getByText("Missed call", { exact: true })).toBeVisible();
+
+  await open(bo, "Ana");
+  await expect(log(bo, "Ana").getByText("Missed call", { exact: true })).toBeVisible();
+  // It is no text to edit nor copy. The reactions have no words.
+  const actions = (page: Page) => page.getByRole("button", { name: /^Actions on Ana's message.*Missed call$/ });
+  const choices = (page: Page) => page.getByRole("menuitem").filter({ hasText: /\w/ });
+  await openActions(actions(bo));
+  await expect(choices(bo)).toHaveText(["Reply"]);
+  await bo.getByRole("menuitem", { name: "Reply" }).click();
+  await bo.getByRole("textbox", { name: "Message Ana" }).fill("I was out");
+  await bo.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log(ana, "Bo").getByRole("button", { name: "In reply to Ana: Missed call" })).toBeVisible();
+  await expect(log(ana, "Bo").getByRole("listitem").filter({ has: actions(ana) }).getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await openActions(actions(ana));
+  await expect(choices(ana)).toHaveText(["Reply", "Delete"]);
+});
+
+// Bo can't talk and writes it; Ana is on another page when her call ends.
+test("a call missed leaves what the other wrote meanwhile unread for the caller", async ({ fromKipitid }) => {
+  const ana = await fromKipitid("Ana");
+  const bo = await fromKipitid("Bo");
+  await befriend(ana, bo);
+  await open(ana, "Bo");
+  const { channel, giveUp } = await ringing(ana);
+  await say(ana, channel, "Free?");
+  await expect(log(ana, "Bo").getByText("Free?")).toBeVisible();
+  await ana.goBack();
+  await expect(log(ana, "Bo")).toHaveCount(0);
+  await say(bo, channel, "In a meeting");
+  await giveUp();
+  await expect(mainNav(bo).getByRole("link", { name: "Messages, 1 unread message" })).toBeVisible();
+  await ana.getByRole("list", { name: "Messages", exact: true }).getByRole("link", { name: "Bo, 1 unread message" }).click();
+  await expect(log(ana, "Bo").getByText("Missed call", { exact: true })).toBeVisible();
+  await expect(log(ana, "Bo").getByRole("listitem")).toHaveText([/Free\?/, "New messages", /In a meeting/, /Missed call/]);
+});
+
 // The one called needs no microphone to decline.
 test("a friend's call rings on any page, and can be declined", async ({ fromKipitid }) => {
   const ana = await fromKipitid("Ana");

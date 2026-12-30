@@ -199,6 +199,18 @@ func (s *Service) Send(ctx context.Context, me, channelID string, d Draft) (m do
 	return m, err == nil, err
 }
 
+// Missed leaves a trace of a call of me's the other person of the conversation missed: a message with no text.
+func (s *Service) Missed(ctx context.Context, me, channelID string) (domain.Message, error) {
+	if err := s.directs.Write(ctx, me, channelID); err != nil {
+		return domain.Message{}, err
+	}
+	id := ids.New()
+	if _, err := s.repo.CreateMessage(ctx, domain.Message{ID: id, ChannelID: channelID, AuthorID: me, Nonce: id, MissedCall: true}, nil); err != nil {
+		return domain.Message{}, err
+	}
+	return s.saved(ctx, channelID, id)
+}
+
 // saved is the message a write of mine just saved: the channel is told of it even if I was taken out, or my client went
 // away, meanwhile.
 func (s *Service) saved(ctx context.Context, channelID, id string) (domain.Message, error) {
@@ -230,7 +242,7 @@ func (s *Service) Edit(ctx context.Context, me, channelID, id, b string) (domain
 	if err := s.mayWrite(ctx, member, channelID); err != nil {
 		return domain.Message{}, err
 	}
-	if m.GIF != nil { // a GIF has no text to edit
+	if m.GIF != nil || m.MissedCall { // no text to edit
 		return domain.Message{}, domain.ErrInvalid
 	}
 	if b, err = body(b, m.Picture != nil || m.File != nil); err != nil {

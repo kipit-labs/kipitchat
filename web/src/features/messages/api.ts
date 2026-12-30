@@ -5,8 +5,8 @@ import { request } from "@/lib/api";
 import type { Gif } from "./gifs";
 import type { Attached, Picture } from "./pictures";
 
-/** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one, file the name of its file. */
-export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean; file: string };
+/** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one, file the name of its file, missed_call that it is one. */
+export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean; file: string; missed_call?: boolean };
 /** A message's file other than a picture; its name is cleaned by the server. */
 export type FileData = { name: string; size: number };
 /** A person's emoji on a message. */
@@ -22,11 +22,13 @@ export type Message = {
   author_name: string;
   /** The version of their picture (lib/picture), as every picture field. */
   author_picture?: string;
-  /** "" for a GIF message, maybe for one with a picture or a file. */
+  /** "" for a GIF message and a missed call, maybe for one with a picture or a file. */
   body: string;
   gif: Gif | null;
   picture: Picture | null;
   file: FileData | null;
+  /** No message written: a call of its author's you missed, or the other person of the conversation did. */
+  missed_call?: boolean;
   preview: Preview | null;
   reply_to: Reply | null;
   /** Oldest first; none is left out. */
@@ -115,10 +117,10 @@ const has = (data: Pages, id: string) => data.pages.some((p) => p.messages.some(
  * data with m added at the end, if the window reaches the newest messages (else it comes when scrolled down to), and
  * not there already. Pages hold PAGE at most, a new one starting past it, and there are CAP / PAGE at most (as
  * maxPages keeps them when scrolling): the oldest page goes, so the window never holds more than CAP. A message with
- * no body, GIF, picture nor file is a deleted one (a resend's answer): it isn't added.
+ * no body, GIF, picture nor file, and no missed call, is a deleted one (a resend's answer): it isn't added.
  */
 export function addMessage(data: Pages | undefined, m: Message): Pages | undefined {
-  if (!data?.pages.length || (!m.body && !m.gif && !m.picture && !m.file) || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
+  if (!data?.pages.length || (!m.body && !m.gif && !m.picture && !m.file && !m.missed_call) || has(data, m.id) || data.pages[data.pages.length - 1].newer) return data;
   const pages = [...data.pages];
   const pageParams = [...data.pageParams];
   const last = pages[pages.length - 1];

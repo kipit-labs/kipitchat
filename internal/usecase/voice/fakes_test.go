@@ -249,6 +249,8 @@ type events struct {
 	state []domain.Participant
 	left  []string
 	rings []string
+	// missed are the calls missed, as rings.
+	missed []string
 }
 
 func (e *events) Events() Events {
@@ -268,6 +270,11 @@ func (e *events) Events() Events {
 			defer e.mu.Unlock()
 			e.rings = append(e.rings, p.ChannelID+"/"+p.UserID)
 		},
+		Missed: func(p domain.Participant) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.missed = append(e.missed, p.ChannelID+"/"+p.UserID)
+		},
 	}
 }
 
@@ -281,4 +288,10 @@ func (e *events) lefts() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.left...)
+}
+
+func (e *events) misses() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.missed...)
 }

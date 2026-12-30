@@ -66,6 +66,13 @@ describe("unreads", () => {
     expect(qc.getQueryData<Unread[]>(unreadsKey)![0].unread).toBe(true);
   });
 
+  it("counts a missed call for the one called, and reads nothing for its caller", () => {
+    const call = { ...msg("6", "bo"), community_id: "", body: "", missed_call: true };
+    const list = onMessage([u("c", "5", { community_id: "" })], call, "me")!;
+    expect(list[0]).toMatchObject({ unread: true, mentions: 1 });
+    expect(onMessage(list, { ...call, id: "7", author_id: "me" }, "me")![0]).toMatchObject({ last_read_id: "5", unread: true, mentions: 1 });
+  });
+
   it("counts each message of a private conversation, but yours and those read", () => {
     const direct = { ...msg("6", "bo"), community_id: "" };
     let list = onMessage([u("c", "5", { community_id: "" })], direct, "me")!;

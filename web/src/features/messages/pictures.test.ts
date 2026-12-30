@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { expect, test } from "vitest";
 
-import { fileIn, inWords, shrink } from "./pictures";
+import { fileIn, inWords, says, shrink } from "./pictures";
 
 const t = ((key: string, v?: Record<string, string>) => [key, ...Object.values(v ?? {})].join(" ")) as TFunction;
 
@@ -11,6 +11,10 @@ test("a message says it has a picture or a file, before its text", () => {
   expect(inWords(t, true, undefined, "")).toBe("pictures.picture");
   expect(inWords(t, false, "a.pdf", "hi")).toBe("files.withText a.pdf hi");
   expect(inWords(t, false, "a.pdf", "")).toBe("files.file a.pdf");
+});
+
+test("a missed call says so", () => {
+  expect(says(t, { missed_call: true }, "")).toBe("calls.missed");
 });
 
 test("a paste gives its picture, else its file, unless it is text too", () => {

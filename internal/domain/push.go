@@ -102,6 +102,8 @@ type PushTarget struct {
 	File string
 	// Call is a call from AuthorName rather than a message.
 	Call bool
+	// MissedCall is whether the message is a call of AuthorName's missed.
+	MissedCall bool
 }
 
 // PushRepository keeps the browsers people get pushes on.

@@ -67,7 +67,7 @@ export function MessageActions({
 }) {
   const { t } = useTranslation();
   const button = useRef<HTMLButtonElement>(null);
-  const mayEdit = mayWrite && mine && !m.gif;
+  const mayEdit = mayWrite && mine && !m.gif && !m.missed_call;
   const act = (on: (m: Message) => void) => () => {
     on(m);
     actions.afterMenu();

@@ -107,7 +107,7 @@ export function TextChannel({
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const { isSuccess, isFetching, hasPreviousPage, hasNextPage, isFetchingPreviousPage, isFetchingNextPage, fetchPreviousPage, fetchNextPage } = q;
   useReading(channel, atEnd ? messages.at(-1)?.id : undefined);
-  const { since, last, unread } = useNewSince(channel, messages.filter((m) => m.author_id === me).at(-1)?.id ?? "", atEnd);
+  const { since, last, unread } = useNewSince(channel, messages.filter((m) => m.author_id === me && !m.missed_call).at(-1)?.id ?? "", atEnd);
   const missed = (after: string) => messages.filter((m) => m.id > after && m.author_id !== me && !blocked(m));
   /** Whether some of what came after message id is above what is loaded. */
   const cutAbove = (id: string) => hasPreviousPage && !!messages[0] && messages[0].id > id;
@@ -252,7 +252,7 @@ export function TextChannel({
     },
   };
   const editLast = () => {
-    const m = messages.filter((m) => m.author_id === me && !m.gif).at(-1);
+    const m = messages.filter((m) => m.author_id === me && !m.gif && !m.missed_call).at(-1);
     if (m) {
       setReply(null);
       setEditing(m);

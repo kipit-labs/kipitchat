@@ -48,6 +48,10 @@ describe("addMessage", () => {
     expect(data.pageParams.at(-1)).toEqual({ after: data.pages[2].messages.at(-1)!.id });
   });
 
+  it("adds a missed call, which has no body", () => {
+    expect(flatten(addMessage(pages(page(2)), msg("", { missed_call: true }))).at(-1)?.missed_call).toBe(true);
+  });
+
   it("doesn't add a deleted message, as a resend answers it", () => {
     const data = pages(page(2));
     expect(addMessage(data, msg(""))).toBe(data);
