@@ -17,6 +17,7 @@ import { CardsContext, type CardPerson, type Cards } from "./usePersonCard";
 
 /** The people of a page, whose cards open over it (usePersonCard): in a sheet on phones, a dialog on desktops. */
 export function PersonCards({ people, children }: { people?: CardPerson[]; children: ReactNode }) {
+  const { t } = useTranslation();
   const me = useMe().id;
   const [person, setPerson] = useState<CardPerson | null>(null);
   const [open, setOpen] = useState(false); // apart: the card keeps its person while it closes
@@ -43,6 +44,7 @@ export function PersonCards({ people, children }: { people?: CardPerson[]; child
       {children}
       <ResponsiveSheet open={open} onOpenChange={setOpen}>
         <ResponsiveSheetContent
+          closeLabel={t("common.close")}
           className="md:data-[desktop=dialog]:max-w-sm"
           onCloseAutoFocus={(e) => {
             e.preventDefault();

@@ -106,6 +106,19 @@ test.describe("with a mouse", () => {
     await expect(list(page).getByText(/^okay/)).toBeVisible(); // "(edited)" comes after
   });
 
+  // Six tooltips a message slow a long channel down, and the menu's would hold the whole message.
+  test("the bar's buttons open no tooltip", async ({ page, account: _, bo }) => {
+    await talk(page, bo);
+    const m = message(page, "ok");
+    await more(message(page, long)).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(more(m)).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect(bar(m).getByRole("button", { name: "Edit" })).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  });
+
   // One stop per message for Tab, the menu; the arrows go along the bar from there.
   test("the bar takes only the keyboard", async ({ page, account: _, bo }) => {
     await talk(page, bo);

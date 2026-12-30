@@ -10,7 +10,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@kipit-labs/kipitidy/dropdown-menu";
-import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { communitiesApi, keys, type Channel, type Community, type CommunityWithChannels } from "@/features/communities/api";
 
@@ -36,13 +35,11 @@ function NotifyMenu({
   const Icon = icons[effective];
   return (
     <DropdownMenu>
-      <Tip content={label}>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="ghost" aria-label={label}>
-            <Icon />
-          </Button>
-        </DropdownMenuTrigger>
-      </Tip>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon-sm" variant="ghost" aria-label={label}>
+          <Icon />
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-60">
         <DropdownMenuLabel>{t("notify.title")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>

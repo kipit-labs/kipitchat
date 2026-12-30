@@ -81,6 +81,7 @@ export function WhoReacted({ tallies, onClose, onClosed }: { tallies: Tally[]; o
   return (
     <ResponsiveSheet open={!!tallies.length} onOpenChange={(open) => !open && onClose()}>
       <ResponsiveSheetContent
+        closeLabel={t("common.close")}
         aria-describedby={undefined}
         onCloseAutoFocus={(e) => {
           e.preventDefault();

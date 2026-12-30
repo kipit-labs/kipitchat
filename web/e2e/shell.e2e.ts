@@ -175,6 +175,11 @@ test("the app speaks French", async ({ page, account: _ }) => {
   await page.getByRole("link", { name: "Réglages" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeFocused();
   await expect(page).toHaveTitle("Réglages · kipitchat");
+  // The kit's sheets are named in French too.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Créer une communauté" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("the rail shows the version", async ({ page, account: _ }) => {
@@ -230,4 +235,26 @@ test("the rail and the channels show where you are and what is new", async ({ pa
   const colour = (name: string) =>
     page.getByRole("navigation", { name: "Channels", exact: true }).getByRole("link", { name, exact: true }).evaluate((a) => getComputedStyle(a).color);
   expect(await colour("general, 1 mention")).not.toBe(await colour("pears"));
+});
+
+// A button that is an icon alone says what it does, once: its name isn't its description too.
+test("an icon button shows its name", async ({ page, account: _, bo, phone }) => {
+  test.skip(phone, "no pointer");
+  const { id, general } = await orchard(page, bo);
+  await say(bo, general, "Plums");
+  await page.goto(`/c/${id}/${general}`);
+  for (const name of ["Messages", "Notifications for Orchard", "Notifications for #general", "Search messages", "Community settings"]) {
+    const button = page.getByRole("button", { name, exact: true }).or(page.getByRole("link", { name, exact: true }));
+    await button.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(name);
+    await expect(button).toHaveAccessibleDescription("");
+  }
+  // A message's button has its whole text for a name, too long to show.
+  await page.mouse.move(0, 0);
+  const actions = page.getByRole("button", { name: /^Actions on Bo's message/ });
+  await actions.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab"); // a tooltip opens at once for the keyboard
+  await expect(actions).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
 });

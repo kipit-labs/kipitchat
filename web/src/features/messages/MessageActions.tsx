@@ -30,6 +30,7 @@ const Quick = (props: ComponentProps<typeof Button>) => (
     size="icon-xs"
     variant="ghost"
     tabIndex={-1}
+    tooltip={false} // with one per button, scrolling up a long channel took half as long again
     onMouseDown={(e) => e.preventDefault()} // clicked, it leaves the focus where it was
     className="size-6 rounded-sm aria-pressed:bg-primary/20 pointer-coarse:hidden"
     {...props}
@@ -110,7 +111,7 @@ export function MessageActions({
         )}
         <DropdownMenu open={menu.open} onOpenChange={onOpenChange}>
           <DropdownMenuTrigger asChild>
-            <Button ref={button} size="icon-xs" variant="ghost" className="size-6 rounded-sm" aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}>
+            <Button ref={button} size="icon-xs" variant="ghost" tooltip={false} className="size-6 rounded-sm" aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}>
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
