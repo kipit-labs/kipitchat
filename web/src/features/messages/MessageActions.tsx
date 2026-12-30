@@ -111,7 +111,14 @@ export function MessageActions({
         )}
         <DropdownMenu open={menu.open} onOpenChange={onOpenChange}>
           <DropdownMenuTrigger asChild>
-            <Button ref={button} size="icon-xs" variant="ghost" tooltip={false} className="size-6 rounded-sm" aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}>
+            <Button
+              ref={button}
+              size="icon-xs"
+              variant="ghost"
+              tooltip={false}
+              className="size-6 rounded-sm [--touch-right:0px]" // its touch area past the list's edge would scroll it sideways
+              aria-label={t("messages.actions", { name, time, text: says(t, m, excerpt(m.body)) })}
+            >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
