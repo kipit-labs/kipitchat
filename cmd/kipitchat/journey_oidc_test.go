@@ -75,7 +75,11 @@ func TestJourneyOIDC(t *testing.T) {
 		t.Fatalf("landed on %s", at)
 	}
 	var me user
-	want(t, "me", b.do("GET", "/api/me", nil, &me), http.StatusOK)
+	r := b.do("GET", "/api/me", nil, &me)
+	want(t, "me", r, http.StatusOK)
+	if strings.Contains(r.String(), "sub-ana") {
+		t.Errorf("shows a subject that isn't kipitid's: %s", r)
+	}
 	if me.Email != "ana@kipitchat.test" || me.Name != "Ana" || me.admin() {
 		t.Fatalf("me = %+v", me)
 	}

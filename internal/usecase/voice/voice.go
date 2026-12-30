@@ -40,7 +40,7 @@ var (
 // Client is the socket a call signals through, one per tab.
 type Client struct {
 	// ID is the socket's, unique: signalling names no peer, so a socket only ever reaches its own.
-	ID, User, Name, Picture string
+	ID, User, Name, Picture, AvatarID string
 	// Offer sends the SFU's offer to the socket.
 	Offer func(sdp string)
 	// Ended tells the socket its call ended without it asking: why, as a coded error.
@@ -141,7 +141,7 @@ func (s *Service) Join(ctx context.Context, c Client, channelID string) error {
 		}
 	}
 	k := &call{c: c, peer: ids.New(), joined: time.Now(),
-		p: domain.Participant{CommunityID: ch.CommunityID, ChannelID: channelID, UserID: c.User, Name: c.Name, Picture: c.Picture,
+		p: domain.Participant{CommunityID: ch.CommunityID, ChannelID: channelID, UserID: c.User, Name: c.Name, Picture: c.Picture, AvatarID: c.AvatarID,
 			Ringing: ch.CommunityID == "" && n == 0}}
 	if err := s.sfu.Join(channelID, k.peer, c.User, domain.PeerEvents{
 		Offer:   c.Offer,

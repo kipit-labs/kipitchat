@@ -191,7 +191,8 @@ minutes and when kipitid pokes `POST /api/kipitid/poke` (public, it carries noth
 - **Deletion:** deleting the account at kipitid deletes the user here, with everything of theirs; a snapshot after
   kipitid is restored does too.
 - **Picture:** kipitid keeps the files; kipitchat shows them through its own `/api/social/people/{id}/picture`, so
-  browsers never call kipitid. Without kipitid, or without a picture, everyone has the avatar made from their id.
+  browsers never call kipitid. Without kipitid, or without a picture, everyone has the avatar made from their id: the one at kipitid when they
+  are linked to it, so it is the same in every app.
 - **Friendships:** kipitchat keeps a copy. Friend requests made here go to kipitid, and those made in another app come
   here. A server never connected to kipitid has no friends, and no private messages, which are between friends.
 - **Blocks:** the same in every app, both ways, once both people are linked to kipitid. On a server without kipitid, or
@@ -312,7 +313,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | GET | `/api/channels/{id}/members` | member | Who is in the channel, as the community's members; `added` for those added to a private one, an admin among them staying in without the role. |
 | PUT DELETE | `/api/channels/{id}/members/{user}` | admin | Adds a member of the community to a private channel, or takes them out of it, their call there too; the owner and the admins are always in it. |
 | PUT | `/api/communities/{id}/channels/order` | admin | `{ids}`: every channel of the community once, in the new order; `not_found` for a channel not of the community. |
-| GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, picture?, friends, joined, last_message_id}]`; `picture`, here and wherever a person shows, is its version, left out without one. |
+| GET | `/api/directs` | session | Your private conversations, the latest first, then your friends without one: `[{channel_id, user_id, name, picture?, avatar_id?, friends, joined, last_message_id}]`; `picture`, here and wherever a person shows, is its version, left out without one, and `avatar_id` their id at kipitid, which their avatar is drawn from, left out for an account not linked to it. |
 | PUT | `/api/directs/{user}` | session | Your conversation with a friend, made when there is none (`not_friends` for anyone else). Its `channel_id` takes the `/api/channels/{id}/…` message routes below; writing there needs you to be friends still. |
 | GET | `/api/directs/voice` | session | Who is in the calls of your private conversations, as below; `ringing` is who calls and has no answer yet. |
 | GET | `/api/communities/{id}/voice` | member | Who is in its voice channels you are in: `[{community_id, channel_id, user_id, name, picture?, muted, deafened, talking, ringing, sharing}]`, by channel then by who came first. Joining, leaving, mute and deafen go over the WebSocket (`voice.*` frames). |

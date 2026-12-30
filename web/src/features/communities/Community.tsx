@@ -252,7 +252,7 @@ export function Community() {
 /** The cards of the community's members, with their roles. */
 function CommunityCards({ id, children }: { id: string; children: ReactNode }) {
   const members = useMembers(id).data;
-  const people = useMemo(() => members?.map((m) => ({ id: m.user_id, name: m.name, picture: m.picture, role: m.role })), [members]);
+  const people = useMemo(() => members?.map((m) => ({ id: m.user_id, name: m.name, picture: m.picture, avatarId: m.avatar_id, role: m.role })), [members]);
   return <PersonCards people={people}>{children}</PersonCards>;
 }
 
@@ -358,7 +358,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
 
 /** Opens the member's card; not yours. */
 function MemberButton({ member: m, children }: { member: Member; children: ReactNode }) {
-  const card = usePersonCard().of({ id: m.user_id, name: m.name, picture: m.picture });
+  const card = usePersonCard().of({ id: m.user_id, name: m.name, picture: m.picture, avatarId: m.avatar_id });
   if (!card) return children;
   return (
     <button
@@ -384,7 +384,7 @@ function MemberList({ id, channel }: { id: string; channel?: Channel }) {
         <li key={m.user_id}>
           <MemberButton member={m}>
             <PersonRow
-              person={{ id: m.user_id, name: m.name }}
+              person={{ id: m.user_id, name: m.name, avatarId: m.avatar_id }}
               src={pictureSrc(m.user_id, m.picture)}
               action={m.role !== "member" && <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>}
             />

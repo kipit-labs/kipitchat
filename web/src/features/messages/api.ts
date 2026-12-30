@@ -6,7 +6,7 @@ import type { Gif } from "./gifs";
 import type { Attached, Picture } from "./pictures";
 
 /** What a reply shows of the message it replies to; gif says it is a GIF, picture that it has one, file the name of its file, missed_call that it is one. */
-export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; body: string; deleted: boolean; gif: boolean; picture: boolean; file: string; missed_call?: boolean };
+export type Reply = { id: string; author_id: string; author_name: string; author_picture?: string; author_avatar_id?: string; body: string; deleted: boolean; gif: boolean; picture: boolean; file: string; missed_call?: boolean };
 /** A message's file other than a picture; its name is cleaned by the server. */
 export type FileData = { name: string; size: number };
 /** A person's emoji on a message. */
@@ -22,6 +22,8 @@ export type Message = {
   author_name: string;
   /** The version of their picture (lib/picture), as every picture field. */
   author_picture?: string;
+  /** Their id at kipitid, which their avatar is drawn from, as every avatar_id. */
+  author_avatar_id?: string;
   /** "" for a GIF message and a missed call, maybe for one with a picture or a file. */
   body: string;
   gif: Gif | null;

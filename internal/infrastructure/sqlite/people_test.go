@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/social"
+	"github.com/pressly/goose/v3"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -62,11 +65,11 @@ func TestPeopleUpsert(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := s.GetUser(ctx, ana.ID); got.Name != "Ana B" || got.Language != "fr" || got.Email != "ana@example.com" {
+	if got, _ := s.GetUser(ctx, ana.ID); got.Name != "Ana B" || got.Language != "fr" || got.Email != "ana@example.com" || got.AvatarID != "sub-ana" {
 		t.Errorf("ana = %+v", got)
 	}
 	bo, err := bySubject(s, "sub-bo")
-	if err != nil || bo.Name != "Bo B" || bo.Email != "" || bo.Language != "" || !bo.KipitidBanned {
+	if err != nil || bo.Name != "Bo B" || bo.Email != "" || bo.Language != "" || !bo.KipitidBanned || bo.AvatarID != "sub-bo" {
 		t.Errorf("bo = %+v, %v", bo, err)
 	}
 	if n, _ := s.CountUsers(ctx); n != 1 {
@@ -87,6 +90,47 @@ func TestPeopleUpsert(t *testing.T) {
 	}
 	if subs, err := p.Subjects(ctx); err != nil || !slices.Equal(subs, []string{"sub-ana", "sub-bo", "sub-o"}) {
 		t.Errorf("Subjects = %v, %v", subs, err)
+	}
+}
+
+// People synced before avatar ids get theirs at the start, by the issuer known to be kipitid: another provider's subject,
+// maybe an email, never shows.
+func TestFillAvatarIDs(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "kipitchat.db")
+	s, err := Open(ctx, path)
+	isKind(t, "open", err, nil)
+	ana := linked(t, s, "ana@example.com", "Ana", "sub-ana")
+	isKind(t, "sync", s.People(idp).UpsertUser(ctx, client.User{Subject: "sub-bo", Name: "Bo"}), nil)
+	bo, _ := bySubject(s, "sub-bo")
+	cy, di := newUser(t, s, "Cy"), newUser(t, s, "Di")
+	for _, i := range []accounts.ExternalIdentity{
+		{UserID: ana.ID, Issuer: "https://other.example", Subject: "ana@example.com"},
+		{UserID: cy, Issuer: "https://other.example", Subject: "cy@example.com"},
+	} {
+		_, err := s.LinkIdentity(ctx, i)
+		isKind(t, "link", err, nil)
+	}
+	sub, _ := fs.Sub(migrations, "migrations")
+	g, err := goose.NewProvider(goose.DialectSQLite3, s.db.DB, sub)
+	isKind(t, "goose", err, nil)
+	_, err = g.DownTo(ctx, 16)
+	isKind(t, "down", err, nil)
+	_ = s.Close()
+
+	s, err = Open(ctx, path)
+	isKind(t, "migrate", err, nil)
+	defer s.Close()
+	if n := count(t, s, "users", "avatar_id != ''"); n != 0 {
+		t.Errorf("the migration alone filled %d", n)
+	}
+	for range 2 { // each start
+		isKind(t, "fill", s.People(idp).FillAvatarIDs(ctx), nil)
+		for id, want := range map[string]string{ana.ID: "sub-ana", bo.ID: "sub-bo", cy: "", di: ""} {
+			if u, err := s.GetUser(ctx, id); err != nil || u.AvatarID != want {
+				t.Errorf("%s = %q, %v; want %q", u.Name, u.AvatarID, err, want)
+			}
+		}
 	}
 }
 

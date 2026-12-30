@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 
 import type { Role } from "@/features/communities/api";
 
-export type CardPerson = { id: string; name: string; picture?: string; role?: Role };
+export type CardPerson = { id: string; name: string; picture?: string; avatarId?: string; role?: Role };
 
 /** Opens a card; from is what was pressed: it gets the focus back. */
 export type OpenCard = (from: HTMLElement) => void;

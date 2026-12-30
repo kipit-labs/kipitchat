@@ -101,9 +101,9 @@ export function MessageItem({
   const name = m.author_name || t("messages.deletedUser");
   const time = at.toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit" });
   const cards = usePersonCard();
-  const card = cards.of({ id: m.author_id, name, picture: m.author_picture });
+  const card = cards.of({ id: m.author_id, name, picture: m.author_picture, avatarId: m.author_avatar_id });
   const author = useRef<HTMLButtonElement>(null);
-  const avatar = <PersonAvatar person={{ id: m.author_id || "deleted", name }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="mt-0.5 size-8 lg:size-10" />;
+  const avatar = <PersonAvatar person={{ id: m.author_id || "deleted", name, avatarId: m.author_avatar_id }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="mt-0.5 size-8 lg:size-10" />;
   return (
     // focusable by script, when a reply's quote leads here
     <li data-id={m.id} tabIndex={-1} className={`rounded-md outline-none ${starts ? "mt-3 first:mt-0" : ""}`}>
@@ -232,7 +232,7 @@ function Quote({ r, blocked, jump }: { r: Reply; blocked: boolean; jump: () => v
         </span>
       ) : (
         <>
-          <PersonAvatar person={{ id: r.author_id || "deleted", name }} src={pictureSrc(r.author_id, r.author_picture)} aria-hidden className="size-4" />
+          <PersonAvatar person={{ id: r.author_id || "deleted", name, avatarId: r.author_avatar_id }} src={pictureSrc(r.author_id, r.author_picture)} aria-hidden className="size-4" />
           <span aria-hidden className="max-w-1/2 shrink-0 truncate font-semibold text-foreground/80">
             {name}
           </span>

@@ -68,7 +68,7 @@ func (s *Store) BlocksBetween(ctx context.Context, a, b string) (ab, ba bool, er
 
 func (s *Store) ListBlocks(ctx context.Context, blockerID string) ([]social.Person, error) {
 	out := []social.Person{}
-	err := s.db.NewRaw(`SELECT u.id, u.name, u.picture FROM blocks AS b JOIN users AS u ON u.id = b.blocked_id
+	err := s.db.NewRaw(`SELECT u.id, u.name, u.picture, u.avatar_id FROM blocks AS b JOIN users AS u ON u.id = b.blocked_id
 		WHERE b.blocker_id = ? ORDER BY b.created_at DESC, u.id`, blockerID).Scan(ctx, &out)
 	return out, mapErr(err)
 }

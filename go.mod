@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/kipit-labs/kipitid/accounts v0.7.0
 	github.com/kipit-labs/kipitid/client v0.6.1
-	github.com/kipit-labs/kipitid/social v0.4.0
+	github.com/kipit-labs/kipitid/social v0.4.1-0.20261230103638-f4aae6db4ad2
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/pion/ice/v4 v4.4.9

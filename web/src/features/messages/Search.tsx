@@ -133,7 +133,7 @@ function Result({ m, q, channel, onPick }: { m: Message; q: string; channel?: st
       {blocked ? (
         <ChevronRight aria-hidden className="mx-auto size-4 text-muted-foreground" />
       ) : (
-        <PersonAvatar person={{ id: m.author_id || "deleted", name }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="size-8" />
+        <PersonAvatar person={{ id: m.author_id || "deleted", name, avatarId: m.author_avatar_id }} src={pictureSrc(m.author_id, m.author_picture)} aria-hidden className="size-8" />
       )}
       <span className="min-w-0">
         <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
