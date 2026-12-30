@@ -123,6 +123,25 @@ test.describe("voice", () => {
     await expect(bar(page)).toBeHidden();
   });
 
+  // On the call's page and in the bar elsewhere, no button is bigger or lower than the next.
+  test("the call's buttons share one size", async ({ page, account: _, bo }) => {
+    await lounge(page, bo);
+    await page.getByRole("button", { name: "Join voice" }).click();
+    await expect(person(page, "Ana")).toBeVisible();
+    const icons = ["Mute", "Deafen", "Share your screen", "Microphone", "Leave voice"];
+    const boxes = (where: ReturnType<typeof bar>, names: string[]) =>
+      Promise.all(names.map(async (name) => (await where.getByRole("button", { name, exact: true }).boundingBox())!));
+    const [first, ...rest] = await boxes(controls(page), icons);
+    for (const b of rest) expect(b).toMatchObject({ y: first.y, width: first.width, height: first.height });
+    expect(first.width).toBe(first.height);
+    expect((await boxes(controls(page), ["Push to talk"]))[0]).toMatchObject({ y: first.y, height: first.height });
+
+    await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general" }).click();
+    const [small, ...others] = await boxes(bar(page), icons);
+    for (const b of others) expect(b).toMatchObject({ y: small.y, width: small.width, height: small.height });
+    expect(small.width).toBe(small.height);
+  });
+
   // Muted in one channel, Ana is muted in the next, and in the one joined after leaving, for her and for Bo.
   test("mute goes with you to the next voice channel", async ({ page, account: _, bo }) => {
     await lounge(page, bo);

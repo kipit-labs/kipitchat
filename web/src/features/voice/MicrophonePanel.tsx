@@ -157,12 +157,12 @@ function Meter({ stream }: { stream?: MediaStream }) {
 }
 
 /** Opens the microphone's panel without leaving the page, from the call's controls. */
-export function MicrophoneButton({ size }: { size?: "sm" }) {
+export function MicrophoneButton({ size = "icon" }: { size?: "icon" | "icon-sm" }) {
   const { t } = useTranslation();
   return (
     <ResponsiveSheet>
       <ResponsiveSheetTrigger asChild>
-        <Button variant="outline" size={size === "sm" ? "icon-sm" : "icon"} aria-label={t("microphone.title")}>
+        <Button variant="outline" size={size} aria-label={t("microphone.title")}>
           <Settings2 />
         </Button>
       </ResponsiveSheetTrigger>
