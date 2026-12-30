@@ -165,6 +165,21 @@ test.describe("with a finger", () => {
     expect((await box(bar(m))).width).toBeLessThanOrEqual(1);
   });
 
+  // With a keyboard on the phone the menu's button shows, at the right edge of the list.
+  test("the menu's button, reached from a keyboard, leaves the list still sideways", async ({ page, account: _, bo }) => {
+    await talk(page, bo);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 780 });
+      const button = more(message(page, "Which ones?"));
+      await button.focus();
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowRight");
+      await expect(button).toBeFocused();
+      expect((await box(button)).width, "shown").toBeGreaterThanOrEqual(24);
+      expect(await list(page).evaluate((ol) => ol.scrollWidth - ol.clientWidth), `at ${width}`).toBe(0);
+    }
+  });
+
   test("a tap or a scroll opens no menu", async ({ page, account: _, bo }) => {
     await page.clock.install();
     await talk(page, bo);
