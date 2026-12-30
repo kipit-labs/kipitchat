@@ -19,7 +19,6 @@ import { CommunityRail, HomeLink, RailLink } from "@/features/communities/Rail";
 import { SocialProvider } from "@/features/friends/SocialProvider";
 import { KeepBlocked } from "@/features/messages/blocked";
 import { SocketProvider } from "@/features/messages/SocketProvider";
-import { useTitleBadge } from "@/features/messages/unreads";
 import { CallProvider } from "@/features/voice/CallProvider";
 import { IncomingCall } from "@/features/voice/DirectCall";
 import { VoiceBar } from "@/features/voice/Voice";
@@ -35,7 +34,6 @@ export function Layout() {
   const friends = useFriendsOn();
   const online = useOnline();
   const { pathname } = useLocation();
-  useTitleBadge();
   const qc = useQueryClient();
   useEffect(() => {
     // Best effort: the switch on the account page shows whether it took.

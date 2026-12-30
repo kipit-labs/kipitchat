@@ -235,7 +235,7 @@ function Conversation({ direct, name }: { direct: Direct; name: string }) {
         <SearchMessages room={direct.channel_id} name={name} path={(ch) => `/d/${ch}`} />
         {direct.friends && <DirectNotify channel={direct.channel_id} name={name} />}
       </header>
-      <DirectCall channel={direct.channel_id} name={name} />
+      <DirectCall channel={direct.channel_id} name={name} user={direct.user_id || "deleted"} picture={direct.picture} />
       <PersonCards>
         <TextChannel
           id={direct.channel_id}

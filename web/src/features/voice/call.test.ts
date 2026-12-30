@@ -104,6 +104,28 @@ describe("Call", () => {
     expect(call.get().status).toBe("connected");
   });
 
+  it("says it waits for the microphone until it has it", async () => {
+    const { call } = setup();
+    const joining = call.join("k", "v", "lounge");
+    expect(call.get().status).toBe("asking");
+    await joining;
+    expect(call.get().status).toBe("joining");
+    void call.join("k", "w", "studio");
+    expect(call.get().status, "it has it already").toBe("joining");
+  });
+
+  it("hears again once unmuted, but not once muted", async () => {
+    const { call, track, sent } = setup();
+    await call.join("k", "v", "lounge");
+    call.deafen(true);
+    call.mute(true);
+    expect(call.get()).toMatchObject({ muted: true, deafened: true });
+    call.mute(false);
+    expect(call.get()).toMatchObject({ muted: false, deafened: false });
+    expect(sent.at(-1)).toEqual(["voice.mute", { muted: false, deafened: false }]);
+    expect(track.enabled).toBe(true);
+  });
+
   it("mutes, deafens and talks while push-to-talk is held", async () => {
     const { call, track, sent } = setup();
     await call.join("k", "v", "lounge");

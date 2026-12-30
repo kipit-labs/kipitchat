@@ -1,25 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, openSettings, test } from "./fixtures";
-
-/** A community of page's with a voice channel, lounge, and other in it; both on lounge. */
-async function lounge(page: Page, other: Page) {
-  const c = await (await page.request.post("/api/communities", { data: { name: "Band" } })).json();
-  const ch = await (await page.request.post("/api/channels", { data: { community_id: c.id, kind: "voice", name: "lounge" } })).json();
-  const { code } = await (await page.request.post(`/api/communities/${c.id}/invites`, { data: {} })).json();
-  expect((await other.request.post(`/api/invites/${code}`)).ok(), "join").toBeTruthy();
-  for (const p of [page, other]) {
-    await p.goto(`/c/${c.id}/${ch.id}`);
-    await expect(p.getByRole("heading", { name: "lounge", level: 2 })).toBeVisible();
-  }
-}
-
-const controls = (page: Page) => page.getByRole("group", { name: "Call controls" });
-const bar = (page: Page) => page.getByRole("region", { name: "Voice call" });
-const people = (page: Page) => page.getByRole("list", { name: "In the channel" });
-/** Someone in the voice channel; their accessible name says whether they talk, are muted or deafened. */
-const person = (page: Page, name: string) => people(page).getByRole("listitem").filter({ hasText: name });
-const said = (page: Page, name: string) => () => person(page, name).getAttribute("aria-label");
+import { bar, controls, lounge, person, said, toGeneral } from "./voice";
 
 /** Counts the calls to getUserMedia: the microphone is asked for on Join only. */
 async function countMicrophone(page: Page) {
@@ -203,6 +185,14 @@ test.describe("voice", () => {
     await expect(page.getByRole("alert")).toContainText("Microphone access was refused");
     await page.getByRole("button", { name: "Dismiss" }).click();
     await expect(page.getByRole("alert")).toBeHidden();
+
+    // In the bar under the channels, narrow, the reason has the room.
+    await toGeneral(page);
+    await page.getByRole("button", { name: "Join lounge" }).click();
+    const [box, text] = await Promise.all([page.getByRole("alert"), page.getByRole("alert").getByRole("paragraph")].map((l) => l.boundingBox()));
+    expect(text!.width / box!.width).toBeGreaterThan(0.65);
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await page.goBack();
 
     await page.evaluate(() => ((window as unknown as { gum: string }).gum = "NotFoundError"));
     await page.getByRole("button", { name: "Join voice" }).click();

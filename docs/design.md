@@ -45,8 +45,9 @@ Two layouts from one app, chosen by width.
   768 px the open conversation (`/d/<channel>`) sits beside them; on phones it is full screen. With no friend, it
   leads to adding one; without kipitid, it says why there is none and leads to making a community. With no community
   either, it says how to start: an invite link, a community of one's own, a friend. A conversation's
-  header has the call button; its call sits over the messages (the two people, the voice channel's controls). A friend
-  calling you shows at the top of whatever page or dialog is open, ringing, with Decline and Answer.
+  header has the call button; its call sits over the messages (the two people, or the one called until they
+  answer, the voice channel's controls); declined or unanswered, it says so, and not as an error. A friend calling you
+  shows at the top of whatever page or dialog is open, and first in the tab's title, ringing, with Decline and Answer.
 - **Channel** — messages oldest at top, grouped by author within 5 minutes, day separators. It opens at the first
   message not read, under a "new messages" line, or at the end without any. The line is also drawn for what comes while
   the end isn't on screen or the tab is hidden, never for what you watch come, and goes when you write. A button leads
@@ -72,10 +73,10 @@ Two layouts from one app, chosen by width.
   a mention of one member: picture, name, role in the community, and what to do (write to a friend, ask to be friends,
   block). Yours and a deleted account's don't open; a name several members have leads nowhere.
 - **Voice channel** — one tap on it in the channel list joins, the page open staying open, as Discord's: the browser's
-  microphone prompt follows a user gesture. Once in it, a tap opens its page: the people in it, a green halo while each
-  talks (in the channel list too, for every member), mute, deafen, push-to-talk and leave; or Join, for who came by
-  its link. Screen readers hear who joins, leaves and
-  starts talking, politely and at most every 10 s a person.
+  microphone prompt follows a user gesture. Once in it, it stands out in the list and a tap opens its page: the people in
+  the middle, larger up to four, a green halo while each talks (in the channel list too, for every member), mute,
+  deafen, push-to-talk and leave; or Join, for who came by its link, in the room those take, so nothing moves.
+  Screen readers hear who joins, leaves and starts talking, politely and at most every 10 s a person.
   Someone sharing their screen shows a Watch button; the screen sits over the people, with full screen and a way to stop
   watching. Leaving the page stops watching.
 - **Inviting** — "Invite people", for those who may, in the community's header and in the empty channel of one with nobody
@@ -119,7 +120,10 @@ Two layouts from one app, chosen by width.
 - Typing indicators.
 
 ### Voice
-- Join one voice channel at a time; mute, deafen, who is talking.
+- Join one voice channel at a time; mute, deafen, who is talking. Deafened, you show as muted too, and unmuting hears
+  again.
+- A call says what it waits for: the microphone's permission, the connection, or who it calls. The bar also says when
+  push-to-talk is on, and while it lets you be heard.
 - Push-to-talk: hold V on a desktop while the tab has focus (a browser can't take keys from other apps), or hold the
   button on a phone.
 - Up to 25 people per voice channel in v1.

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
 import { request } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import type { Frame } from "@/lib/socket";
 
 /** Someone in a voice channel, or in a private conversation's call (community_id ""), as GET /communities/{id}/voice,
@@ -42,6 +43,12 @@ export async function fetchVoice(community: string) {
 
 /** Who is in the community's voice channels, or for "" in the calls of your conversations, live from the socket. */
 export const useVoice = (community: string) => useQuery({ queryKey: voiceKey(community), queryFn: () => fetchVoice(community) });
+
+/** Whether you are calling the friend of the conversation channel, who hasn't answered yet. */
+export function useCalling(channel?: string) {
+  const me = useMe().id;
+  return !!useVoice("").data?.some((p) => p.ringing && p.user_id === me && p.channel_id === channel);
+}
 
 /** Applies a voice frame to the cache, and to the lists being fetched. */
 export function applyVoice(qc: QueryClient, f: Frame) {
