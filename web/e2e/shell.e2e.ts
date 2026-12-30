@@ -177,10 +177,12 @@ test("the app speaks French", async ({ page, account: _, phone }) => {
   await expect(page).toHaveTitle("Réglages · kipitchat");
   const theme = page.getByRole("radiogroup", { name: "Thème" });
   await expect(theme.getByRole("radio")).toHaveText(["Clair", "Sombre", "Système"]);
-  // Its words are longer than in English: it ends with its card's other settings, however narrow the phone.
-  if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  // Its words are longer than in English: the last one ends with its card's other settings, however narrow the phone.
   const right = async (of: typeof theme) => (({ x, width }) => x + width)((await of.boundingBox())!);
-  expect(await right(theme)).toBeLessThanOrEqual((await right(page.getByRole("group", { name: "Langue" }))) + 0.5);
+  for (const width of phone ? [360, 320] : [1024]) {
+    await page.setViewportSize({ width, height: 780 });
+    expect(await right(theme.getByRole("radio").last()), `at ${width}`).toBeLessThanOrEqual((await right(page.getByRole("group", { name: "Langue" }))) + 0.5);
+  }
   // The kit's sheets are named in French too.
   await page.goto("/");
   await page.getByRole("button", { name: "Créer une communauté" }).first().click();

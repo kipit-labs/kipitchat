@@ -22,7 +22,10 @@ export function Me() {
         profile={
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="text-sm font-medium">{t("theme.title")}</p>
-            <ThemeSelect labels={{ theme: t("theme.title"), light: t("theme.light"), dark: t("theme.dark"), system: t("theme.system") }} />
+            <ThemeSelect
+              className="max-[359px]:[&_svg]:hidden" // its icons don't fit the narrowest phones
+              labels={{ theme: t("theme.title"), light: t("theme.light"), dark: t("theme.dark"), system: t("theme.system") }}
+            />
           </div>
         }
         aside={
