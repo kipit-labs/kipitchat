@@ -14,8 +14,9 @@ export type CallState = {
   channel?: string;
   name?: string;
   community?: string;
-  /** joining until the audio flows; reconnecting while the connection or the socket is down. */
-  status: "idle" | "joining" | "connected" | "reconnecting";
+  /** asking while the browser asks for the microphone; joining until the audio flows; reconnecting while the connection
+   * or the socket is down. */
+  status: "idle" | "asking" | "joining" | "connected" | "reconnecting";
   muted: boolean;
   deafened: boolean;
   /** Push-to-talk: the microphone sends only while held. */
@@ -118,7 +119,7 @@ export class Call {
 
   /** Joins the voice channel, or the call of a private conversation (community ""). Called from a tap or a click: it asks for the microphone, which needs one. */
   async join(community: string, channel: string, name: string) {
-    this.set({ ...idle, ...this.kept(), community, channel, name, status: "joining" });
+    this.set({ ...idle, ...this.kept(), community, channel, name, status: this.mic ? "joining" : "asking" });
     if (!this.mic) {
       let mic: MediaStream;
       try {
@@ -132,6 +133,7 @@ export class Call {
         return;
       }
       this.take(mic);
+      this.set({ status: "joining" });
     }
     this.retries = 0;
     this.connect();
@@ -275,8 +277,9 @@ export class Call {
     this.set({ error: undefined, params: undefined });
   }
 
+  /** Unmuted, you hear again too: deafened, no one would hear you. */
   mute(muted: boolean) {
-    this.set({ muted });
+    this.set({ muted, deafened: muted && this.state.deafened });
     this.tell();
   }
 

@@ -324,7 +324,7 @@ function Channels({ title, community, kind }: { title: string; community: Commun
           if (kind === "voice")
             return (
               <li key={ch.id}>
-                <VoiceChannelButton community={community.id} channel={ch} className={`${channelLink} text-muted-foreground`}>
+                <VoiceChannelButton community={community.id} channel={ch} className={channelLink}>
                   <ChannelIcon channel={ch} />
                   <span className="flex-1 truncate">{ch.name}</span>
                   {ch.private && <Private />}

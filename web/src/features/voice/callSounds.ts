@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useMe } from "@/lib/auth";
 import { play, ring } from "@/lib/sounds";
 
-import { useVoice, type Participant } from "./api";
+import { useCalling, useVoice, type Participant } from "./api";
 import type { Call, CallState } from "./call";
 
 type Played = Parameters<typeof play>[0];
@@ -66,7 +66,7 @@ export function Company({ s, channel }: { s: CallState; channel: string }) {
     was.current = now;
     if (sound && !s.deafened) void play(sound);
   }, [data, settled, channel, me, s.deafened]);
-  const calling = s.status === "connected" && !!data?.some((p) => p.user_id === me && p.channel_id === channel && p.ringing);
+  const calling = useCalling(channel) && s.status === "connected";
   useEffect(() => (calling ? ring("ringback") : undefined), [calling]);
   return null;
 }

@@ -81,13 +81,13 @@ export function unreadStatus(t: TFunction, b: { mentions: number; unread: boolea
   return b.mentions ? t(direct ? "unreads.messages" : "unreads.mentions", { count: b.mentions }) : b.unread ? t("unreads.unread") : "";
 }
 
-/** Shows your mentions, or that something is unread, in the tab's title. */
-export function useTitleBadge() {
+/** Shows your mentions, or that something is unread, in the tab's title; or first, what can't wait. */
+export function useTitleBadge(first?: string) {
   const { mentions, unread } = badge(useUnreads().data);
   useEffect(() => {
-    setPageTitle({ badge: mentions ? `(${mentions}) ` : unread ? "• " : "" });
+    setPageTitle({ badge: first ? `${first} · ` : mentions ? `(${mentions}) ` : unread ? "• " : "" });
     return () => setPageTitle({ badge: "" });
-  }, [mentions, unread]);
+  }, [first, mentions, unread]);
 }
 
 /** Applies a socket frame to the unreads. A message in a channel they don't know (just made) refetches them, and so do

@@ -10,9 +10,10 @@ import { useMe } from "@/lib/auth";
 import { pictureSrc } from "@/lib/picture";
 import { ring } from "@/lib/sounds";
 import { useSocket } from "@/features/messages/live";
+import { useTitleBadge } from "@/features/messages/unreads";
 
 import { useAnnouncer } from "./announcer";
-import { useVoice } from "./api";
+import { useCalling, useVoice } from "./api";
 import { overDialogs } from "./overDialogs";
 import { Stage } from "./Screen";
 import { useCall } from "./useCall";
@@ -34,25 +35,28 @@ export function CallButton({ channel, name }: { channel: string; name: string })
   );
 }
 
-/** The conversation's call, over its messages: who is in it and its controls, or Join for one under way without you.
- * One ringing you is IncomingCall's. */
-export function DirectCall({ channel, name }: { channel: string; name: string }) {
+/** The conversation's call, over its messages: who is in it, or who you call until they answer, and its controls, or Join
+ * for one under way without you. One ringing you is IncomingCall's. */
+export function DirectCall({ channel, name, user, picture }: { channel: string; name: string; user: string; picture?: string }) {
   const { t } = useTranslation();
   const me = useMe().id;
   const people = usePeople(channel);
   const region = useAnnouncer(people, me);
   const [s, call] = useCall();
   const here = s.channel === channel;
-  const calling = people?.some((p) => p.ringing);
+  const calling = useCalling(channel);
   return (
     <>
       <div ref={region} role="status" aria-live="polite" className="sr-only" />
       {s.error && s.at === channel && <CallFailed className="m-2 shrink-0" />}
-      {(here || (!!people?.length && !calling)) && (
+      {(here || (!!people?.length && !people.some((p) => p.ringing))) && (
         <section aria-label={t("calls.title", { name })} className="shrink-0 space-y-2 border-b bg-muted/40 p-3">
           {here && people && <Stage people={people} />}
-          {!!people?.length && <People people={people} label={t("calls.people")} className="mx-auto grid max-w-sm auto-cols-fr grid-flow-col gap-4" />}
-          {here && calling && <p className="text-center text-sm text-muted-foreground">{t("calls.calling", { name })}</p>}
+          {here && (calling || !people?.length) ? (
+            <PersonAvatar person={{ id: user, name }} src={pictureSrc(user, picture)} className="mx-auto size-16" />
+          ) : (
+            <People people={people ?? []} label={t("calls.people")} className="mx-auto grid max-w-sm auto-cols-fr grid-flow-col gap-4" />
+          )}
           <div role="group" aria-label={t("voice.controls")} className="flex flex-wrap items-center justify-center gap-2">
             {here ? <InCall /> : <Button onClick={() => void call.join("", channel, name)}>{t("calls.join")}</Button>}
           </div>
@@ -62,7 +66,7 @@ export function DirectCall({ channel, name }: { channel: string; name: string })
   );
 }
 
-/** A friend calling you, over whatever page or dialog is open, ringing until you answer or decline, or they give up. */
+/** A friend calling you, over whatever page or dialog is open and in the tab's title, ringing until you answer or decline, or they give up. */
 export function IncomingCall() {
   const { t } = useTranslation();
   const me = useMe().id;
@@ -71,6 +75,7 @@ export function IncomingCall() {
   const [, call] = useCall();
   const p = useVoice("").data?.find((x) => x.ringing && x.user_id !== me);
   const from = p?.channel_id;
+  useTitleBadge(p && t("calls.from", { name: p.name }));
   useEffect(() => (from ? ring() : undefined), [from]);
   if (!p) return null;
   return createPortal(

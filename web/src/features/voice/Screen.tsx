@@ -12,7 +12,7 @@ import { canShare } from "./screens";
 import { useCall, useScreens } from "./useCall";
 
 /** Shares a screen or a window, or stops. Nothing where the browser can't (a phone's), nor on a server that has none. */
-export function ShareToggle({ size }: { size: "icon" | "icon-sm" }) {
+export function ShareToggle() {
   const { t } = useTranslation();
   const on = useQuery(authQuery).data?.screens;
   const [c, call] = useCall();
@@ -22,7 +22,7 @@ export function ShareToggle({ size }: { size: "icon" | "icon-sm" }) {
   return (
     <Toggle
       variant="outline"
-      size={size}
+      size="icon"
       aria-label={t("screen.share")}
       pressed={s.sharing}
       disabled={c.status !== "connected"}

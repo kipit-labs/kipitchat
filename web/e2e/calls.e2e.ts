@@ -104,8 +104,10 @@ test("a friend's call rings on any page, and can be declined", async ({ fromKipi
   const ended = ring(ana);
   await expect(incoming(bo).getByRole("alert")).toHaveText("Ana is calling you");
   await expect(incoming(bo).getByRole("button", { name: "Answer" })).toBeInViewport();
+  await expect(bo).toHaveTitle("Ana is calling you · Settings · kipitchat");
   await incoming(bo).getByRole("button", { name: "Decline" }).click();
   await expect(incoming(bo)).toBeHidden();
+  await expect(bo).toHaveTitle("Settings · kipitchat");
   expect(await ended).toBe("voice_declined");
 });
 
@@ -182,6 +184,14 @@ test.describe("calls", () => {
     await bo.goto("/settings");
     await ana.getByRole("button", { name: "Call Bo" }).click();
     await expect(ana.getByText("Calling Bo…")).toBeVisible();
+    // Who is called shows, not Ana alone in a call that isn't one yet; the bar says it too.
+    await expect(ana.getByRole("region", { name: "Call with Bo" }).getByRole("img", { name: "Bo" })).toBeVisible();
+    await expect(person(ana, "Ana")).toHaveCount(0);
+    const bar = ana.getByRole("region", { name: "Voice call" });
+    await mainNav(ana).getByRole("link", { name: "Settings" }).click();
+    await expect(bar).toContainText("Calling…");
+    await expect(bar).not.toContainText("Connected");
+    await ana.goBack();
     await incoming(bo).getByRole("button", { name: "Answer" }).click();
     await expect(bo.getByRole("heading", { name: "Ana", level: 2 })).toBeVisible();
     await expect(incoming(bo)).toBeHidden();
@@ -192,7 +202,8 @@ test.describe("calls", () => {
 
     // Elsewhere, the bar leads back to it.
     await mainNav(ana).getByRole("link", { name: "Settings" }).click();
-    await ana.getByRole("region", { name: "Voice call" }).getByRole("link", { name: /^Bo/ }).click();
+    await expect(bar).toContainText("Connected");
+    await bar.getByRole("link", { name: /^Bo/ }).click();
     await expect(person(ana, "Bo")).toBeVisible();
 
     // Bo hangs up: Ana stays, Bo isn't rung again and can come back.
@@ -238,8 +249,10 @@ test.describe("calls", () => {
     await callBo.click();
     await expect(controls(ana).getByRole("button", { name: "Leave voice" })).toBeInViewport();
     await expect(ana.getByRole("textbox", { name: `Message ${long}` })).toBeInViewport();
+    const plain = await ana.getByRole("region", { name: `Call with ${long}` }).evaluate((el) => getComputedStyle(el).borderBottomColor);
     await incoming(bo).getByRole("button", { name: "Decline" }).click();
     await expect(ana.getByRole("alert")).toContainText("They declined the call.");
+    expect(await ana.getByRole("alert").evaluate((el) => getComputedStyle(el).borderBottomColor), "not an error's red").toBe(plain);
     await ana.getByRole("button", { name: "Dismiss" }).click();
     await callBo.click();
     await incoming(bo).getByRole("button", { name: "Answer" }).click();
