@@ -1,6 +1,6 @@
 import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
-import { expect, home, mainNav, PASSWORD, test } from "./fixtures";
+import { expect, home, mainNav, orchard, PASSWORD, test } from "./fixtures";
 
 /** Creates a community from the rail and lands in it. */
 async function createCommunity(page: Page, name: string) {
@@ -336,4 +336,23 @@ test.describe("the server failing", () => {
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(composer).toBeVisible();
   });
+});
+
+// Ana adds, renames, moves and deletes channels: Bo, with the community open all along, sees each change without a reload.
+test("channels added, renamed, moved and deleted show in open tabs", async ({ page, account: _, bo }) => {
+  const { id, general } = await orchard(page, bo);
+  await bo.goto(`/c/${id}`);
+  const list = bo.getByRole("list", { name: "Text channels" }).getByRole("link");
+  await expect(list).toHaveText(["general"]);
+
+  const added = await page.request.post("/api/channels", { data: { community_id: id, kind: "text", name: "plums" } });
+  expect(added.ok(), "add").toBeTruthy();
+  const { id: plums } = await added.json();
+  await expect(list).toHaveText(["general", "plums"]);
+  expect((await page.request.patch(`/api/channels/${plums}`, { data: { name: "pears" } })).ok(), "rename").toBeTruthy();
+  await expect(list).toHaveText(["general", "pears"]);
+  expect((await page.request.put(`/api/communities/${id}/channels/order`, { data: { ids: [plums, general] } })).ok(), "move").toBeTruthy();
+  await expect(list).toHaveText(["pears", "general"]);
+  expect((await page.request.delete(`/api/channels/${plums}`)).ok(), "delete").toBeTruthy();
+  await expect(list).toHaveText(["general"]);
 });

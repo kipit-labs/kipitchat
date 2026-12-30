@@ -16,6 +16,7 @@ var ctx = context.Background()
 type fakeMembers struct {
 	domain.CommunityRepository
 	roles map[string]domain.Role
+	chs   *fakeChannels
 }
 
 func (f fakeMembers) Member(_ context.Context, community, user string) (domain.Member, error) {
@@ -23,6 +24,18 @@ func (f fakeMembers) Member(_ context.Context, community, user string) (domain.M
 		return domain.Member{CommunityID: community, UserID: user, Role: r}, nil
 	}
 	return domain.Member{}, domain.ErrNotFound
+}
+
+func (f fakeMembers) RoomIDs(ctx context.Context, room string) ([]string, error) {
+	if room == "club" {
+		return []string{"adm", "mem", "own"}, nil
+	}
+	ms, err := f.chs.ChannelMembers(ctx, room)
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = m.UserID
+	}
+	return out, err
 }
 
 // fakeChannels keeps channels in memory, in order.
@@ -123,7 +136,7 @@ func is(t *testing.T, what string, err, want error) {
 func newService() (*Service, *fakeChannels) {
 	repo := &fakeChannels{people: map[string][]string{}, chs: []domain.Channel{{ID: "general", CommunityID: "club", Kind: domain.ChannelText, Name: "general"}}}
 	roles := map[string]domain.Role{"own": domain.RoleOwner, "adm": domain.RoleAdmin, "mem": domain.RoleMember}
-	return NewService(repo, communities.NewService(fakeMembers{roles: roles})), repo
+	return NewService(repo, communities.NewService(fakeMembers{roles: roles, chs: repo})), repo
 }
 
 // Members see the channels; admins and the owner change them; outsiders are told nothing exists.
@@ -212,4 +225,33 @@ func TestPrivateChannel(t *testing.T) {
 	is(t, "admin removes", s.Remove(ctx, "own", den.ID, "mem"), nil)
 	sees("mem", false)
 	is(t, "removes again", s.Remove(ctx, "own", den.ID, "mem"), domain.ErrNotFound)
+}
+
+// A new order shows to those whose own channels it moves: one kept out of a private channel isn't told that it moved.
+func TestOrderShowsTo(t *testing.T) {
+	s, repo := newService()
+	repo.chs = append(repo.chs, domain.Channel{ID: "news", CommunityID: "club"}, domain.Channel{ID: "den", CommunityID: "club", Private: true},
+		domain.Channel{ID: "attic", CommunityID: "club", Private: true})
+	repo.people["den"] = []string{"mem"}
+	for _, c := range []struct {
+		what string
+		ids  []string
+		want []string
+	}{
+		{"nothing moves", []string{"general", "news", "den", "attic"}, nil},
+		{"an open one moves", []string{"news", "general", "den", "attic"}, []string{"adm", "mem", "own"}},
+		{"a private one they are in", []string{"den", "general", "news", "attic"}, []string{"adm", "mem", "own"}},
+		{"a private one they aren't in", []string{"attic", "general", "news", "den"}, []string{"adm", "own"}},
+	} {
+		got, err := s.OrderShowsTo(ctx, "adm", "club", c.ids)
+		slices.Sort(got)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, %v, want %v", c.what, got, err, c.want)
+		}
+	}
+	_, err := s.OrderShowsTo(ctx, "mem", "club", nil)
+	is(t, "member", err, communities.ErrNotAllowed)
+	repo.err = errors.New("disk full")
+	_, err = s.OrderShowsTo(ctx, "adm", "club", []string{"general"})
+	is(t, "store fails", err, repo.err)
 }
