@@ -50,7 +50,7 @@ export function CommunityRail() {
 function Count({ n }: { n: number }) {
   return (
     n > 0 && (
-      <Badge aria-hidden className="absolute -right-1 -bottom-1 h-5 min-w-5 px-1 tabular-nums ring-2 ring-sidebar">
+      <Badge aria-hidden className="absolute -right-1 -bottom-1.5 h-4.5 min-w-4.5 px-1 text-[11px] tabular-nums ring-2 ring-sidebar">
         {n > 99 ? "99+" : n}
       </Badge>
     )

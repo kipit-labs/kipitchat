@@ -247,7 +247,7 @@ export function Composer({
           aria-invalid={left < 0 || undefined}
           aria-label={label}
           placeholder={draft.sending && !editing && !waits ? t("messages.sending") : label}
-          className="max-h-40 min-h-10 resize-none py-[7px] placeholder:truncate md:py-[9px]" // one line as tall as the buttons
+          className="max-h-40 min-h-10 resize-none py-[7px] text-ellipsis placeholder:truncate md:py-[9px]" // one line as tall as the buttons; Chromium takes the ellipsis from the field
           {...mentions.field}
           onKeyDown={onKeyDown}
           onSelect={(e) => mentions.onSelect(e.currentTarget)}
