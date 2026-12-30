@@ -193,7 +193,7 @@ function People({ community: c, channel }: { community: CommunityWithChannels; c
         return (
           <li key={m.user_id}>
             <CheckboxField
-              label={m.name}
+              label={<span className="leading-5 wrap-anywhere">{m.name}</span>}
               description={m.role !== "member" && t("channels.adminAdded")}
               checked={asked ?? added.has(m.user_id)}
               onCheckedChange={(on) => set.mutate({ user: m.user_id, on })}

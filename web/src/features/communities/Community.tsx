@@ -204,8 +204,10 @@ export function Community() {
                   title={t("channels.notFound")}
                   description={t("channels.notFoundDescription")}
                   action={
-                    <Button asChild variant="outline">
-                      <Link to={`/c/${c.id}`}>{t("community.open", { name: c.name })}</Link>
+                    <Button asChild variant="outline" className="max-w-full">
+                      <Link to={`/c/${c.id}`}>
+                        <span className="truncate">{t("community.open", { name: c.name })}</span>
+                      </Link>
                     </Button>
                   }
                 />

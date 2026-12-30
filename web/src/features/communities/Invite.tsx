@@ -62,7 +62,7 @@ export function Invite() {
           {preview.data.community_id ? (
             <Button asChild className="w-full">
               <Link to={`/c/${preview.data.community_id}`} replace>
-                {t("community.open", { name: preview.data.name })}
+                <span className="truncate">{t("community.open", { name: preview.data.name })}</span>
               </Link>
             </Button>
           ) : (

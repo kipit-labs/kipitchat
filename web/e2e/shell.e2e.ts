@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test";
+
 import { ADMIN, expect, home, mainNav, orchard, say, signInAtProvider, test } from "./fixtures";
 
 // From 768px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
@@ -97,6 +99,60 @@ test("a long email and name fit the account page", async ({ page }) => {
   expect(right).toBeLessThanOrEqual(0);
   // The page scrolls on its own, sideways too when something is too wide.
   expect(await page.getByRole("main").locator("> div").first().evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
+// Names as long as people make them: each ends in an ellipsis or goes on below, none is cut by its button or the screen.
+test("long names fit", async ({ page, account: _, fromKipitid, phone }) => {
+  const long = "Maximilienne-Alexandra de La Rochefoucauld-Montbel";
+  const club = "Les amis du potager partagé de la rue des Lilas";
+  const [max, word] = [await fromKipitid(long), await fromKipitid("Donaudampfschifffahrtsgesellschaftskapitän")];
+  const made = async (path: string, data: object) => (await (await page.request.post(path, { data })).json()) as { id: string; code: string };
+  const { id } = await made("/api/communities", { name: club });
+  const { code } = await made(`/api/communities/${id}/invites`, {});
+  for (const p of [max, word]) expect((await p.request.post(`/api/invites/${code}`)).ok(), "join").toBeTruthy();
+  const channel = async (name: string, hidden: boolean) => (await made("/api/channels", { community_id: id, kind: "text", name, private: hidden })).id;
+  const picnic = await channel("organisation-de-la-fête-des-voisins-et-du-vide-grenier", false);
+  await channel("den", true);
+  const { id: asked } = await (await max.request.post(`/api/channels/${picnic}/messages`, { data: { nonce: crypto.randomUUID(), body: "Who brings plums?" } })).json();
+  const reply = { nonce: crypto.randomUUID(), body: "I do", reply_to: asked };
+  expect((await page.request.post(`/api/channels/${picnic}/messages`, { data: reply })).ok(), "reply").toBeTruthy();
+  if (phone) await page.setViewportSize({ width: 320, height: 640 });
+  /** How far what is written runs out of its own box, and that box out of the screen. */
+  const out = (what: Locator) =>
+    what.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const ellipsis = [el, ...el.querySelectorAll("*")].some((e) => getComputedStyle(e).textOverflow === "ellipsis");
+      const { left, right } = text.getBoundingClientRect();
+      return Math.max(0, box.left - left, ellipsis ? 0 : right - box.right, box.right - innerWidth);
+    });
+
+  await page.goto(`/c/${id}/${picnic}`);
+  const quote = page.getByRole("button", { name: `In reply to ${long}: Who brings plums?` });
+  await expect(quote).toBeVisible();
+  expect.soft(await out(quote.getByText("Who brings plums?", { exact: true })), "the quoted text").toBe(0);
+  const composer = page.getByRole("textbox", { name: /^Message #organisation/ });
+  const height = async () => (await composer.boundingBox())!.height;
+  const empty = await height();
+  await composer.fill("yes");
+  expect.soft(empty, "an empty composer, as tall as a line").toBe(await height());
+
+  await page.goto(`/c/${id}/nowhere`);
+  const open = page.getByRole("link", { name: `Open ${club}` });
+  await expect(open).toBeVisible();
+  expect.soft(await out(open), "the way out of an unknown channel").toBe(0);
+  await page.goto(`/i/${code}`);
+  await expect(open).toBeVisible();
+  expect.soft(await out(open), "the way in from an invite").toBe(0);
+
+  await page.goto(`/c/${id}/settings`);
+  await page.getByRole("button", { name: "Who is in den" }).click();
+  for (const name of [long, "Donaudampfschifffahrtsgesellschaftskapitän"]) {
+    const label = page.getByRole("dialog", { name: "Who is in den" }).getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    expect.soft(await out(label), name).toBe(0);
+  }
 });
 
 // Nothing pushes a page wider than the screen: no sideways scrolling.
