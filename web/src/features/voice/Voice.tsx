@@ -164,7 +164,7 @@ export function VoiceChannel({ community, channel }: { community: CommunityWithC
 }
 
 /** Mute, deafen, share a screen, the microphone's panel and leave: in the channel's page and in the bar. */
-function Controls({ size }: { size?: "sm" }) {
+function Controls({ size = "icon" }: { size?: "icon" | "icon-sm" }) {
   const { t } = useTranslation();
   const [s, call] = useCall();
   return (
@@ -177,7 +177,7 @@ function Controls({ size }: { size?: "sm" }) {
       </Toggle>
       <ShareToggle size={size} />
       <MicrophoneButton size={size} />
-      <Button variant="destructive" size={size === "sm" ? "icon-sm" : "icon"} aria-label={t("voice.leave")} onClick={() => call.leave()}>
+      <Button variant="destructive" size={size} aria-label={t("voice.leave")} onClick={() => call.leave()}>
         <PhoneOff />
       </Button>
     </>
@@ -246,7 +246,7 @@ export function VoiceBar({ strip }: { strip?: boolean }) {
         <span className={`block text-xs ${s.status === "connected" ? "text-success" : "text-muted-foreground"}`}>{t(`voice.${s.status}`)}</span>
       </Link>
       <div className="flex items-center gap-1">
-        <Controls size="sm" />
+        <Controls size="icon-sm" />
       </div>
     </section>
   );

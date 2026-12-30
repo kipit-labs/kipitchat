@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
-import { Tip } from "@kipit-labs/kipitidy/tooltip";
 
 import { useMe } from "@/lib/auth";
 import { pictureSrc } from "@/lib/picture";
@@ -29,11 +28,9 @@ export function CallButton({ channel, name }: { channel: string; name: string })
   if (usePeople(channel)?.length || s.channel === channel) return null;
   const label = t("calls.call", { name });
   return (
-    <Tip content={label}>
-      <Button size="icon-sm" variant="ghost" aria-label={label} onClick={() => void call.join("", channel, name)}>
-        <Phone />
-      </Button>
-    </Tip>
+    <Button size="icon-sm" variant="ghost" aria-label={label} onClick={() => void call.join("", channel, name)}>
+      <Phone />
+    </Button>
   );
 }
 
