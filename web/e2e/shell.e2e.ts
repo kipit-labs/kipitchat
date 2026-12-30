@@ -153,6 +153,12 @@ test("long names fit", async ({ page, account: _, fromKipitid, phone }) => {
     await expect(label).toBeVisible();
     expect.soft(await out(label), name).toBe(0);
   }
+
+  if (phone) await max.setViewportSize({ width: 320, height: 640 });
+  await max.goto("/settings");
+  const kipitid = max.getByRole("link", { name: /^Open your localhost:\d+ account$/ }).first();
+  await expect(kipitid).toBeVisible();
+  expect.soft(await out(kipitid), "the way to the account at kipitid").toBe(0);
 });
 
 // Nothing pushes a page wider than the screen: no sideways scrolling.
