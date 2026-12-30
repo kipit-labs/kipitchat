@@ -110,15 +110,15 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
 });
 
 // A picture pasted, or dropped anywhere on the page, waits in the composer; a text pasted with a picture of it doesn't, and
-// what isn't a picture waits as a file.
+// what isn't a picture waits as a file. One too large is refused, and the notice doesn't keep the next from being sent.
 test("pictures are pasted and dropped", async ({ page, account: _, bo }) => {
   await together(page, bo);
-  const give = (kind: "paste" | "drop", type: string, text = "") =>
+  const give = (kind: "paste" | "drop", type: string, text = "", more = 0) =>
     page.evaluate(
-      ([kind, type, text, b64]) => {
+      ([kind, type, text, b64, more]) => {
         const data = new DataTransfer();
         if (text) data.setData("text/plain", text);
-        data.items.add(new File([Uint8Array.from(atob(b64!), (c) => c.charCodeAt(0))], "a", { type }));
+        data.items.add(new File([Uint8Array.from(atob(b64!), (c) => c.charCodeAt(0)), new Uint8Array(more)], "a", { type }));
         const e =
           kind === "paste"
             ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
@@ -126,7 +126,7 @@ test("pictures are pasted and dropped", async ({ page, account: _, bo }) => {
         (kind === "paste" ? document.activeElement! : document.querySelector("h2")!).dispatchEvent(e);
         return e.defaultPrevented;
       },
-      [kind, type, text, ICON.toString("base64")],
+      [kind, type, text, ICON.toString("base64"), more] as const,
     );
   await composer(page).focus();
   expect(await give("paste", "image/png", "a cell")).toBe(false);
@@ -138,6 +138,8 @@ test("pictures are pasted and dropped", async ({ page, account: _, bo }) => {
   expect(await give("drop", "application/pdf")).toBe(true); // else the browser opens it in place of the app
   await expect(page.getByRole("button", { name: "Remove the file" })).toBeVisible();
   await expect(chosen(page)).toBeHidden();
+  expect(await give("drop", "image/png", "", 10 << 20)).toBe(true);
+  await expect(page.getByText("A picture can be 10 MB at most.")).toBeVisible();
   expect(await give("drop", "image/png")).toBe(true);
   await expect(chosen(page)).toBeVisible();
   await send(page).click();
