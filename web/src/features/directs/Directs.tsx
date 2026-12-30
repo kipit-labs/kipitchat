@@ -109,12 +109,12 @@ function List({ directs }: { directs: Direct[] }) {
             <NavLink
               to={d.channel_id ? `/d/${d.channel_id}` : directWith(d.user_id)}
               aria-label={[name, away, status].filter(Boolean).join(", ")}
-              className={`flex min-h-10 items-center gap-3 rounded-md px-2 py-1 text-sm hover:bg-accent aria-[current=page]:bg-accent ${u?.unread ? "font-semibold" : "font-medium"}`}
+              className={`flex min-h-10 items-center gap-3 rounded-md px-2 py-1 text-sm hover:bg-accent/50 aria-[current=page]:bg-accent ${u?.unread ? "font-semibold" : "font-medium"}`}
             >
               <PersonAvatar person={{ id: d.user_id || "deleted", name }} src={pictureSrc(d.user_id, d.picture)} aria-hidden className="size-8" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{name}</span>
-                {away && <span className="block truncate text-xs font-normal text-muted-foreground">{away}</span>}
+                {away && <span className="block truncate text-xs font-normal text-muted-foreground in-aria-[current=page]:text-foreground">{away}</span>}
               </span>
               {!!u?.mentions && (
                 <Badge aria-hidden className="h-5 min-w-5 px-1 tabular-nums">
