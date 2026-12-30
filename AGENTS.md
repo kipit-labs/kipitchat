@@ -33,7 +33,8 @@ Design doc: `docs/design.md` — read before architectural changes. Roadmap in "
   share (API client, auth, errors).
 - PWA for phones and desktops alike: every screen is designed for both (phone 390×844, desktop from 1024 px: the
   columns of `docs/design.md` Screens). Theme via kipitidy's `theme.css`; the only overrides are the orange
-  `--primary` and `--sidebar-primary` (kipitchat's kipit-labs colour, slot 7) in `web/src/index.css`.
+  `--primary` and `--sidebar-primary` (kipitchat's kipit-labs colour, slot 7) in `web/src/index.css`. Connected, kipitid's theme may
+  replace them (`features/layout/Theme.tsx`): a colour comes from a token, never written in a component.
 - Account pages (sign-in, sign-up, account, sessions, passkeys, second factors, members, invites, audit log) come from
   `@kipit-labs/accounts`. Don't rebuild one in `web/src`: change the package in the kipitid repo.
 - Connected to kipitid, its sync is the only writer of what kipitid owns: a linked account's name and language, bans,

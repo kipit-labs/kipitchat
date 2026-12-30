@@ -365,6 +365,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		}
 		services.Poke = puller.Poke
 		services.FriendsOn, services.Picture = true, puller.Picture
+		services.Theme = puller.Theme
 		services.Social = kipitid.Friends{Friends: puller.Friends(fr), People: st.People(cfg.OIDCIssuer)}
 		go func() {
 			if err := app.sync(ctx); err != nil && ctx.Err() == nil {

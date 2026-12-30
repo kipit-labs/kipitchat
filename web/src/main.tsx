@@ -21,6 +21,7 @@ import { Invite } from "./features/communities/Invite";
 import { CommunitySettings } from "./features/communities/settings/Settings";
 import { Directs } from "./features/directs/Directs";
 import { Friends } from "./features/friends/Friends";
+import { Theme } from "./features/layout/Theme";
 import { Me } from "./features/me/Me";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
@@ -91,6 +92,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
+        <Theme />
         <TooltipProvider>
           <RouterProvider router={router} />
           <Toaster position="top-center" />
