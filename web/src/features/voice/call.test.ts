@@ -187,6 +187,9 @@ describe("Call", () => {
     call.receive({ t: "voice.end", d: { code: "not_found" } });
     expect(call.get()).toMatchObject({ status: "idle", error: "not_found", at: "v" });
     expect(track.stopped).toBe(true);
+    await call.join("k", "v", "lounge");
+    call.receive({ t: "voice.end", d: { code: "rate_limited", params: { retry_after: 7 } } });
+    expect(call.get()).toMatchObject({ error: "rate_limited", params: { retry_after: 7 } });
 
     const s = setup();
     await s.call.join("k", "v", "lounge");

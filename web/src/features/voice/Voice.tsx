@@ -223,7 +223,7 @@ export function CallFailed({ className }: { className: string }) {
   const [s, call] = useCall();
   return (
     <div role="alert" className={`flex items-center gap-2 rounded-md border border-destructive/50 p-3 text-sm ${className}`}>
-      <p className="flex-1">{s.error && callError(t, s.error)}</p>
+      <p className="flex-1">{s.error && callError(t, s.error, s.params)}</p>
       <Button size="sm" variant="ghost" onClick={() => call.dismiss()}>
         {t("voice.dismiss")}
       </Button>

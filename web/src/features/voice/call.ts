@@ -5,6 +5,9 @@ import { stop } from "./microphone";
 /** Why a call couldn't start or ended: an error code of the server's (errors.<code>), or one of the app's own. */
 export type CallError = "permission" | "no_device" | "device_lost" | "unsupported" | string;
 
+/** What the server says with an error: the values its message is built from, e.g. how long to wait. */
+export type Params = Record<string, string | number>;
+
 export type CallState = {
   /** The voice channel joined, its name and its community; undefined out of any call. For a private conversation, its
    * channel, the other person's name and "". */
@@ -19,6 +22,7 @@ export type CallState = {
   ptt: boolean;
   held: boolean;
   error?: CallError;
+  params?: Params;
   /** The channel the call that failed was in. */
   at?: string;
   /** The others' audio, by user id. */
@@ -65,6 +69,7 @@ const idle: CallState = {
   name: undefined,
   community: undefined,
   error: undefined,
+  params: undefined,
   at: undefined,
   status: "idle",
   muted: false,
@@ -215,10 +220,10 @@ export class Call {
     if (!this.state.channel) return;
     if (f.t === "voice.offer") void this.answer((f.d as { sdp: string }).sdp);
     else if (f.t === "voice.end") {
-      const code = (f.d as { code: string }).code;
+      const { code, params } = f.d as { code: string; params?: Params };
       // The server gave up on the connection (the network changed, say): join again, a few times.
       if (code === "voice_ice_failed") this.again();
-      else this.end(code);
+      else this.end(code, params);
     } else if (f.t === "voice.left") this.forget((f.d as { user_id: string }).user_id);
     else if (f.t === "hello" && this.pc) this.again(); // the socket came back: the server ended the call with it
   };
@@ -257,17 +262,17 @@ export class Call {
   }
 
   /** Ends the call here, saying why if it wasn't asked for, and lets the microphone go. */
-  private end(error?: CallError) {
+  private end(error?: CallError, params?: Params) {
     this.pc?.close();
     this.pc = undefined;
     stop(this.mic);
     this.mic = undefined;
-    this.set({ ...idle, ...this.kept(), error, at: error && this.state.channel });
+    this.set({ ...idle, ...this.kept(), error, params, at: error && this.state.channel });
   }
 
   /** Forgets the last error. */
   dismiss() {
-    this.set({ error: undefined });
+    this.set({ error: undefined, params: undefined });
   }
 
   mute(muted: boolean) {
