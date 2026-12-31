@@ -36,7 +36,7 @@ Two layouts from one app, chosen by width.
   screen, members behind a button. The voice bar sits at the foot of the channel list and of every other page
   while connected, and in a strip at the top of an open channel or conversation; the voice channel's own page has the
   controls, push-to-talk a wide button to hold. Any other page has the way back over it, always in reach, which leads one
-  level up (an admin page to People, a community's settings to its channels).
+  level up (the admin pages to home, a community's settings to its channels, from their top bar).
 - **What went away** — a community you were taken out of while it was open says so, by its name; an address to a channel
   that is gone or isn't for you, and an invite that stopped working, say it too, each with a way out. A community loads
   with its columns in place.
@@ -83,7 +83,11 @@ Two layouts from one app, chosen by width.
   else yet: a link ready to copy, one of theirs that lasts a day more at least, else a new one for a week, for anyone;
   other limits are in the settings. Opened signed out, a link says which community it leads to before the sign-in; to a
   member, that they are in it already, with the way there.
-- **Community settings** — name, icon, channels (add, rename, reorder within text and voice as the list shows them, delete, who is in the private ones), members and roles, invite links.
+- **Community settings** — under a top bar with the way back to the community and "Invite people", a side menu (a picker
+  on phones; `?tab=` in the address): General (the name, deleting or leaving), Channels (text and voice, each with its
+  Add; reorder, and a menu to rename, delete or say who is in a private one), Members (admins, members, the banned),
+  Invites (the links, a new one with its limits). A member who isn't an admin has the name and leaving alone.
+- **Admin pages** — People, with the invites, and the audit log, in the same side menu.
 - **Microphone** — on the account page and from the call's controls: the microphone this device's calls use (kept in
   localStorage; a call under way takes it without leaving) and a test of it, a level meter that says "We hear you" from
   what the server takes as talking, and hearing yourself. The switch of the app's sounds is there too.

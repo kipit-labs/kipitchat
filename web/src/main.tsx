@@ -15,7 +15,7 @@ import i18n from "./i18n";
 import { App } from "./App";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
-import { AdminAudit, AdminInvites, AdminLayout, AdminMembers } from "./features/admin/Admin";
+import { AdminAudit, AdminLayout, AdminMembers } from "./features/admin/Admin";
 import { Community } from "./features/communities/Community";
 import { Invite } from "./features/communities/Invite";
 import { CommunitySettings } from "./features/communities/settings/Settings";
@@ -70,7 +70,7 @@ const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <AdminMembers /> },
-          { path: "invites", element: <AdminInvites /> },
+          { path: "invites", element: <Navigate to="/admin" replace /> }, // a page of its own once
           { path: "audit", element: <AdminAudit /> },
         ],
       },

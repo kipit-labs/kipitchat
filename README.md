@@ -168,7 +168,7 @@ signed in, members, bans and the audit log are the shared accounts module of kip
 every kipit app. Admin pages need a second factor from the last 15 minutes, unless `KIPITCHAT_ADMIN_MFA=false`. Over
 HTTPS the cookies are `__Host-` ones (`__Host-kipitchat_session`).
 
-**Audit log.** On the admin's **People** page, **Audit log** lists sign-ins, failed ones, bans and other security
+**Audit log.** In the admin's menu, **Audit log** lists sign-ins, failed ones, bans and other security
 events of the last year, to filter; `KIPITCHAT_AUDIT_RETENTION_DAYS` keeps them longer, or less.
 
 **Signing in with kipitid.** The first sign-in makes the account and links it to the provider's issuer and subject.

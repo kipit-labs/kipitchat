@@ -12,7 +12,9 @@
     "home": "Messages",
     "settings": "Settings",
     "admin": "Admin",
-    "back": "Back"
+    "back": "Back",
+    "people": "People",
+    "audit": "Audit log"
   },
   "home": {
     "noChannel": "No channel open",
@@ -72,14 +74,17 @@
     "backToChannels": "Back to channels",
     "general": "General",
     "renamed": "Community renamed",
-    "dangerZone": "Danger zone",
     "delete": "Delete community",
     "deleteTitle": "Delete {{name}}?",
     "deleteDescription": "The community goes for everyone, with its channels, members and invites. This can't be undone.",
     "typeName": "Type \"{{name}}\" to confirm",
     "leave": "Leave community",
     "leaveTitle": "Leave {{name}}?",
-    "leaveDescription": "You'll need a new invite to come back."
+    "leaveDescription": "You'll need a new invite to come back.",
+    "change": "Change",
+    "rename": "Rename the community",
+    "deleteHint": "Its channels and messages go for everyone.",
+    "leaveLabel": "Leave"
   },
   "voice": {
     "join": "Join voice",
@@ -166,17 +171,10 @@
     "member": "Member"
   },
   "channels": {
-    "title": "Channels",
-    "add": "Add channel",
-    "addTitle": "Add a channel",
+    "add": "Add",
     "name": "Channel name",
-    "kind": "Kind",
-    "text": "Text",
-    "voice": "Voice",
     "move": "Move {{name}}",
-    "rename": "Rename {{name}}",
     "renameTitle": "Rename {{name}}",
-    "delete": "Delete {{name}}",
     "deleteTitle": "Delete {{name}}?",
     "deleteDescription": "The channel goes for everyone. This can't be undone.",
     "none": "No channel yet.",
@@ -188,7 +186,11 @@
     "people": "Who is in {{name}}",
     "peopleHint": "The owner and the admins always are.",
     "adminAdded": "Admin, and added here: stays in when no longer an admin.",
-    "noPeople": "No other member to add yet."
+    "noPeople": "No other member to add yet.",
+    "addText": "Add a text channel",
+    "addVoice": "Add a voice channel",
+    "whoIsIn": "Who is in it",
+    "rename": "Rename"
   },
   "invites": {
     "title": "Invite links",
@@ -197,12 +199,11 @@
     "until": "Works until {{date}}.",
     "forEver": "Never expires.",
     "others": "Other links and limits",
-    "description": "Anyone with a link joins the community. A link stops working when it's revoked, expires or is used up, or when whoever made it is no longer an admin.",
+    "description": "Anyone with a link can join.",
     "expiresAfter": "Expires after",
     "maxUses": "Max uses",
     "noLimit": "No limit",
     "create": "Create invite link",
-    "live": "Invite links",
     "copy": "Copy link",
     "copied": "Link copied",
     "revoke": "Revoke",
@@ -222,10 +223,13 @@
       "3600": "1 hour",
       "86400": "1 day",
       "604800": "7 days"
-    }
+    },
+    "tab": "Invites",
+    "new": "New link",
+    "newTitle": "Create an invite link",
+    "newDescription": "It stops working when it's revoked, expires or is used up, or when whoever made it is no longer an admin."
   },
   "members": {
-    "you": "You",
     "actions": "Actions for {{name}}",
     "done": {
       "admin": "{{name}} is now an admin",
@@ -257,10 +261,14 @@
         "description": "{{name}} leaves the community, and can't join again until the ban is lifted.",
         "submit": "Ban"
       }
-    }
+    },
+    "all": "Everyone in the community",
+    "admins": "Admins",
+    "nameYou": "{{name}} (you)",
+    "none": "Nobody else yet."
   },
   "bans": {
-    "title": "Bans",
+    "title": "Banned",
     "description": "Banned people can't join again, even with an invite.",
     "none": "Nobody is banned.",
     "lift": "Lift ban",

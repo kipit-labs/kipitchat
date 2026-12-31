@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
-import { expect, home, mainNav, orchard, test } from "./fixtures";
+import { expect, home, mainNav, openTab, orchard, test } from "./fixtures";
 
 const channels = (page: Page) => page.getByRole("navigation", { name: "Channels", exact: true });
 const make = async (page: Page, community: string, kind: string, name: string) =>
@@ -9,19 +9,19 @@ const make = async (page: Page, community: string, kind: string, name: string) =
 // On phones Back stays at the top of a page, wherever it is scrolled to, and leads one level up.
 test("back stays in reach and leads one level up", async ({ admin: page, phone }) => {
   const { id } = await (await page.request.post("/api/communities", { data: { name: "Orchard" } })).json();
-  const back = page.getByRole("main").getByRole("link", { name: "Back", exact: true });
   await page.goto(`/c/${id}/settings`);
   await page.getByRole("button", { name: "Delete community" }).scrollIntoViewIfNeeded();
-  if (!phone) return expect(back).toBeHidden(); // the rail is there
-  await expect(back).toBeInViewport();
-  await back.click();
+  const community = page.getByRole("main").getByRole("link", { name: "Orchard" });
+  await expect(community).toBeInViewport();
+  await community.click();
   await expect(channels(page)).toBeVisible();
+  const back = page.getByRole("main").getByRole("link", { name: "Back", exact: true });
 
   await page.goto("/admin");
-  await page.getByRole("main").getByRole("link", { name: "Invite someone" }).click();
-  await expect(page.getByRole("heading", { name: "Invites", level: 1 })).toBeFocused();
-  await back.click();
-  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  if (!phone) return expect(back).toBeHidden(); // the rail is there
+  await openTab(page, "Audit log", "Admin");
+  await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
   await back.click();
   await expect(home(page)).toBeFocused();
   await page.request.delete(`/api/communities/${id}`);
@@ -32,7 +32,7 @@ test("channels are arranged as the community lists them", async ({ page, account
   const { id } = await orchard(page, bo);
   await make(page, id, "voice", "lounge");
   await make(page, id, "text", "plums");
-  await page.goto(`/c/${id}/settings`);
+  await page.goto(`/c/${id}/settings?tab=channels`);
   const text = page.getByRole("list", { name: "Text channels" }).getByRole("listitem");
   const voice = page.getByRole("list", { name: "Voice channels" }).getByRole("listitem");
   await expect(text).toHaveText(["general", "plums"]);

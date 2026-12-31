@@ -5,12 +5,12 @@ import { expect, orchard, say, test } from "./fixtures";
 test("a private channel shows to those added to it alone", async ({ page, account: _, bo, phone }) => {
   const { id, general } = await orchard(page, bo);
   expect((await bo.request.patch("/api/me", { data: { language: "fr" } })).ok(), "French").toBeTruthy();
-  await page.goto(`/c/${id}/settings`);
-  await page.getByRole("button", { name: "Add channel" }).click();
-  const add = page.getByRole("dialog", { name: "Add a channel" });
+  await page.goto(`/c/${id}/settings?tab=channels`);
+  await page.getByRole("button", { name: "Add a text channel" }).click();
+  const add = page.getByRole("dialog", { name: "Add a text channel" });
   await add.getByLabel("Channel name").fill("den");
   await add.getByRole("checkbox", { name: "Private channel" }).click();
-  await add.getByRole("button", { name: "Add channel" }).click();
+  await add.getByRole("button", { name: "Add" }).click();
   await expect(add).toBeHidden();
   const row = page.getByRole("list", { name: "Text channels" }).getByRole("listitem").filter({ hasText: "den" });
   await expect(row.getByRole("img", { name: "Private" })).toBeVisible();
@@ -26,7 +26,8 @@ test("a private channel shows to those added to it alone", async ({ page, accoun
   await expect(list.getByRole("link", { name: "general" })).toBeVisible();
   await expect(list.getByRole("link", { name: "den" })).toHaveCount(0);
 
-  await row.getByRole("button", { name: "Who is in den" }).click();
+  await row.getByRole("button", { name: "Actions for den" }).click();
+  await page.getByRole("menuitem", { name: "Who is in it" }).click();
   const people = page.getByRole("dialog", { name: "Who is in den" });
   await people.getByRole("checkbox", { name: "Bo" }).click();
   await expect(people.getByRole("checkbox", { name: "Bo" })).toBeChecked();
@@ -57,7 +58,8 @@ test("a private channel shows to those added to it alone", async ({ page, accoun
   const { id: boId } = await (await bo.request.get("/api/me")).json();
   expect((await page.request.patch(`/api/communities/${id}/members/${boId}`, { data: { role: "admin" } })).ok(), "admin").toBeTruthy();
   await page.reload();
-  await row.getByRole("button", { name: "Who is in den" }).click();
+  await row.getByRole("button", { name: "Actions for den" }).click();
+  await page.getByRole("menuitem", { name: "Who is in it" }).click();
   const admin = people.getByRole("checkbox", { name: "Bo" });
   await expect(admin).toBeChecked();
   await expect(people.getByText("Admin, and added here: stays in when no longer an admin.")).toBeVisible();

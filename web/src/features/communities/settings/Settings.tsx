@@ -1,35 +1,40 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Hash, Link2, Settings, UserPlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
-import { DangerZone } from "@kipit-labs/kipitidy/danger-zone";
-import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { usePageTitle } from "@kipit-labs/kipitidy/page-title";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingRow, SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
+import { SideTabs } from "@kipit-labs/kipitidy/side-tabs";
+import { TabsContent } from "@kipit-labs/kipitidy/tabs";
+import { TopBar } from "@kipit-labs/kipitidy/top-bar";
 
 import { useMe } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { useTab } from "@/lib/useTab";
 import { Page } from "@/features/layout/Layout";
 
 import { communitiesApi, isGone, keys, manages, useCommunity, type CommunityWithChannels } from "../api";
 import { CommunityFailed } from "../Community";
+import { InvitePeople } from "../InvitePeople";
+import { NameDialog } from "../NameDialog";
 import { ChannelSettings } from "./Channels";
 import { InviteSettings } from "./Invites";
 import { BanSettings, MemberSettings } from "./Members";
 
+const tabs = ["general", "channels", "members", "invites"] as const;
+
 /**
- * A community's settings: its name, channels, members and roles, invite links and bans for its admins; leaving it for
- * its members, deleting it for its owner.
+ * A community's settings. Its admins have a menu of them at the side: general, channels, members with the bans, invite
+ * links; its other members only leave it.
  */
 export function CommunitySettings() {
   const { t } = useTranslation();
   const { community: id = "" } = useParams();
   const q = useCommunity(id);
+  const [tab, setTab] = useTab(tabs);
   usePageTitle(q.data && `${t("community.settings")}, ${q.data.name}`);
   if (q.isPending)
     return (
@@ -39,71 +44,100 @@ export function CommunitySettings() {
     );
   if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} name={q.data?.name} retry={() => void q.refetch()} />;
   const c = q.data;
+  const admin = manages(c.role);
   return (
-    <Page back={`/c/${c.id}`}>
-      <div className="space-y-6">
-        <PageHeader title={t("community.settings")} description={c.name} />
-        {manages(c.role) && (
-          <>
+    <Page
+      bar={
+        <TopBar
+          trigger={false}
+          title={t("community.settings")}
+          crumbs={[{ label: c.name, link: <Link to={`/c/${c.id}`} /> }, { label: t("nav.settings") }]}
+          actions={
+            admin && (
+              <InvitePeople community={c}>
+                <Button>
+                  <UserPlus data-icon="inline-start" />
+                  {t("invites.people")}
+                </Button>
+              </InvitePeople>
+            )
+          }
+        />
+      }
+    >
+      {admin ? (
+        <SideTabs
+          label={t("community.settings")}
+          value={tab}
+          onValueChange={setTab}
+          groups={[
+            {
+              tabs: [
+                { value: "general", label: t("community.general"), icon: Settings },
+                { value: "channels", label: t("community.channels"), icon: Hash },
+                { value: "members", label: t("home.members"), icon: Users },
+                { value: "invites", label: t("invites.tab"), icon: Link2 },
+              ],
+            },
+          ]}
+        >
+          <TabsContent value="general" className={panel}>
             <General community={c} />
+          </TabsContent>
+          <TabsContent value="channels" className={panel}>
             <ChannelSettings community={c} />
+          </TabsContent>
+          <TabsContent value="members" className={panel}>
             <MemberSettings community={c} />
-            <InviteSettings community={c} />
             <BanSettings community={c} />
-          </>
-        )}
-        <Danger community={c} />
-      </div>
+          </TabsContent>
+          <TabsContent value="invites" className={panel}>
+            <InviteSettings community={c} />
+          </TabsContent>
+        </SideTabs>
+      ) : (
+        <div className={panel}>
+          <General community={c} />
+        </div>
+      )}
     </Page>
   );
 }
 
+const panel = "max-w-2xl space-y-8";
+
+/** The community's name, and the way out of it: leaving, for everyone but the owner; deleting, for the owner. */
 function General({ community: c }: { community: CommunityWithChannels }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [name, setName] = useState(c.name);
-  const rename = useMutation({
-    meta: { error: false },
-    mutationFn: () => communitiesApi.rename(c.id, name),
-    onSuccess: () => {
-      toast.success(t("community.renamed"));
-      void qc.invalidateQueries({ queryKey: keys.community(c.id) });
-      void qc.invalidateQueries({ queryKey: keys.communities });
-    },
-  });
   return (
-    <Section title={t("community.general")}>
-      <form
-        className="flex flex-col gap-2 sm:flex-row sm:items-start"
-        onSubmit={(e) => {
-          e.preventDefault();
-          rename.mutate();
-        }}
-      >
-        <FloatingInput
-          label={t("communities.name")}
-          required
-          maxLength={100}
-          autoComplete="off"
-          className="flex-1"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button type="submit" size="field" loading={rename.isPending}>
-          {t("common.save")}
-        </Button>
-      </form>
-      {rename.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(rename.error)}
-        </p>
-      )}
-    </Section>
+    <>
+      <SettingsGroup>
+        <SettingRow label={t("communities.name")} value={c.name}>
+          {manages(c.role) && (
+            <NameDialog
+              trigger={<Button variant="outline">{t("community.change")}</Button>}
+              title={t("community.rename")}
+              initial={c.name}
+              submit={t("common.save")}
+              onSubmit={async (name) => {
+                await communitiesApi.rename(c.id, name);
+                toast.success(t("community.renamed"));
+                await Promise.all([qc.invalidateQueries({ queryKey: keys.community(c.id) }), qc.invalidateQueries({ queryKey: keys.communities })]);
+              }}
+            />
+          )}
+        </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup>
+        <WayOut community={c} />
+      </SettingsGroup>
+    </>
   );
 }
 
-/** Leaving, for everyone but the owner; deleting, for the owner, who types the name first. */
-function Danger({ community: c }: { community: CommunityWithChannels }) {
+/** Leaving or deleting; the owner types the name first. */
+function WayOut({ community: c }: { community: CommunityWithChannels }) {
   const { t } = useTranslation();
   const me = useMe();
   const qc = useQueryClient();
@@ -117,7 +151,7 @@ function Danger({ community: c }: { community: CommunityWithChannels }) {
   const remove = useMutation({ mutationFn: () => communitiesApi.remove(c.id), onSuccess: gone });
   if (c.role === "owner")
     return (
-      <DangerZone title={t("community.dangerZone")} description={t("community.deleteDescription")}>
+      <SettingRow label={t("common.delete")} hint={t("community.deleteHint")}>
         <ConfirmDialog
           trigger={<Button variant="destructive">{t("community.delete")}</Button>}
           title={t("community.deleteTitle", { name: c.name })}
@@ -128,10 +162,10 @@ function Danger({ community: c }: { community: CommunityWithChannels }) {
           typeToConfirmLabel={t("community.typeName", { name: c.name })}
           onConfirm={() => remove.mutate()}
         />
-      </DangerZone>
+      </SettingRow>
     );
   return (
-    <DangerZone title={t("community.dangerZone")} description={t("community.leaveDescription")}>
+    <SettingRow label={t("community.leaveLabel")} hint={t("community.leaveDescription")}>
       <ConfirmDialog
         trigger={<Button variant="destructive">{t("community.leave")}</Button>}
         title={t("community.leaveTitle", { name: c.name })}
@@ -140,6 +174,6 @@ function Danger({ community: c }: { community: CommunityWithChannels }) {
         cancelLabel={t("common.cancel")}
         onConfirm={() => leave.mutate()}
       />
-    </DangerZone>
+    </SettingRow>
   );
 }

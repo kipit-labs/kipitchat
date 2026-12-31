@@ -2,7 +2,7 @@ import { expect, home, inviteLink, mainNav, openSettings, PASSWORD, test } from 
 
 test("a member joins through an invite, signs out and back in", async ({ page, account }) => {
   await openSettings(page);
-  await expect(page.getByLabel("Name")).toHaveValue(account.name);
+  await expect(page.getByRole("group", { name: "Name" })).toContainText(account.name);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
