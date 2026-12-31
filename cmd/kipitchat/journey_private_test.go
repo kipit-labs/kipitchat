@@ -134,7 +134,7 @@ func TestJourneyPrivateChannelEvents(t *testing.T) {
 	m = say(t, p.owner, den, "welcome @Member", "")
 	member.expect(ws.MessageNew, nil)
 	member.expect(ws.Mention, nil)
-	if got := p.app.titles(); !slices.Equal(got, []string{phone + " Owner in #den · Club"}) {
+	if got := p.app.titles(); !slices.Equal(got, []string{phone + " Owner in #den, Club"}) {
 		t.Errorf("pushed: %v", got)
 	}
 

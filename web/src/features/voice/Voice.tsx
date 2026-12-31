@@ -113,7 +113,7 @@ function Status({ bar }: { bar?: boolean }) {
   const waits = bar && connected && s.ptt && (!s.held || s.muted || s.deafened);
   let text = t(`voice.${s.status}`);
   if (calling) text = bar ? t("calls.ringing") : t("calls.calling", { name: s.name });
-  else if (waits) text += ` · ${t("voice.ptt")}`;
+  else if (waits) text += ` (${t("voice.ptt")})`;
   else if (bar && connected && s.ptt) text = t("voice.youTalk");
   return (
     <span className={`block ${bar ? "truncate text-xs" : "w-full text-center text-sm [overflow-wrap:anywhere]"} ${connected && !waits ? "text-success" : "text-muted-foreground"}`}>

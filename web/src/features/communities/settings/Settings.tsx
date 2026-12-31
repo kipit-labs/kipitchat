@@ -30,7 +30,7 @@ export function CommunitySettings() {
   const { t } = useTranslation();
   const { community: id = "" } = useParams();
   const q = useCommunity(id);
-  usePageTitle(q.data && `${t("community.settings")} · ${q.data.name}`);
+  usePageTitle(q.data && `${t("community.settings")}, ${q.data.name}`);
   if (q.isPending)
     return (
       <Page back={`/c/${id}`}>

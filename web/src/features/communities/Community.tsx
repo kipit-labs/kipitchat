@@ -123,7 +123,7 @@ export function Community() {
     if (last) keepChannel(me, id, last);
   }, [me, id, last]);
   const name = q.data?.name;
-  usePageTitle(name && `${channel ? `${channel.name} · ` : ""}${name}`);
+  usePageTitle(name && `${channel ? `${channel.name}, ` : ""}${name}`);
 
   if (q.isPending) return <CommunityLoading channel={!!asked} />;
   if (q.isLoadingError || isGone(q.error)) return <CommunityFailed error={q.error!} name={name} retry={() => void q.refetch()} />;

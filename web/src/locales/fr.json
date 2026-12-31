@@ -559,7 +559,7 @@
       "levels": "Vous êtes prévenu quand quelqu'un vous mentionne. Pour une communauté ou un seul salon, vous pouvez demander tous les messages, ou plus rien du tout.",
       "unreads": "Les salons non lus ressortent dans la liste et les mentions sont comptées. Ce que vous lisez dans un onglet est lu dans les autres.",
       "alt": "Une notification de Mei dans ce-mardi, au-dessus de trois salons et de leur réglage : tous les messages pour ce-mardi, les mentions pour général, rien pour grignotage.",
-      "push": "Mei dans #ce-mardi · Ciné-club du mardi"
+      "push": "Mei dans #ce-mardi, Ciné-club du mardi"
     },
     "invite": {
       "title": "Un lien, et tout le groupe est là",

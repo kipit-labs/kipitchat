@@ -13,7 +13,7 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo, ph
   // Elsewhere: on a desktop another channel, one being always open there.
   const plums = (await (await page.request.post("/api/channels", { data: { community_id: id, kind: "text", name: "plums" } })).json()).id;
   const elsewhere = phone ? `/c/${id}` : `/c/${id}/${plums}`;
-  const orchardTitle = phone ? "Orchard · kipitchat" : "plums · Orchard · kipitchat";
+  const orchardTitle = phone ? "Orchard · kipitchat" : "plums, Orchard · kipitchat";
   await say(page, general, "who's picking?"); // her own message: read up to it
   const other = await page.context().newPage();
   for (const p of [page, other]) {
@@ -36,7 +36,7 @@ test("mentions show until read, on every tab", async ({ page, account: _, bo, ph
   await channelLink(page, "general, 1 mention").click();
   await expect(page.getByRole("heading", { name: "general", level: 2 })).toBeVisible();
   await expect(page.getByRole("list", { name: "Messages in #general" }).getByRole("listitem").filter({ hasText: /^New messages$/ })).toBeVisible();
-  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("general, Orchard · kipitchat");
   // Read there, read here: her other tab clears without a reload.
   await expect(railLink(other, "Orchard")).toBeVisible();
   await expect(channelLink(other, "general")).toBeVisible();
@@ -64,23 +64,23 @@ test("messages below what shows stay unread", async ({ page, account: _, bo }) =
   await page.goto(`/c/${id}/${general}?m=${first}`);
   await expect(list.getByText("the very first word")).toBeInViewport();
   await expect(newest).toBeVisible();
-  await expect(page).toHaveTitle("(1) general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("(1) general, Orchard · kipitchat");
   expect(await unread()).toMatchObject({ unread: true, mentions: 1 });
   await newest.click();
   await expect(list.getByText("bring a basket")).toBeInViewport();
   await expect(newest).toHaveCount(0);
-  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("general, Orchard · kipitchat");
   await expect.poll(unread).toMatchObject({ unread: false, mentions: 0 });
 
   await list.evaluate((el) => el.scrollTo({ top: 0 }));
   await expect(newest).toBeVisible();
   await say(bo, general, "@Ana and a ladder");
   await expect(list.getByText("and a ladder")).toBeAttached();
-  await expect(page).toHaveTitle("(1) general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("(1) general, Orchard · kipitchat");
   expect(await unread()).toMatchObject({ unread: true, mentions: 1 });
   await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(newest).toHaveCount(0);
-  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("general, Orchard · kipitchat");
   await expect.poll(unread).toMatchObject({ unread: false, mentions: 0 });
 });
 
@@ -129,7 +129,7 @@ test("a community opens its channel at the first new message", async ({ page, ac
     expect((await (await page.request.get("/api/unreads")).json())[0]).toMatchObject({ unread: true });
     await page.getByRole("button", { name: "Back to the newest (2 new)" }).click();
     await expect(page.getByRole("button", { name: /Back to the newest/ })).toHaveCount(0);
-    await expect(page).toHaveTitle("general · Orchard · kipitchat");
+    await expect(page).toHaveTitle("general, Orchard · kipitchat");
     if (phone) await page.getByRole("link", { name: "Back to channels" }).click();
   }
 });
@@ -178,7 +178,7 @@ test("the line of new messages is for those missed, until answered", async ({ pa
   await expect(list.getByText("line 39")).toBeInViewport();
   await say(bo, general, "watched");
   await expect(list.getByText("watched")).toBeInViewport();
-  await expect(page).toHaveTitle("general · Orchard · kipitchat");
+  await expect(page).toHaveTitle("general, Orchard · kipitchat");
   await expect(newLine(page)).toHaveCount(0);
 
   await list.evaluate((el) => el.scrollTo({ top: 0 }));

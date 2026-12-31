@@ -104,7 +104,7 @@ test("a friend's call rings on any page, and can be declined", async ({ fromKipi
   const ended = ring(ana);
   await expect(incoming(bo).getByRole("alert")).toHaveText("Ana is calling you");
   await expect(incoming(bo).getByRole("button", { name: "Answer" })).toBeInViewport();
-  await expect(bo).toHaveTitle("Ana is calling you · Settings · kipitchat");
+  await expect(bo).toHaveTitle("Ana is calling you, Settings · kipitchat");
   await incoming(bo).getByRole("button", { name: "Decline" }).click();
   await expect(incoming(bo)).toBeHidden();
   await expect(bo).toHaveTitle("Settings · kipitchat");

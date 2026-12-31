@@ -325,7 +325,7 @@ func notice(t domain.PushTarget) domain.PushMessage {
 	if t.CommunityID == "" {
 		return domain.PushMessage{Title: t.AuthorName, Body: body, URL: "/d/" + t.ChannelID, Tag: "channel-" + t.ChannelID}
 	}
-	where := "#" + t.ChannelName + " · " + t.CommunityName
+	where := "#" + t.ChannelName + ", " + t.CommunityName
 	title := t.AuthorName + " in " + where
 	if t.Language == "fr" {
 		title = t.AuthorName + " dans " + where
