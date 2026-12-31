@@ -77,11 +77,11 @@ test("in a community, the messages of someone blocked are folded and mark nothin
   await page.goto("/");
   await say(bo, general, "@Ana hello?");
   await expect.poll(async () => (await (await page.request.get("/api/unreads")).json())[0]).toMatchObject({ unread: false, mentions: 0 });
-  await expect(tab).toHaveTitle("Friends · kipitchat");
+  await expect(tab).toHaveTitle("Friends");
 
   await tab.getByRole("list", { name: "Blocked people" }).getByRole("button", { name: "Unblock" }).click();
   await expect(tab.getByRole("list", { name: "Blocked people" })).toHaveCount(0);
-  await expect(tab).toHaveTitle("• Friends · kipitchat");
+  await expect(tab).toHaveTitle("• Friends");
   await page.goto(`/c/${id}/${general}`);
   await expect(channel(page).getByText("hello?")).toBeVisible();
   await expect(folded(page)).toHaveCount(0);
