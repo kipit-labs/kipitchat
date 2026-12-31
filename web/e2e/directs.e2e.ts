@@ -20,7 +20,7 @@ test("two friends write to each other from the home page, until they part", asyn
   await list(ana).getByRole("link", { name: "Bo" }).click();
   await expect(ana).toHaveURL(/\/d\/\w{26}$/);
   await expect(ana.getByRole("heading", { name: "Bo", level: 2 })).toBeVisible();
-  await expect(ana).toHaveTitle("Bo · kipitchat");
+  await expect(ana).toHaveTitle("Bo");
   await expect(ana.getByText("Say the first thing to Bo.")).toBeVisible();
   await write(ana, "Bo", "Are the **plums** ripe?");
   await expect(log(ana, "Bo").getByText("Are the plums ripe?")).toBeVisible();

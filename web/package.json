@@ -14,7 +14,7 @@
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@kipit-labs/accounts": "^0.10.2",
-    "@kipit-labs/kipitidy": "0.25.0",
+    "@kipit-labs/kipitidy": "0.28.0",
     "@kipit-labs/social": "^0.2.0",
     "@tanstack/react-query": "^5.104.0",
     "i18next": "^26.4.2",

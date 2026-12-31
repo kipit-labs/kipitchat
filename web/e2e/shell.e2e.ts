@@ -15,7 +15,7 @@ test("the shell shows the columns the screen has room for", async ({ page, accou
   await mainNav(page).getByRole("link", { name: "Settings" }).click();
   // The page swapped in takes the focus to its heading, and names the tab.
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeFocused();
-  await expect(page).toHaveTitle("Settings · kipitchat");
+  await expect(page).toHaveTitle("Settings");
   const back = page.getByRole("link", { name: "Back" });
   if (phone) {
     await expect(mainNav(page)).toBeHidden();
@@ -180,7 +180,7 @@ test("the app speaks French", async ({ page, account: _, phone }) => {
   await expect(page.getByText(/^Vous avez un lien d'invitation \?/).filter({ visible: true })).toBeVisible();
   await page.getByRole("link", { name: "Réglages" }).click();
   await expect(page.getByRole("heading", { name: "Compte", level: 1 })).toBeFocused();
-  await expect(page).toHaveTitle("Réglages · kipitchat");
+  await expect(page).toHaveTitle("Réglages");
   const theme = page.getByRole("radiogroup", { name: "Thème" });
   await expect(theme.getByRole("radio")).toHaveText(["Clair", "Sombre", "Système"]);
   // Its words are longer than in English: the last one ends with its card's other settings, however narrow the phone.
