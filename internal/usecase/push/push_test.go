@@ -222,8 +222,8 @@ func TestSend(t *testing.T) {
 	s.Wait()
 	body := "hello there " + strings.Repeat("x", 187) + "…"
 	want := []string{
-		"bo/1 Ana dans #general · Club | " + body + " | /c/club/gen | channel-gen",
-		"dee/1 Ana in #general · Club | " + body + " | /c/club/gen | channel-gen",
+		"bo/1 Ana dans #general, Club | " + body + " | /c/club/gen | channel-gen",
+		"dee/1 Ana in #general, Club | " + body + " | /c/club/gen | channel-gen",
 	}
 	if got := sender.got(); !slices.Equal(got, want) {
 		t.Errorf("sent %q", got)

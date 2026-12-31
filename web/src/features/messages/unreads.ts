@@ -85,7 +85,7 @@ export function unreadStatus(t: TFunction, b: { mentions: number; unread: boolea
 export function useTitleBadge(first?: string) {
   const { mentions, unread } = badge(useUnreads().data);
   useEffect(() => {
-    setPageTitle({ badge: first ? `${first} · ` : mentions ? `(${mentions}) ` : unread ? "• " : "" });
+    setPageTitle({ badge: first ? `${first}, ` : mentions ? `(${mentions}) ` : unread ? "• " : "" });
     return () => setPageTitle({ badge: "" });
   }, [first, mentions, unread]);
 }

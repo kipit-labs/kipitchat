@@ -248,7 +248,7 @@ export function InviteAndMembers() {
           <span className="ml-auto shrink-0 text-sm font-medium text-primary">{t("invites.copy")}</span>
         </div>
         <div className="mt-3 text-sm text-muted-foreground">
-          {t("invites.usesOf", { count: people.length - 1, max: 10 })} · {t("invites.expires", { date: expires })}
+          {t("invites.usesOf", { count: people.length - 1, max: 10 })}, {t("invites.expires", { date: expires })}
         </div>
       </div>
       <div className="p-5">

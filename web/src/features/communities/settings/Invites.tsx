@@ -35,7 +35,7 @@ export function InviteSettings({ community: c }: { community: CommunityWithChann
     [
       i.max_uses ? t("invites.usesOf", { count: i.uses, max: i.max_uses }) : t("invites.uses", { count: i.uses }),
       i.expires_at ? t("invites.expires", { date: date.format(new Date(i.expires_at)) }) : t("invites.never"),
-    ].join(" · ");
+    ].join(", ");
   return (
     <Section title={t("invites.title")} description={t("invites.description")}>
       <form

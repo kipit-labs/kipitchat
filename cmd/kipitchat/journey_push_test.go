@@ -55,7 +55,7 @@ func TestJourneyPush(t *testing.T) {
 	subscribe(t, p.owner, "https://fcm.googleapis.com/owner")
 
 	say(t, p.owner, gen, "hello @Member", "")
-	if got := p.app.titles(); !slices.Equal(got, []string{phone + " Owner dans #general · Club"}) {
+	if got := p.app.titles(); !slices.Equal(got, []string{phone + " Owner dans #general, Club"}) {
 		t.Fatalf("a mention: %v", got)
 	}
 	say(t, p.admin, gen, "no one", "") // each sends at most 5 messages in 5 seconds
@@ -97,7 +97,7 @@ func TestJourneyPush(t *testing.T) {
 	level("/api/communities/"+p.id, "all")
 	say(t, p.owner, gen, "all of it", "")
 	got = append(got, p.app.titles()...)
-	if !slices.Equal(got, []string{phone + " Owner dans #general · Club", phone + " Owner dans #general · Club"}) {
+	if !slices.Equal(got, []string{phone + " Owner dans #general, Club", phone + " Owner dans #general, Club"}) {
 		t.Errorf("by levels: %v", got)
 	}
 
@@ -122,7 +122,7 @@ func TestJourneyPush(t *testing.T) {
 		nil), http.StatusOK)
 	subscribe(t, other, laptop)
 	say(t, p.admin, gen, "to the laptop", "")
-	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Admin dans #general · Club"}) {
+	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Admin dans #general, Club"}) {
 		t.Fatalf("the laptop: %v", got)
 	}
 	want(t, "sign out", other.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
@@ -165,7 +165,7 @@ func TestJourneyPushAfterSigningInAgain(t *testing.T) {
 	}
 	subscribe(t, other, laptop) // what the app does on load, the permission granted
 	say(t, p.owner, gen, "again @Member", "")
-	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Owner in #general · Club"}) {
+	if got := p.app.titles(); !slices.Equal(got, []string{laptop + " Owner in #general, Club"}) {
 		t.Errorf("after subscribing again: %v", got)
 	}
 }
