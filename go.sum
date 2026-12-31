@@ -38,6 +38,8 @@ github.com/kipit-labs/kipitid/client v0.7.0 h1:CJz+sKwaIdgW+j3eHrWxDEFOEy3gRzX0M
 github.com/kipit-labs/kipitid/client v0.7.0/go.mod h1:UoBPfOSx/sboWUHpN8ZuF+RV+mLyDQwkR5TgBEXFGIs=
 github.com/kipit-labs/kipitid/social v0.5.0 h1:1d2tgN9WjDNRcqm3MIvAjapmKuMQC+pwFIuqexpbUYM=
 github.com/kipit-labs/kipitid/social v0.5.0/go.mod h1:27TPwL/E6DgOSe27tb+D2MDWMwP5Wy40jUqS1P8mtVc=
+github.com/kipit-labs/kipitidy/demo v0.28.0 h1:24fQxENFPHv5UAKm7rLYoq0OfbKUKw3gtfZP7WVA/QY=
+github.com/kipit-labs/kipitidy/demo v0.28.0/go.mod h1:1zphzDVWpMU60hidcOYSGqbVAGk8mSvo5fgfCYzBtVI=
 github.com/klauspost/compress v1.19.2 h1:hMRETovs/pu/dVWN7zIT1PGG8t509MwT6bO7XSi26R8=
 github.com/klauspost/compress v1.19.2/go.mod h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ=
 github.com/klauspost/cpuid/v2 v2.0.1/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=

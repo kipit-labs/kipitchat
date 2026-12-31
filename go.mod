@@ -7,6 +7,7 @@ require (
 	github.com/kipit-labs/kipitid/accounts v0.7.0
 	github.com/kipit-labs/kipitid/client v0.7.0
 	github.com/kipit-labs/kipitid/social v0.5.0
+	github.com/kipit-labs/kipitidy/demo v0.28.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/ncruces/go-sqlite3 v0.39.1
 	github.com/oklog/ulid/v2 v2.1.2
