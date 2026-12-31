@@ -89,6 +89,8 @@ test("an address of the app opens after a first visit, one of the visit before o
   await open(page);
   await page.goto("settings");
   await expect(page.getByText("Not in the demo: a real kipitchat server sends them.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Not in the demo: a passkey would stay")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a passkey" })).toBeDisabled();
   await page.goto("c/01ARZ3NDEKTSV4RRFFQ69G5FAV");
   await expect(messages(page, "this-tuesday")).toBeVisible({ timeout: 30_000 });
 });
