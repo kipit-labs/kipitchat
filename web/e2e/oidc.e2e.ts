@@ -1,7 +1,7 @@
 // Signing in at the provider (e2e/oidc.mjs, a fake kipitid), next to passwords.
 import { expect, home, homepage, mainNav, openSettings, PASSWORD, provider, signInAtProvider, test } from "./fixtures";
 
-test("a member signs in with kipitid, is admin by its groups, and signing out signs out of kipitid", async ({ page, phone }) => {
+test("a member signs in with kipitid, is admin by its groups, and signing out signs out of kipitid", async ({ page }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
   await page.goto("/login");
   await signInAtProvider(page, email, { name: "Ana", admin: true });
@@ -10,11 +10,12 @@ test("a member signs in with kipitid, is admin by its groups, and signing out si
   // kipitid's admins sign in there with a second factor: the admin pages open at once.
   await mainNav(page).getByRole("link", { name: "Admin" }).click();
   await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
-  // Their second factor is at kipitid: they aren't shown as an admin without one (a phone says nothing of it).
-  const entry = page.getByRole(phone ? "listitem" : "row").filter({ hasText: email });
-  await expect(entry).toContainText("Admin");
+  // Their second factor is at kipitid: they aren't shown as an admin without one (the list says nothing of it, their details do).
+  const entry = page.getByRole("listitem").filter({ hasText: email });
+  await expect(page.getByRole("region", { name: "Admins" }).filter({ hasText: email })).toBeVisible();
   await expect(entry).not.toContainText("No 2FA");
-  if (!phone) await expect(entry).toContainText(/At localhost:\d+/);
+  await entry.getByRole("button", { name: "Ana", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Ana" }).getByText(/At localhost:\d+/).first()).toBeVisible();
 
   await page.goto("/settings");
   // Its name is kipitid's: read, not edited here.

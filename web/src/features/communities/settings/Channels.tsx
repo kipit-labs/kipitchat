@@ -1,33 +1,44 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Hash, Pencil, Plus, Trash2, Users, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { Ellipsis, Hash, Plus, Volume2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CheckboxField } from "@kipit-labs/kipitidy/checkbox-field";
-import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@kipit-labs/kipitidy/dropdown-menu";
 import {
   ResponsiveSheet,
   ResponsiveSheetContent,
   ResponsiveSheetDescription,
   ResponsiveSheetHeader,
   ResponsiveSheetTitle,
-  ResponsiveSheetTrigger,
 } from "@kipit-labs/kipitidy/responsive-sheet";
 import { Loading } from "@kipit-labs/kipitidy/loading";
-import { Section } from "@kipit-labs/kipitidy/section";
-import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 import { SortableList } from "@kipit-labs/kipitidy/sortable-list";
+
+import { useFocusBack } from "@/lib/focusBack";
 
 import { communitiesApi, keys, useMembers, type Channel, type ChannelKind, type CommunityWithChannels } from "../api";
 import { Private } from "../Community";
 import { NameDialog } from "../NameDialog";
+import { AskFirst } from "./AskFirst";
 
-/** The community's channels, in order: add, rename, move and delete them, and say who is in the private ones. */
+/** What a channel's menu opened; it keeps its channel while it closes. */
+type Doing = { what: "rename" | "people" | "delete"; channel: Channel; open: boolean };
+
+/** The community's channels, those of each kind in their order: add, rename, move and delete them, and say who is in the
+ * private ones. */
 export function ChannelSettings({ community: c }: { community: CommunityWithChannels }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [kind, setKind] = useState<ChannelKind>("text");
-  const [hidden, setHidden] = useState(false);
+  const [doing, setDoing] = useState<Doing>();
+  const groups = useRef<HTMLDivElement>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: keys.community(c.id) });
   const order = useMutation({
     mutationFn: (ids: string[]) => communitiesApi.orderChannels(c.id, ids),
@@ -38,135 +49,134 @@ export function ChannelSettings({ community: c }: { community: CommunityWithChan
       ),
     onSettled: refresh,
   });
-  // As the community lists them: a channel moves among those of its kind.
   const lists = [
-    { of: "text", title: t("community.textChannels") },
-    { of: "voice", title: t("community.voiceChannels") },
-  ].map((l) => ({ ...l, channels: c.channels.filter((ch) => ch.kind === l.of) }));
+    { kind: "text" as const, title: t("community.textChannels"), add: t("channels.addText"), icon: Hash },
+    { kind: "voice" as const, title: t("community.voiceChannels"), add: t("channels.addVoice"), icon: Volume2 },
+  ].map((l) => ({ ...l, channels: c.channels.filter((ch) => ch.kind === l.kind) }));
   const remove = useMutation({ mutationFn: communitiesApi.deleteChannel, onSettled: refresh });
+  const close = () => setDoing((d) => d && { ...d, open: false });
+  const opened = (what: Doing["what"]) => !!doing?.open && doing.what === what;
+  const ch = doing?.channel;
+  const name = ch?.name ?? "";
   return (
-    <Section
-      title={t("channels.title")}
-      actions={
-        <NameDialog
-          trigger={
-            <Button size="sm" variant="outline">
-              <Plus data-icon="inline-start" />
-              {t("channels.add")}
-            </Button>
-          }
-          title={t("channels.addTitle")}
-          label={t("channels.name")}
-          submit={t("channels.add")}
-          onSubmit={async (name) => {
-            await communitiesApi.createChannel(c.id, kind, name, hidden);
-            setHidden(false);
-            await refresh();
-          }}
-        >
-          <Segmented aria-label={t("channels.kind")} value={kind} onValueChange={(v) => v && setKind(v as ChannelKind)}>
-            <SegmentedItem value="text">{t("channels.text")}</SegmentedItem>
-            <SegmentedItem value="voice">{t("channels.voice")}</SegmentedItem>
-          </Segmented>
-          <CheckboxField label={t("channels.makePrivate")} description={t("channels.privateHint")} checked={hidden} onCheckedChange={setHidden} />
-        </NameDialog>
-      }
-    >
-      {c.channels.length ? (
-        <div className="space-y-6">
-          {lists.map(
-            ({ of, title, channels }) =>
-              channels.length > 0 && (
-                <div key={of}>
-                  <h2 className="text-xs font-medium text-muted-foreground uppercase">{title}</h2>
-                  <SortableList
-                    items={channels}
-                    getId={(ch) => ch.id}
-                    itemLabel={(ch) => ch.name}
-                    onReorder={(ids) => order.mutate(lists.flatMap((l) => (l.of === of ? ids : l.channels.map((ch) => ch.id))))}
-                    label={title}
-                    handleLabel={(name) => t("channels.move", { name })}
-                    messages={{
-                      instructions: t("sortable.instructions"),
-                      picked: (name, position, total) => t("sortable.picked", { name, position, total }),
-                      moved: (name, position, total) => t("sortable.moved", { name, position, total }),
-                      dropped: (name, position, total) => t("sortable.dropped", { name, position, total }),
-                      cancelled: (name) => t("sortable.cancelled", { name }),
-                    }}
-                    className="divide-y"
-                    renderItem={(ch, handle) => {
-                      const Icon = ch.kind === "voice" ? Volume2 : Hash;
-                      return (
-                        <div className="flex items-center gap-2 py-2">
-                          {handle}
-                          <Icon className="size-4 shrink-0 text-muted-foreground" aria-label={t(`channels.${ch.kind}`)} />
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{ch.name}</span>
-                          {ch.private && (
-                            <>
-                              <Private />
-                              <ChannelPeople community={c} channel={ch} />
-                            </>
-                          )}
-                          <NameDialog
-                            trigger={
-                              <Button size="icon-sm" variant="ghost" aria-label={t("channels.rename", { name: ch.name })}>
-                                <Pencil />
-                              </Button>
-                            }
-                            title={t("channels.renameTitle", { name: ch.name })}
-                            label={t("channels.name")}
-                            initial={ch.name}
-                            submit={t("common.save")}
-                            onSubmit={async (name) => {
-                              await communitiesApi.renameChannel(ch.id, name);
-                              await refresh();
-                            }}
-                          />
-                          <ConfirmDialog
-                            trigger={
-                              <Button size="icon-sm" variant="ghost" aria-label={t("channels.delete", { name: ch.name })}>
-                                <Trash2 />
-                              </Button>
-                            }
-                            title={t("channels.deleteTitle", { name: ch.name })}
-                            description={t("channels.deleteDescription")}
-                            confirmLabel={t("common.delete")}
-                            cancelLabel={t("common.cancel")}
-                            onConfirm={() => remove.mutate(ch.id)}
-                          />
-                        </div>
-                      );
-                    }}
-                  />
-                </div>
-              ),
+    <div ref={groups} tabIndex={-1} role="group" aria-label={t("community.channels")} className="space-y-8 outline-none">
+      {lists.map(({ kind, title, add, icon: Icon, channels }) => (
+        <SettingsGroup key={kind} title={title} actions={<AddChannel community={c} kind={kind} title={add} onAdded={refresh} />}>
+          {channels.length ? (
+            // A box of its own: the list brings what screen readers hear beside it, which the card would space as rows.
+            <div>
+              <SortableList
+                items={channels}
+                getId={(ch) => ch.id}
+                itemLabel={(ch) => ch.name}
+                onReorder={(ids) => order.mutate(lists.flatMap((l) => (l.kind === kind ? ids : l.channels.map((ch) => ch.id))))}
+                label={title}
+                handleLabel={(name) => t("channels.move", { name })}
+                messages={{
+                  instructions: t("sortable.instructions"),
+                  picked: (name, position, total) => t("sortable.picked", { name, position, total }),
+                  moved: (name, position, total) => t("sortable.moved", { name, position, total }),
+                  dropped: (name, position, total) => t("sortable.dropped", { name, position, total }),
+                  cancelled: (name) => t("sortable.cancelled", { name }),
+                }}
+                className="divide-y"
+                itemClassName="py-2 first:pt-0 last:pb-0"
+                renderItem={(ch, handle) => (
+                  <div className="flex items-center gap-2">
+                    {handle}
+                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate font-medium">{ch.name}</span>
+                    {ch.private && <Private />}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon-sm" variant="ghost" aria-label={t("members.actions", { name: ch.name })}>
+                          <Ellipsis />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => setDoing({ what: "rename", channel: ch, open: true })}>{t("channels.rename")}</DropdownMenuItem>
+                        {ch.private && (
+                          <DropdownMenuItem onSelect={() => setDoing({ what: "people", channel: ch, open: true })}>{t("channels.whoIsIn")}</DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => setDoing({ what: "delete", channel: ch, open: true })}>
+                          {t("common.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
+              />
+            </div>
+          ) : (
+            <p className="text-muted-foreground">{t("channels.none")}</p>
           )}
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("channels.none")}</p>
-      )}
-    </Section>
+        </SettingsGroup>
+      ))}
+      <NameDialog
+        open={opened("rename")}
+        onOpenChange={close}
+        title={t("channels.renameTitle", { name })}
+        label={t("channels.name")}
+        initial={name}
+        submit={t("common.save")}
+        onSubmit={async (next) => {
+          await communitiesApi.renameChannel(ch!.id, next);
+          await refresh();
+        }}
+      />
+      <ChannelPeople community={c} channel={ch} open={opened("people")} onClose={close} />
+      <AskFirst
+        open={opened("delete")}
+        onClose={close}
+        title={t("channels.deleteTitle", { name })}
+        description={t("channels.deleteDescription")}
+        submit={t("common.delete")}
+        onConfirm={() => remove.mutate(ch!.id)}
+        lists={groups}
+      />
+    </div>
+  );
+}
+
+function AddChannel({ community: c, kind, title, onAdded }: { community: CommunityWithChannels; kind: ChannelKind; title: string; onAdded: () => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const [hidden, setHidden] = useState(false);
+  return (
+    <NameDialog
+      trigger={
+        <Button size="sm" variant="outline" aria-label={title}>
+          <Plus data-icon="inline-start" />
+          {t("channels.add")}
+        </Button>
+      }
+      title={title}
+      label={t("channels.name")}
+      submit={t("channels.add")}
+      onSubmit={async (name) => {
+        await communitiesApi.createChannel(c.id, kind, name, hidden);
+        setHidden(false);
+        await onAdded();
+      }}
+    >
+      <CheckboxField label={t("channels.makePrivate")} description={t("channels.privateHint")} checked={hidden} onCheckedChange={setHidden} />
+    </NameDialog>
   );
 }
 
 /** Who is in a private channel: the members, checked once added. Its owner and admins always are: only those added too are
  * listed, as they stay in without their role. */
-function ChannelPeople({ community: c, channel }: { community: CommunityWithChannels; channel: Channel }) {
+function ChannelPeople({ community: c, channel, open, onClose }: { community: CommunityWithChannels; channel?: Channel; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const label = t("channels.people", { name: channel.name });
+  const focusBack = useFocusBack(open);
   return (
-    <ResponsiveSheet>
-      <ResponsiveSheetTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label={label}>
-          <Users />
-        </Button>
-      </ResponsiveSheetTrigger>
-      <ResponsiveSheetContent closeLabel={t("common.close")}>
+    <ResponsiveSheet open={open} onOpenChange={onClose}>
+      <ResponsiveSheetContent closeLabel={t("common.close")} onCloseAutoFocus={focusBack}>
         <ResponsiveSheetHeader>
-          <ResponsiveSheetTitle>{label}</ResponsiveSheetTitle>
+          <ResponsiveSheetTitle>{t("channels.people", { name: channel?.name })}</ResponsiveSheetTitle>
           <ResponsiveSheetDescription>{t("channels.peopleHint")}</ResponsiveSheetDescription>
         </ResponsiveSheetHeader>
-        <People community={c} channel={channel} />
+        {channel && <People community={c} channel={channel} />}
       </ResponsiveSheetContent>
     </ResponsiveSheet>
   );

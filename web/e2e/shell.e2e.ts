@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 
-import { ADMIN, expect, home, mainNav, orchard, say, signInAtProvider, test } from "./fixtures";
+import { ADMIN, expect, home, mainNav, openTab, orchard, say, signInAtProvider, test } from "./fixtures";
 
 // From 768px the community rail, the conversations and the open one sit side by side. On phones one column at a time:
 // the rail and the conversations, then any other page full screen with its way back.
@@ -42,19 +42,17 @@ test("pages open at the top, and back restores the place", async ({ admin: page,
       h.closest(".overflow-y-auto")!.scrollTop = y;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     }, y);
-  // Clicked from the page: Playwright would scroll the link into view first.
-  const follow = (name: string) => page.getByRole("main").getByRole("link", { name }).evaluate((a) => (a as HTMLElement).click());
   const title = (name: string) => expect(page.getByRole("heading", { name, level: 1 })).toBeFocused();
 
   await page.goto("/admin");
   await expect(page.getByRole("searchbox")).toBeVisible();
-  await expect.poll(async () => (await scrollTo(40), await top())).toBe(40); // once the list is in
-  await follow("Invite someone");
-  await title("Invites");
+  await expect.poll(async () => (await scrollTo(20), await top())).toBe(20); // once the list is in; the phone's picker still in view
+  await openTab(page, "Audit log", "Admin");
+  await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
   expect(await top()).toBe(0);
   await page.goBack();
-  await title("People");
-  await expect.poll(top).toBe(40);
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await expect.poll(top).toBe(20);
 
   // Leaving a page for one of another kind.
   await page.goto("/settings");
@@ -66,7 +64,7 @@ test("pages open at the top, and back restores the place", async ({ admin: page,
   await expect.poll(top).toBe(400);
 });
 
-// The audit log opens from the People page; its filters are in the address.
+// The audit log opens from the admin's menu; its filters are in the address.
 for (const [lng, people, log, nothing] of [
   ["en", "People", "Audit log", "Nothing matches these filters"],
   ["fr", "Personnes", "Journal d'audit", "Rien ne correspond à ces filtres"],
@@ -75,8 +73,10 @@ for (const [lng, people, log, nothing] of [
     await page.context().addCookies([{ name: "lang", value: lng, url: baseURL! }]);
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: people, level: 1 })).toBeVisible();
-    await page.getByRole("main").getByRole("link", { name: log }).click();
-    await expect(page.getByRole("heading", { name: log, level: 1 })).toBeFocused();
+    await openTab(page, log, "Admin");
+    await expect(page.getByRole("heading", { name: log, level: 1 })).toBeVisible();
+    // The menu keeps the focus: its arrows go on to the next page.
+    if (page.viewportSize()!.width >= 768) await expect(page.getByRole("tab", { name: log })).toBeFocused();
     await expect(page.getByRole("main").getByText(ADMIN).filter({ visible: true }).first()).toBeVisible();
     for (const width of (page.viewportSize()!.width < 1024 ? [390] : [1024, 1280, 1440])) {
       await page.setViewportSize({ width, height: 844 });
@@ -146,8 +146,9 @@ test("long names fit", async ({ page, account: _, fromKipitid, phone }) => {
   await expect(open).toBeVisible();
   expect.soft(await out(open), "the way in from an invite").toBe(0);
 
-  await page.goto(`/c/${id}/settings`);
-  await page.getByRole("button", { name: "Who is in den" }).click();
+  await page.goto(`/c/${id}/settings?tab=channels`);
+  await page.getByRole("button", { name: "Actions for den" }).click();
+  await page.getByRole("menuitem", { name: "Who is in it" }).click();
   for (const name of [long, "Donaudampfschifffahrtsgesellschaftskapitän"]) {
     const label = page.getByRole("dialog", { name: "Who is in den" }).getByText(name, { exact: true });
     await expect(label).toBeVisible();

@@ -61,7 +61,7 @@ export function InvitePeople({ community: c, children }: { community: CommunityW
               <CopyField value={inviteLink(link.data.code)} label={t("invites.copy")} onCopy={() => toast.success(t("invites.copied"))} />
               <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 {until ? t("invites.until", { date: until }) : t("invites.forEver")}
-                <Link to={`/c/${c.id}/settings`} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                <Link to={`/c/${c.id}/settings?tab=invites`} onClick={() => setOpen(false)} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                   {t("invites.others")}
                 </Link>
               </p>

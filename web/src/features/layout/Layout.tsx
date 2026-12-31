@@ -54,7 +54,8 @@ export function Layout() {
           ? t("nav.settings")
           : undefined;
   usePageTitle(title);
-  usePageFocus(pathname);
+  // The admin's pages are one, with a menu: going through it leaves the focus there.
+  usePageFocus(pathname.startsWith("/admin") ? "/admin" : pathname);
   return (
     <div className="flex h-svh overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <nav
@@ -95,20 +96,22 @@ export function Layout() {
 }
 
 /** A page beside the rail, scrolling on its own, the call docked under it; on phones, where it is full screen, under
- * the way back, one level up. */
-export function Page({ children, back = "/" }: { children: ReactNode; back?: string }) {
+ * the way back, one level up. bar: a top bar of the page's own, at every width, in the place of the way back. */
+export function Page({ children, back = "/", bar }: { children: ReactNode; back?: string; bar?: ReactNode }) {
   const { t } = useTranslation();
   const scroller = usePageScroll();
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center border-b px-2 md:hidden">
-        <Button asChild variant="ghost" size="sm">
-          <Link to={back}>
-            <ArrowLeft data-icon="inline-start" />
-            {t("nav.back")}
-          </Link>
-        </Button>
-      </header>
+      {bar ?? (
+        <header className="flex h-12 shrink-0 items-center border-b px-2 md:hidden">
+          <Button asChild variant="ghost" size="sm">
+            <Link to={back}>
+              <ArrowLeft data-icon="inline-start" />
+              {t("nav.back")}
+            </Link>
+          </Button>
+        </header>
+      )}
       <div ref={scroller} className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl px-4 pt-6 pb-8 lg:px-8">
           {children}

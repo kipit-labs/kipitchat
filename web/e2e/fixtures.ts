@@ -202,6 +202,13 @@ export const homepage = (page: Page) => page.getByRole("heading", { name: "Type 
 /** The app's nav landmark: the community rail. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true });
 
+/** Opens a page of a side menu; on phones the menu is a picker. */
+export async function openTab(page: Page, name: string, menu = "Community settings") {
+  if (page.viewportSize()!.width >= 768) return page.getByRole("tab", { name }).click();
+  await page.getByRole("combobox", { name: menu }).click();
+  await page.getByRole("option", { name }).click();
+}
+
 /** Opens the account page from the rail. */
 export async function openSettings(page: Page) {
   await mainNav(page).getByRole("link", { name: "Settings" }).click();
