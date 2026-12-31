@@ -86,6 +86,7 @@ test("weeks of messages are searched, a file downloads, and calls say they aren'
 });
 
 test("an address of the app opens after a first visit, one of the visit before opens the club", async ({ page }) => {
+  test.slow(); // the demo starts three times
   await open(page);
   await page.goto("settings");
   await expect(page.getByText("Not in the demo: a real kipitchat server sends them.")).toBeVisible({ timeout: 30_000 });
