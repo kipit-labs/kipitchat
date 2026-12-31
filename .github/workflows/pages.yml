@@ -1,11 +1,11 @@
 # Publishes the public page, https://kipit-labs.github.io/kipitchat/, when the web app changes on main: the home page
-# without the ways to sign in (web/scripts/pages.mjs).
+# without the ways to sign in (web/scripts/pages.mjs), and its demo (make demo).
 name: pages
 
 on:
   push:
     branches: [main]
-    paths: [web/**, .github/workflows/pages.yml]
+    paths: [web/**, cmd/**, internal/**, go.mod, VERSION, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,9 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -38,6 +41,8 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: make demo
+        working-directory: .
       - run: pnpm pages
       - uses: actions/upload-pages-artifact@v4
         with:

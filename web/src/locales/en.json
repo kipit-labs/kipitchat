@@ -508,6 +508,15 @@
     "dropped": "{{name}} dropped at position {{position}} of {{total}}.",
     "cancelled": "Moving {{name}} cancelled."
   },
+  "demo": {
+    "banner": "Demo: made-up people, who answer by script. It all stays in this tab, and a reload starts over.",
+    "install": "Install kipitchat",
+    "starting": "Getting the demo ready…",
+    "failed": "The demo couldn't start: {{error}}",
+    "unsupported": "this browser window doesn't allow service workers. Try outside private browsing.",
+    "noVoice": "No calls in the demo: they go through a real kipitchat server. Everything else works, so write to them instead.",
+    "noPush": "Not in the demo: a real kipitchat server sends them."
+  },
   "landing": {
     "meta": {
       "title": "kipitchat: text and voice channels for your group",

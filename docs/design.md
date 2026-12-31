@@ -408,7 +408,9 @@ web/                 React app, go:embed web/dist
 ### Stack
 - Go 1.26, `net/http` ServeMux patterns, `log/slog`; `github.com/coder/websocket` for the socket;
   `github.com/pion/webrtc/v4` for voice.
-- SQLite via `modernc.org/sqlite` (no CGO), bun queries, goose migrations.
+- SQLite via `modernc.org/sqlite` (no CGO), bun queries, goose migrations. The website's demo, the server built for the
+  browser, takes `github.com/ncruces/go-sqlite3` instead (`driver_js.go`): modernc's doesn't build there. Its page opens
+  the socket through a stand-in (`web/src/demo/socket.ts`, `accept_js.go`) to the same hub, and it has no SFU.
 - Accounts, sessions, invites, passkeys, mail: `kipitid/accounts` (see Shared accounts); kipitid sign-in:
   `kipitid/client`; friends: `kipitid/social`, its UI `@kipit-labs/social`.
 - Web Push from kipitfit (RFC 8291 + VAPID, stdlib).

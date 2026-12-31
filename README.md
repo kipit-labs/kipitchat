@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://kipit-labs.github.io/kipitchat/">Website</a> ·
+  <a href="https://kipit-labs.github.io/kipitchat/demo/">Demo</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/design.md">Design</a>
 </p>
@@ -355,10 +356,15 @@ detector and fails under `COVERAGE_FLOOR`; CI runs it. The end-to-end journeys i
 real wiring over HTTP on a fresh SQLite database, and `routes_test.go` lists who may call each route. `make e2e`
 builds the app and runs the UI tests (`web/e2e`) with Playwright in its Docker image: WebKit at iPhone size and
 desktop Chromium, on the real binary, a fresh database and a fake kipitid; voice runs on Chromium only, with its fake
-microphone (WebKit has none), on the voice port 8197. `make bench-memory` measures
-the server's heap, RSS and CPU: idle, with 1 000 sockets, fanning messages out, and the SFU with 25 people in a voice
-channel. Rules for contributors (and coding agents) are in
-[AGENTS.md](AGENTS.md).
+microphone (WebKit has none), on the voice port 8197.
+
+The [demo](https://kipit-labs.github.io/kipitchat/demo/) is this same server built for WebAssembly (`make demo`), running
+in the visitor's tab on an in-memory database, with made-up members who answer by script (`web/src/demo`): nothing leaves
+the browser, and a reload starts it over. Calls, screen sharing, notifications, GIFs and link previews need a real server,
+so it has none. `make e2e-demo` checks it.
+
+`make bench-memory` measures the server's heap, RSS and CPU: idle, with 1 000 sockets, fanning messages out, and the SFU
+with 25 people in a voice channel. Rules for contributors (and coding agents) are in [AGENTS.md](AGENTS.md).
 
 ## License
 

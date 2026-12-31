@@ -2,11 +2,8 @@ package sqlite
 
 import (
 	"context"
-	"errors"
 
 	"github.com/uptrace/bun"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -221,8 +218,7 @@ func cmpErr(err, other error) error {
 
 // foreignKey is mapErr, with a row pointing at none (a user who doesn't exist) as ErrNotFound.
 func foreignKey(err error) error {
-	var se *sqlite.Error
-	if errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+	if isForeignKey(err) {
 		return domain.ErrNotFound
 	}
 	return mapErr(err)

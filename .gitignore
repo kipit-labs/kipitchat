@@ -9,3 +9,4 @@ web/dist-ssr/
 *.tsbuildinfo
 cover.out
 web/.vitest/json/output.json
+web/src/demo/gen/

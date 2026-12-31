@@ -1,4 +1,4 @@
-// Package sqlite implements the domain repositories on SQLite (modernc.org/sqlite, no CGO).
+// Package sqlite implements the domain repositories on SQLite (driver.go).
 package sqlite
 
 import (
@@ -12,8 +12,6 @@ import (
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
@@ -104,12 +102,8 @@ func mapErr(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ErrNotFound
 	}
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		switch se.Code() {
-		case sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
-			return fmt.Errorf("%w: %w", domain.ErrConflict, err)
-		}
+	if isTaken(err) {
+		return fmt.Errorf("%w: %w", domain.ErrConflict, err)
 	}
 	return err
 }

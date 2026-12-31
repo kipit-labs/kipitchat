@@ -34,7 +34,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     () =>
       new Call({
         send: (t, d) => socket?.send(t, d),
-        microphone,
+        // The website's demo has no server to call through: it says so (errors.ts) rather than ask for the microphone.
+        microphone: import.meta.env.MODE === "demo" ? () => Promise.reject(new Error("demo")) : microphone,
         // The server ends the screens with the call, and one joined again starts without; a drop that comes back keeps them.
         peer: () => {
           screens.close();

@@ -16,18 +16,12 @@ import (
 	"strings"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite" // the "sqlite" database/sql driver
 )
 
 // openDB opens (or creates) the database at path and applies the pending
 // migrations of fsys, a folder of goose SQL files.
 func openDB(ctx context.Context, path string, fsys fs.FS) (*sql.DB, error) {
-	dsn := "file:" + path +
-		"?_pragma=journal_mode(WAL)" +
-		"&_pragma=busy_timeout(5000)" +
-		"&_pragma=foreign_keys(ON)" +
-		"&_pragma=synchronous(NORMAL)"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open(driver, dsn(path))
 	if err != nil {
 		return nil, err
 	}

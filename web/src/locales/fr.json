@@ -522,6 +522,15 @@
     "dropped": "{{name}} posé en position {{position}} sur {{total}}.",
     "cancelled": "Déplacement de {{name}} annulé."
   },
+  "demo": {
+    "banner": "Démo : des gens inventés, qui répondent par script. Tout reste dans cet onglet, et recharger repart de zéro.",
+    "install": "Installer kipitchat",
+    "starting": "La démo se prépare…",
+    "failed": "La démo n'a pas pu démarrer : {{error}}",
+    "unsupported": "cette fenêtre n'autorise pas les service workers. Essayez hors navigation privée.",
+    "noVoice": "Pas d'appels dans la démo : ils passent par un vrai serveur kipitchat. Le reste fonctionne, alors écrivez-leur plutôt.",
+    "noPush": "Pas dans la démo : c'est un vrai serveur kipitchat qui les envoie."
+  },
   "landing": {
     "meta": {
       "title": "kipitchat : des salons écrits et vocaux pour votre groupe",

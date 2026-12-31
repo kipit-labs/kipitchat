@@ -12,7 +12,7 @@ export function Notifications() {
   const { t } = useTranslation();
   return (
     <Section title={t("push.title")} description={t("push.description")}>
-      <ThisDevice />
+      {import.meta.env.MODE === "demo" ? <p className="text-sm text-muted-foreground">{t("demo.noPush")}</p> : <ThisDevice />}
     </Section>
   );
 }
