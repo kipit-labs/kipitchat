@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 import { Switch } from "@kipit-labs/kipitidy/switch";
 
 import { currentPushSubscription, disablePush, enablePush, pushApi, pushBlocked, pushNeedsInstall, pushSupported } from "@/lib/push";
@@ -11,9 +11,9 @@ import { currentPushSubscription, disablePush, enablePush, pushApi, pushBlocked,
 export function Notifications() {
   const { t } = useTranslation();
   return (
-    <Section title={t("push.title")} description={t("push.description")}>
+    <SettingsGroup title={t("push.title")} description={t("push.description")}>
       {import.meta.env.MODE === "demo" ? <p className="text-sm text-muted-foreground">{t("demo.noPush")}</p> : <ThisDevice />}
-    </Section>
+    </SettingsGroup>
   );
 }
 
