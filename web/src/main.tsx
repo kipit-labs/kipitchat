@@ -77,7 +77,7 @@ const router = createBrowserRouter([
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
-]);
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, "") || undefined }); // the demo's is a folder
 
 // The card was kipitchat's own once, hidden under this key: who hid it doesn't see it again.
 try {
@@ -110,5 +110,5 @@ navigator.serviceWorker?.addEventListener("message", (e: MessageEvent<{ open?: s
   void router.navigate(e.data.open);
 });
 
-// Keeps the app shell for opening with no signal, and shows pushes (public/sw.js).
-if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// Keeps the app shell for opening with no signal, and shows pushes (public/sw.js); the demo has its own.
+if (import.meta.env.PROD && import.meta.env.MODE !== "demo" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

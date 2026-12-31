@@ -1,5 +1,5 @@
 // The project's public page, web/pages/, published at https://kipit-labs.github.io/kipitchat/ (.github/workflows/pages.yml):
-// the built home page for people who don't have a server yet. The ways to sign in become the ways to install, and
+// the built home page for people who don't have a server yet. The ways to sign in become the demo (src/demo) and how to install, and
 // links go under /kipitchat/, French in /kipitchat/fr/. Run it after pnpm build. It fails when the home page no longer has what it
 // replaces.
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,8 +12,8 @@ const dist = path.resolve(import.meta.dirname, "../dist");
 const out = path.resolve(import.meta.dirname, "../pages");
 
 const texts = {
-  en: { dir: "", nav: "Language and links", install: "Get started", source: "Source code", swaps: { "closing.open": "kipitchat is open source and runs on your own server, in one Docker container." } },
-  fr: { dir: "fr/", nav: "Langue et liens", install: "Installer", source: "Code source", swaps: { "closing.open": "kipitchat est libre et tourne sur votre propre serveur, dans un seul conteneur Docker." } },
+  en: { dir: "", nav: "Language and links", install: "Get started", demo: "Try the demo", swaps: { "closing.open": "kipitchat is open source and runs on your own server, in one Docker container." } },
+  fr: { dir: "fr/", nav: "Langue et liens", install: "Installer", demo: "Essayer la démo", swaps: { "closing.open": "kipitchat est libre et tourne sur votre propre serveur, dans un seul conteneur Docker." } },
 };
 
 const escape = (s) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
@@ -29,15 +29,15 @@ const files = new Set(["og.png"]);
 const move = (file) => (files.add(file), base + file);
 
 await rm(out, { recursive: true, force: true });
-for (const [lang, { dir, nav, install, source, swaps }] of Object.entries(texts)) {
+for (const [lang, { dir, nav, install, demo, swaps }] of Object.entries(texts)) {
   const catalog = JSON.parse(await readFile(path.resolve(import.meta.dirname, `../src/locales/${lang}.json`), "utf8")).landing;
   let html = await readFile(path.join(dist, `home.${lang}.open.html`), "utf8");
   html = html.replace(/<!--.*?-->/gs, "").replace(/<script type="module".*?<\/script>/gs, "");
   html = html.replace(/<link rel="(manifest|modulepreload)"[^>]*>|<meta name="(apple-)?mobile-web-app[^>]*>/g, ""); // not the app
   html = swap(html, /<meta name="robots"[^>]*>/g, "", 1);
   html = swap(html, /<nav([^>]*) aria-label="[^"]*"/g, `<nav$1 aria-label="${nav}"`, 1);
-  html = swap(html, /<a href="\/register"([^>]*)>[^<]*<\/a>/g, `<a href="${repo}#quick-start"$1>${install}</a>`, 3);
-  html = swap(html, /<a href="\/login"([^>]*)>[^<]*<\/a>/g, `<a href="${repo}"$1>${source}</a>`, 3);
+  html = swap(html, /<a href="\/register"([^>]*)>[^<]*<\/a>/g, `<a href="${base}demo/?lang=${lang}"$1>${demo}</a>`, 3);
+  html = swap(html, /<a href="\/login"([^>]*)>[^<]*<\/a>/g, `<a href="${repo}#quick-start"$1>${install}</a>`, 3);
   for (const [key, text] of Object.entries(swaps)) {
     const old = key.split(".").reduce((node, k) => node[k], catalog);
     html = swap(html, escape(old), () => escape(text));

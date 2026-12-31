@@ -39,6 +39,9 @@ Design doc: `docs/design.md` — read before architectural changes. Roadmap in "
   `@kipit-labs/accounts`. Don't rebuild one in `web/src`: change the package in the kipitid repo.
 - Connected to kipitid, its sync is the only writer of what kipitid owns: a linked account's name and language, bans,
   sign-outs, deletions. Its tests run on clienttest's fake kipitid (`cmd/kipitchat/journey_kipitid_test.go`).
+- The website's demo is this server built for WebAssembly (`cmd/kipitchat/demo_js.go`, `web/src/demo`): everything `wire()`
+  reaches must build with `GOOS=js GOARCH=wasm` (`make demo`). Never fake a route for it: its community goes in through
+  the API (`web/src/demo/seed.ts`), and so do its members' answers (`script.ts`).
 - Sign-up is invite-only unless the hoster sets `KIPITCHAT_REGISTRATION_ENABLED`: an admin creates an invite, the
   link is the credential. The first account always needs the setup token.
 
@@ -73,7 +76,7 @@ The tests are the safety net that lets agents change code: a change is done when
   retried away (`retries: 0`).
 
 ## Commands
-`make dev-api` / `make dev-web` / `make test` / `make cover` / `make e2e` / `make lint` / `make build` / `make docker`.
+`make dev-api` / `make dev-web` / `make demo` / `make test` / `make cover` / `make e2e` / `make e2e-demo` / `make lint` / `make build` / `make docker`.
 `make e2e` runs Playwright in its Docker image (no browser to install) on port 8097, the fake kipitid on 2697 and a second
 kipitchat that sends email on 2698;
 `ARGS=` passes options, e.g. `ARGS="--project=iphone shell"`.

@@ -18,7 +18,7 @@ import { errorMessage } from "@/lib/errors";
 import { pictureSrc } from "@/lib/picture";
 import { Page } from "@/features/layout/Layout";
 
-import { friendPath, idIn } from "./link";
+import { friendLink, idIn } from "./link";
 import { PersonActions } from "./PersonCard";
 
 /** Your friends and requests, your link to share and a friend's to paste; opened by a link, its person first. With
@@ -54,7 +54,7 @@ function MyLink() {
   const me = useMe();
   return (
     <Section title={t("friends.linkTitle")} description={t("friends.linkDescription")}>
-      <CopyField value={location.origin + friendPath(me.id)} label={t("friends.copy")} onCopy={() => toast.success(t("friends.copied"))} />
+      <CopyField value={friendLink(me.id)} label={t("friends.copy")} onCopy={() => toast.success(t("friends.copied"))} />
     </Section>
   );
 }
@@ -62,7 +62,7 @@ function MyLink() {
 /** Finds a person by the link they sent. */
 function AddFriend({ link }: { link: string }) {
   const { t } = useTranslation();
-  const [input, setInput] = useState(link && location.origin + friendPath(link));
+  const [input, setInput] = useState(link && friendLink(link));
   return (
     <Section title={t("friends.addTitle")} description={t("friends.addDescription")}>
       <FloatingInput label={t("friends.linkLabel")} value={input} onChange={(e) => setInput(e.target.value)} spellCheck={false} autoComplete="off" />

@@ -32,7 +32,6 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/linkpreview"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/pictures"
-	"github.com/kipit-labs/kipitchat/internal/infrastructure/sfu"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/webpush"
 	"github.com/kipit-labs/kipitchat/internal/usecase/channels"
@@ -49,8 +48,14 @@ import (
 // version is set at build time (-ldflags "-X main.version=...").
 var version = "dev"
 
+// demo, in the browser's build, takes the place of serve (demo_js.go).
+var demo func() error
+
 func main() {
 	run := serve
+	if demo != nil {
+		run = demo
+	}
 	if len(os.Args) > 1 && os.Args[1] == "leave-kipitid" {
 		run = func() error { return leaveCmd(os.Args[2:]) }
 	}
@@ -298,16 +303,10 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		log.Info("pictures and files in S3", "endpoint", s.Endpoint, "bucket", s.Bucket)
 	}
 	ms := messages.NewService(st, st, st, cs, ds, gs, store, st, cfg.MaxFile)
-	room, err := sfu.New(sfu.Config{Port: cfg.VoicePort, PublicIP: cfg.PublicIP, ScreenKbps: cfg.ScreenKbps, Log: log})
+	room, err := openVoice(ctx, cfg, log)
 	if err != nil {
 		return wired{}, err
 	}
-	go func() {
-		<-ctx.Done()
-		_ = room.Close()
-	}()
-	udp, tcp := room.Ports()
-	log.Info("voice listening", "udp", udp, "tcp", tcp, "public_ip", cfg.PublicIP)
 	var pushes *push.Service
 	calls = voice.NewService(room, st, cs, ds, cfg.MaxScreens, voice.Events{
 		State: func(p domain.Participant) {

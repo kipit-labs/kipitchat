@@ -2,14 +2,10 @@
 package web
 
 import (
-	"embed"
 	"io/fs"
 	"net/http"
 	"strings"
 )
-
-//go:embed all:dist
-var distFS embed.FS
 
 // Dist is the built web app.
 func Dist() fs.FS {

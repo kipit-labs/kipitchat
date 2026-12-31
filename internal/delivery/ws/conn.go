@@ -59,9 +59,9 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, user, token string) 
 	if h.full(user) {
 		return ErrTooManySockets
 	}
-	ws, err := websocket.Accept(w, r, nil)
+	ws, err := accept(w, r)
 	if err != nil {
-		return nil // Accept answered: a cross-origin request, or not a WebSocket one
+		return nil // accept answered: a cross-origin request, or not a WebSocket one
 	}
 	defer func() { _ = ws.CloseNow() }()
 	ctx, cancel := context.WithCancel(r.Context())

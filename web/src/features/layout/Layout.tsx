@@ -15,6 +15,7 @@ import { useOnline } from "@/lib/online";
 import { pictureSrc } from "@/lib/picture";
 import { rebindPush } from "@/lib/push";
 import { usePageScroll } from "@/lib/scroll";
+import { DemoBanner } from "@/demo/DemoBanner";
 import { CommunityRail, HomeLink, RailLink } from "@/features/communities/Rail";
 import { SocialProvider } from "@/features/friends/SocialProvider";
 import { KeepBlocked } from "@/features/messages/blocked";
@@ -74,6 +75,7 @@ export function Layout() {
         <span className="text-[10px] text-muted-foreground tabular-nums">v{__APP_VERSION__}</span>
       </nav>
       <main className="flex min-w-0 flex-1 flex-col">
+        {import.meta.env.MODE === "demo" && <DemoBanner />}
         {/* Kept on screen so the change is read out; what the app showed stays, said to be maybe out of date. */}
         <p role="status" className="shrink-0 bg-muted text-center text-sm">
           {!online && <span className="block px-4 py-1.5">{t("errors.offlineStale")}</span>}

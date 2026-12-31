@@ -111,7 +111,7 @@ export const linkToShare = (live: Invite[], me: string, now: number) =>
   live.find((i) => i.created_by === me && !i.max_uses && (!i.expires_at || Date.parse(i.expires_at) - now > day));
 
 /** The link people join through. */
-export const inviteLink = (code: string) => `${location.origin}/i/${code}`;
+export const inviteLink = (code: string) => `${location.origin}${import.meta.env.BASE_URL}i/${code}`;
 
 /** Two letters standing for a community on the rail. */
 export function initials(name: string): string {

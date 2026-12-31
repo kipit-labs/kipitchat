@@ -2,6 +2,8 @@
 **/node_modules
 web/dist
 web/dist-ssr
+web/pages
+web/src/demo/gen
 bin
 data
 .env
