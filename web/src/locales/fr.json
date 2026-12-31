@@ -528,6 +528,7 @@
     "starting": "La démo se prépare…",
     "failed": "La démo n'a pas pu démarrer : {{error}}",
     "unsupported": "cette fenêtre n'autorise pas les service workers. Essayez hors navigation privée.",
+    "stuck": "ce navigateur est resté bloqué sur une visite précédente. Quittez-le, rouvrez-le et revenez.",
     "noVoice": "Pas d'appels dans la démo : ils passent par un vrai serveur kipitchat. Le reste fonctionne, alors écrivez-leur plutôt.",
     "noPush": "Pas dans la démo : c'est un vrai serveur kipitchat qui les envoie."
   },

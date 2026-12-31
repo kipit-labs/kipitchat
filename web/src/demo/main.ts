@@ -10,18 +10,16 @@ const base = import.meta.env.BASE_URL;
 
 /** Waits for the service worker to take this page's requests. */
 async function control() {
-  if (!("serviceWorker" in navigator)) throw new Error(i18n.t("demo.unsupported"));
   await navigator.serviceWorker.register(`${base}demo-sw.js`, { scope: base });
   if (navigator.serviceWorker.controller) return;
   const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+  await navigator.serviceWorker.ready;
   // A page reloaded past its cache is never taken: reloaded once more, it is.
-  if ((await navigator.serviceWorker.ready).active?.state === "activated" && !navigator.serviceWorker.controller) {
-    await Promise.race([taken, new Promise((resolve) => setTimeout(resolve, 1000))]);
-    if (!navigator.serviceWorker.controller) {
-      location.reload();
-      await new Promise(() => {});
-    }
-  } else await taken;
+  await Promise.race([taken, new Promise((resolve) => setTimeout(resolve, 1000))]);
+  if (!navigator.serviceWorker.controller) {
+    location.reload();
+    await new Promise(() => {});
+  }
 }
 
 /** A download link's request goes past the service worker: the page asks for the file, then gives it. */
@@ -39,6 +37,7 @@ async function download(e: MouseEvent) {
 }
 
 async function start() {
+  if (!("serviceWorker" in navigator)) throw new Error(i18n.t("demo.unsupported"));
   const server = new Worker(new URL("./server.ts", import.meta.url), { type: "module" });
   const ready = new Promise<void>((resolve, reject) => {
     server.onmessage = ({ data }: MessageEvent<number | string>) => {
@@ -48,7 +47,9 @@ async function start() {
     };
     server.onerror = (e) => reject(new Error(e.message));
   });
-  await Promise.all([ready, control()]);
+  await ready;
+  // Only now: a page left while it registers its service worker can leave WebKit installing it until the browser is quit.
+  await Promise.race([control(), new Promise((_, reject) => setTimeout(() => reject(new Error(i18n.t("demo.stuck"))), 10_000))]);
   navigator.serviceWorker.addEventListener("message", (e: MessageEvent<Ask>) => server.postMessage(e.data, [e.ports[0], e.data.body]));
   navigator.serviceWorker.startMessages();
   document.addEventListener("click", (e) => void download(e), true);
