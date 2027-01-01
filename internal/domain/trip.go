@@ -1,6 +1,9 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"io"
+)
 
 // The trips people talk about are kipitogether's: asked for as the reader, never kept here, so a link to one says
 // nothing to someone who isn't in it.
@@ -14,15 +17,30 @@ var (
 	ErrPollClosed = Coded(ErrConflict, "poll_closed", "this poll is closed")
 	// ErrTripsReadOnly is an admin letting this app see the trips, and change nothing of them.
 	ErrTripsReadOnly = Coded(ErrForbidden, "trips_read_only", "answer in kipitogether: this app may only see the trips")
+	// ErrAlbumAway is kipitdocs, which has the trips' photos, not answering.
+	ErrAlbumAway = Coded(ErrUnavailable, "album_unavailable", "kipitdocs isn't answering: try again shortly")
+	// ErrAlbumPhoto is a photo kipitdocs doesn't take.
+	ErrAlbumPhoto = Coded(ErrInvalid, "album_photo_refused", "an album takes JPEG and PNG photos of 50 MB at most")
+	// ErrAlbumShut is kipitdocs not letting the person add to the trip: they never opened it, or may not any more.
+	ErrAlbumShut = Coded(ErrForbidden, "album_shut", "kipitdocs doesn't take your photos of this trip: open kipitdocs once, then try again")
 )
+
+// MaxAlbumPhoto is the most a photo of an album has, kipitdocs's limit.
+const MaxAlbumPhoto = 50 << 20
 
 // Asker is who kipitogether is asked as: a person here, and the kipitid session they signed in from ("" for none).
 type Asker struct{ User, SID string }
 
 // Trips are someone's. URL is kipitogether's address: what starts with it is a link to one.
 type Trips struct {
-	URL   string     `json:"url"`
-	Trips []TripName `json:"trips"`
+	URL   string       `json:"url"`
+	Trips []ListedTrip `json:"trips"`
+}
+
+// ListedTrip is one of the person's. Album is whether they may put photos in its album from here.
+type ListedTrip struct {
+	TripName
+	Album bool `json:"album"`
 }
 
 // TripName is a trip in a list. Starts and Ends are its first and last day, YYYY-MM-DD, both "" without dates.
@@ -116,4 +134,6 @@ type TripsApp interface {
 	Poll(ctx context.Context, as Asker, trip, id string) (Poll, error)
 	// AnswerPoll gives the person's answers to the options named: "yes", "no", or "maybe" for dates.
 	AnswerPoll(ctx context.Context, as Asker, trip, id string, answers map[string]string) error
+	// AddPhoto puts a photo, as it came, in the album of one of the person's trips. One it has already isn't added twice.
+	AddPhoto(ctx context.Context, as Asker, trip string, photo io.Reader) error
 }

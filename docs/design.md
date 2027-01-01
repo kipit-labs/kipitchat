@@ -314,6 +314,10 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
 - **A poll is answered in its card**, with a pass to write asked only then. The answer shows at once, and the counts of an
   open poll are asked again every 30 seconds while its page is looked at. Who said what, asking and closing stay in
   kipitogether. When kipitid lets kipitchat only see, the card has no buttons and says to open it.
+- **A photo goes in a trip's album only when its box is ticked**, for each photo: the album shows its time and place, which the
+  message's copy has lost. It goes after the message, from the file picked, straight to kipitdocs, whose albums they are:
+  passing it through kipitogether would need a pass for a pass. kipitogether says which space the trip is and whether
+  the person may add to it. The message doesn't say it is in an album: others in the channel may not be in the trip.
 - Without kipitogether, or an account there, a link is a link.
 
 ### Shared screens (decided with #70)

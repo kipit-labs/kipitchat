@@ -347,7 +347,10 @@
     "kipitid_session_over": "Sign in with kipitid again to see your trips here.",
     "trips_unavailable": "kipitogether isn't answering. Try again in a few minutes.",
     "poll_closed": "This poll is closed.",
-    "trips_read_only": "Answers can't be sent from here. Open the poll in kipitogether to answer."
+    "trips_read_only": "Answers can't be sent from here. Open the poll in kipitogether to answer.",
+    "album_unavailable": "kipitdocs isn't answering. Try again in a few minutes.",
+    "album_photo_refused": "An album takes JPEG and PNG photos of 50 MB at most.",
+    "album_shut": "kipitdocs doesn't take your photos of this trip. Open kipitdocs once, then try again."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
@@ -495,7 +498,17 @@
     "answerThere": "Open it to answer.",
     "waiting": "Waiting for {{names}}.",
     "allAnswered": "Everyone answered.",
-    "answerFailed": "Your answer wasn't saved"
+    "answerFailed": "Your answer wasn't saved",
+    "album": {
+      "also": "Also put it in a trip's album",
+      "alsoOf": "Also put it in the album of {{name}}",
+      "whole": "Full size, with its time and place",
+      "which": "Which trip",
+      "adding": "Adding the photo to {{name}}",
+      "added": "The photo is in the album of {{name}}",
+      "failed": "The photo isn't in the album of {{name}}",
+      "again": "Try again"
+    }
   },
   "unreads": {
     "new": "New messages",

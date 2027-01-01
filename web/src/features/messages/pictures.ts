@@ -1,12 +1,17 @@
 import type { TFunction } from "i18next";
 
+import type { ForAlbum } from "@/features/trips/album";
+
 import type { Message } from "./api";
 
 /** A message's picture, as the server read it from its file: its size keeps its aspect ratio. */
 export type Picture = { type: string; width: number; height: number };
 
-/** What goes with a message being written: a picture, or a file as it is. */
-export type Attached = { kind: "picture"; blob: Blob } | { kind: "file"; blob: File };
+/**
+ * What goes with a message being written: a picture, or a file as it is. whole is the picture as it was picked, to go in
+ * the album of a trip too when its box is ticked.
+ */
+export type Attached = { kind: "picture"; blob: Blob; whole?: File; album?: ForAlbum } | { kind: "file"; blob: File };
 
 /** What the server takes (internal/domain/picture.go), told before a picture is sent for nothing. */
 export const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];

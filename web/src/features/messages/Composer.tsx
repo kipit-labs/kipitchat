@@ -8,6 +8,8 @@ import { FileName } from "@kipit-labs/kipitidy/file-name";
 import { formatBytes } from "@kipit-labs/kipitidy/file-picker";
 import { Textarea } from "@kipit-labs/kipitidy/textarea";
 
+import { AlbumBox } from "@/features/trips/AlbumBox";
+import { fitsAlbum, toAlbum, type ForAlbum } from "@/features/trips/album";
 import { ApiError } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
 import { parse, plain } from "@/lib/markdown";
@@ -107,9 +109,10 @@ export function Composer({
       m.attached ? messagesApi.sendWith(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }, m.attached) : messagesApi.send(channel, { nonce: m.nonce, body: m.body, reply_to: m.reply_to }),
     retry,
     meta: { error: t("messages.sendFailed") },
-    onSuccess: (m, { nonce, reply_to }) => {
+    onSuccess: (m, { nonce, reply_to, attached }) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
       sent(channel, nonce);
+      if (attached?.kind === "picture" && attached.whole && attached.album) void toAlbum(attached.whole, attached.album);
       arrived(reply_to);
     },
     onError: (_, { nonce }) => failed(channel, nonce),
@@ -150,7 +153,7 @@ export function Composer({
     const blob = await shrink(file);
     const refused = !picture ? "errors.invalid_picture" : blob.size > MAX_BYTES && "errors.picture_too_big";
     if (refused) toast.error(t(refused));
-    else attach({ kind: "picture", blob });
+    else attach({ kind: "picture", blob, whole: file });
   };
   // As it is, a picture too: the way to send one whole, its metadata with it.
   const chooseFile = (file: File | undefined) => {
@@ -236,7 +239,7 @@ export function Composer({
           </Button>
         </div>
       )}
-      {attached && !editing && <Chosen attached={attached} disabled={busy} onRemove={() => attach(null)} />}
+      {attached && !editing && <Chosen attached={attached} disabled={busy} onRemove={() => attach(null)} onAlbum={(album) => write(channel, { attached: { ...attached, album } as Attached })} />}
       <p role="status" className="pl-1 text-xs text-muted-foreground">
         {waits && <span className="block pb-1">{t("messages.waits")}</span>}
       </p>
@@ -317,8 +320,8 @@ export function Composer({
   );
 }
 
-/** The picture to send, small, or the file's name and size, with a way to take it back. */
-function Chosen({ attached, disabled, onRemove }: { attached: Attached; disabled: boolean; onRemove: () => void }) {
+/** The picture to send, small, or the file's name and size, with a way to take it back; a photo may go in a trip's album too. */
+function Chosen({ attached, disabled, onRemove, onAlbum }: { attached: Attached; disabled: boolean; onRemove: () => void; onAlbum: (to?: ForAlbum) => void }) {
   const { t, i18n } = useTranslation();
   return (
     <div className="flex items-start gap-1 pb-2">
@@ -335,6 +338,7 @@ function Chosen({ attached, disabled, onRemove }: { attached: Attached; disabled
       <Button type="button" size="icon-xs" variant="ghost" aria-label={t(attached.kind === "picture" ? "pictures.remove" : "files.remove")} disabled={disabled} onClick={onRemove}>
         <X />
       </Button>
+      {attached.kind === "picture" && attached.whole && fitsAlbum(attached.whole) && <AlbumBox value={attached.album} onChange={onAlbum} />}
     </div>
   );
 }

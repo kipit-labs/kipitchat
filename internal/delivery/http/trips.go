@@ -1,9 +1,12 @@
 package http
 
 import (
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/kipit-labs/kipitchat/internal/domain"
+	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 )
 
 // mountTrips serves the trips of kipitogether the person is in, for the composer to pick from and for the cards under
@@ -59,5 +62,18 @@ func (a *API) mountTrips(mux *http.ServeMux, app domain.TripsApp) {
 			return
 		}
 		a.reply(w, http.StatusNoContent, nil, app.AnswerPoll(r.Context(), asker(r), r.PathValue("trip"), r.PathValue("id"), in))
+	})
+	// The body is the photo itself: it goes through to kipitdocs, never kept here.
+	mux.HandleFunc("POST /api/trips/{trip}/photos", func(w http.ResponseWriter, r *http.Request) {
+		if app == nil {
+			a.fail(w, domain.ErrNotFound)
+			return
+		}
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(messages.PictureTime)) // not every writer has one
+		r.Body = http.MaxBytesReader(w, r.Body, domain.MaxAlbumPhoto)
+		err := app.AddPhoto(r.Context(), asker(r), r.PathValue("trip"), r.Body)
+		// Refused before its end, the rest is read: the browser would see a cut connection instead of the answer.
+		_, _ = io.Copy(io.Discard, r.Body)
+		a.reply(w, http.StatusNoContent, nil, err)
 	})
 }

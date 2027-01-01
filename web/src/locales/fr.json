@@ -351,7 +351,10 @@
     "kipitid_session_over": "Reconnectez-vous avec kipitid pour voir vos voyages ici.",
     "trips_unavailable": "kipitogether ne répond pas. Réessayez dans quelques minutes.",
     "poll_closed": "Cette question est close.",
-    "trips_read_only": "On ne peut pas répondre d'ici. Ouvrez la question dans kipitogether pour répondre."
+    "trips_read_only": "On ne peut pas répondre d'ici. Ouvrez la question dans kipitogether pour répondre.",
+    "album_unavailable": "kipitdocs ne répond pas. Réessayez dans quelques minutes.",
+    "album_photo_refused": "Un album prend des photos JPEG et PNG de 50 Mo au plus.",
+    "album_shut": "kipitdocs n'accepte pas vos photos de ce voyage. Ouvrez kipitdocs une fois, puis réessayez."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
@@ -506,7 +509,17 @@
     "answerThere": "Ouvrez-la pour répondre.",
     "waiting": "En attente de {{names}}.",
     "allAnswered": "Tout le monde a répondu.",
-    "answerFailed": "Votre réponse n'a pas été enregistrée"
+    "answerFailed": "Votre réponse n'a pas été enregistrée",
+    "album": {
+      "also": "La mettre aussi dans l'album d'un voyage",
+      "alsoOf": "La mettre aussi dans l'album de {{name}}",
+      "whole": "En taille réelle, avec l'heure et le lieu",
+      "which": "Quel voyage",
+      "adding": "Ajout de la photo à {{name}}",
+      "added": "La photo est dans l'album de {{name}}",
+      "failed": "La photo n'est pas dans l'album de {{name}}",
+      "again": "Réessayer"
+    }
   },
   "unreads": {
     "new": "Nouveaux messages",
