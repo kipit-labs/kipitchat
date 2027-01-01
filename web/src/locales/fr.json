@@ -349,7 +349,9 @@
     "too_many_reactions": "Ce message a autant de réactions qu'il peut en recevoir.",
     "invalid_search": "Une recherche fait un mot ou plus, 100 caractères au maximum.",
     "kipitid_session_over": "Reconnectez-vous avec kipitid pour voir vos voyages ici.",
-    "trips_unavailable": "kipitogether ne répond pas. Réessayez dans quelques minutes."
+    "trips_unavailable": "kipitogether ne répond pas. Réessayez dans quelques minutes.",
+    "poll_closed": "Cette question est close.",
+    "trips_read_only": "On ne peut pas répondre d'ici. Ouvrez la question dans kipitogether pour répondre."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
@@ -486,7 +488,25 @@
     "open": "Ouvrir",
     "openOf": "Ouvrir {{name}} dans kipitogether",
     "private": "Un voyage privé",
-    "privateHint": "Seules les personnes qui y participent le voient ici. Pour en faire partie, demandez à l'une d'elles."
+    "privateHint": "Seules les personnes qui y participent le voient ici. Pour en faire partie, demandez à l'une d'elles.",
+    "aPoll": "Une question",
+    "openPoll": "Question encore ouverte",
+    "poll": "Question : {{question}}",
+    "yes": "Oui",
+    "maybe": "Peut-être",
+    "no": "Non",
+    "yesCount": "{{n}} oui",
+    "maybeCount": "{{n}} peut-être",
+    "noCount": "{{n}} non",
+    "yourAnswer": "Votre réponse pour {{name}}",
+    "mine": "Votre réponse : {{answer}}",
+    "chosen": "Choisi",
+    "closed": "Cette question est close.",
+    "waitingYou": "Votre réponse est attendue.",
+    "answerThere": "Ouvrez-la pour répondre.",
+    "waiting": "En attente de {{names}}.",
+    "allAnswered": "Tout le monde a répondu.",
+    "answerFailed": "Votre réponse n'a pas été enregistrée"
   },
   "unreads": {
     "new": "Nouveaux messages",

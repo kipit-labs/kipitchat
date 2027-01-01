@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { request } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
@@ -16,8 +16,16 @@ export type Trip = TripName & {
   /** What comes next in the plan; starts is the clock on the wall there, "" for none. */
   next: { title: string; date: string; starts: string } | null;
   hikes: HikeName[];
+  /** Those still open. */
+  polls: { id: string; question: string }[];
 };
 export type Hike = HikeName & { trip: TripName; outline: [number, number][][] };
+
+export type Answer = "yes" | "maybe" | "no";
+/** One of a poll's options: days for a poll of dates, else the question itself; mine is the reader's answer, "" for none yet. */
+export type PollOption = { id: string; starts: string; ends: string; yes: number; maybe: number; no: number; mine: Answer | "" };
+/** A poll of a trip: chosen is the option picked when it was closed, waiting the names of the others who haven't answered it all. */
+export type Poll = { id: string; question: string; trip: TripName; dates: boolean; options: PollOption[]; closed: boolean; chosen: string; waiting: string[]; can_answer: boolean };
 
 const trip = (id: string) => `/trips/${encodeURIComponent(id)}`;
 
@@ -26,17 +34,46 @@ export const tripQuery = (id: string) => queryOptions({ queryKey: ["trips", id],
 export const hikeQuery = (id: string, hike: string) =>
   queryOptions({ queryKey: ["trips", id, hike], queryFn: ({ signal }) => request<Hike>(`${trip(id)}/hikes/${encodeURIComponent(hike)}`, { signal }), staleTime: 60_000 });
 
+const poll = (id: string, poll: string) => `${trip(id)}/polls/${encodeURIComponent(poll)}`;
+/** A poll's card: while it is open and looked at, the others' answers come by themselves. */
+export const pollQuery = (id: string, of: string) =>
+  queryOptions({
+    queryKey: ["trips", id, "polls", of],
+    queryFn: ({ signal }) => request<Poll>(poll(id, of), { signal }),
+    staleTime: 60_000,
+    refetchInterval: (q) => q.state.status === "success" && !q.state.data?.closed && 30_000,
+  });
+
+/** Gives the reader's answer to one option. It shows at once; the counts come with the poll, asked again after the last one. */
+export function useAnswer(id: string, of: string, failed: string) {
+  const qc = useQueryClient();
+  const { queryKey } = pollQuery(id, of);
+  return useMutation({
+    mutationKey: queryKey,
+    mutationFn: ({ option, answer }: { option: string; answer: Answer }) => request<void>(`${poll(id, of)}/answers`, { method: "PUT", body: JSON.stringify({ [option]: answer }) }),
+    meta: { error: failed },
+    onMutate: async ({ option, answer }) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData(queryKey, (p) => p && { ...p, options: p.options.map((o) => (o.id === option ? { ...o, mine: answer } : o)) });
+    },
+    onSettled: () => (qc.isMutating({ mutationKey: queryKey }) === 1 ? qc.invalidateQueries({ queryKey }) : undefined),
+  });
+}
+
 /** The reader's trips, null without a kipitogether they may use. Only asked connected to kipitid. */
 export function useTrips() {
   const on = !!useQuery(authQuery).data?.account;
   return useQuery({ queryKey: ["trips"], queryFn: ({ signal }) => request<Trips | null>("/trips", { signal }), staleTime: 5 * 60_000, enabled: on });
 }
 
-/** Where a trip's page is in kipitogether, or a hike's of it. */
-export const linkTo = (url: string, trip: string, hike?: string) => `${url}/trips/${trip}${hike ? `/plan?hike=${hike}` : ""}`;
+/** What to show of a trip: one of its hikes or polls, or the whole of it with neither. */
+export type Part = { hike?: string; poll?: string };
+
+/** Where a trip's page is in kipitogether, or its part's. */
+export const linkTo = (url: string, trip: string, { hike, poll }: Part = {}) => `${url}/trips/${trip}${hike ? `/plan?hike=${hike}` : poll ? `/polls/${poll}` : ""}`;
 
 /** A link to a trip in a message: its page's address, and whether the message is nothing else. */
-export type TripLink = { href: string; trip: string; hike?: string; alone: boolean };
+export type TripLink = Part & { href: string; trip: string; alone: boolean };
 
 /** The first link of body to a trip of the kipitogether at url. */
 export function tripLink(body: string, url: string | undefined): TripLink | undefined {
@@ -46,10 +83,16 @@ export function tripLink(body: string, url: string | undefined): TripLink | unde
   const link = first(nodes, start);
   if (!link) return undefined;
   const at = new URL(link.href);
-  const [id, page] = link.href.slice(start.length).split(/[?#]/)[0].split("/");
+  const [id, page, of] = link.href.slice(start.length).split(/[?#]/)[0].split("/");
   if (!id) return undefined;
   const said = nodes.filter((n) => n.t !== "text" || n.v.trim());
-  return { href: link.href, trip: decodeURIComponent(id), hike: (page === "plan" && at.searchParams.get("hike")) || undefined, alone: said.length === 1 && said[0] === link };
+  return {
+    href: link.href,
+    trip: decodeURIComponent(id),
+    hike: (page === "plan" && at.searchParams.get("hike")) || undefined,
+    poll: (page === "polls" && of && decodeURIComponent(of)) || undefined,
+    alone: said.length === 1 && said[0] === link,
+  };
 }
 
 function first(nodes: Node[], start: string): Extract<Node, { t: "link" }> | undefined {

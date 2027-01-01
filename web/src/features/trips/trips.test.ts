@@ -8,7 +8,9 @@ describe("tripLink", () => {
   it("finds a trip, wherever it is in the message", () => {
     expect(tripLink(`The plan: ${linkTo(url, "t1")}`, url)).toEqual({ href: `${url}/trips/t1`, trip: "t1", hike: undefined, alone: false });
     expect(tripLink(`**see [this](${url}/trips/t1/to-dos)**`, url)).toMatchObject({ trip: "t1", alone: false });
-    expect(tripLink(`[A hike](${linkTo(url, "t1", "e1")}) `, url)).toMatchObject({ trip: "t1", hike: "e1", alone: true });
+    expect(tripLink(`[A hike](${linkTo(url, "t1", { hike: "e1" })}) `, url)).toMatchObject({ trip: "t1", hike: "e1", alone: true });
+    expect(tripLink(`[A poll](${linkTo(url, "t1", { poll: "p1" })})`, url)).toMatchObject({ trip: "t1", hike: undefined, poll: "p1", alone: true });
+    expect(tripLink(`${url}/trips/t1/polls`, url)?.poll).toBeUndefined();
   });
   it("leaves the rest alone", () => {
     for (const body of ["Hello", "https://trips.example/trips/t1", `${url}/trips/`, `\`${url}/trips/t1\``, `https://evil.example/?${url}/trips/t1`, `${url}.evil.example/trips/t1`])
