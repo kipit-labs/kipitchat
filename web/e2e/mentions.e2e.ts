@@ -112,6 +112,7 @@ test("closing the suggestions keeps the reply", async ({ page, account: _, bo })
   const { id, general } = await orchard(page, bo);
   await say(page, general, "Plums are ripe");
   await page.goto(`/c/${id}/${general}`);
+  await expect(message(page, "Plums are ripe")).toBeVisible(); // what ArrowUp edits
   await composer(page).focus();
   await page.keyboard.press("ArrowUp");
   await expect(page.getByText("Editing your message")).toBeVisible();
