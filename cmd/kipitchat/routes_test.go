@@ -143,11 +143,13 @@ var ownRoutes = map[string]access{
 	"PUT /api/directs/{user}": member,
 	"GET /api/directs/voice":  member,
 	// GIFs: the provider's, through the server, for the signed-in (journey_gifs_test.go).
-	"GET /api/trips":                   member,
-	"GET /api/trips/{trip}":            member,
-	"GET /api/trips/{trip}/hikes/{id}": member,
-	"GET /api/gifs":                    member,
-	"GET /api/gifs/{slug}/{file}":      member,
+	"GET /api/trips":                           member,
+	"GET /api/trips/{trip}":                    member,
+	"GET /api/trips/{trip}/hikes/{id}":         member,
+	"GET /api/trips/{trip}/polls/{id}":         member,
+	"PUT /api/trips/{trip}/polls/{id}/answers": member,
+	"GET /api/gifs":                            member,
+	"GET /api/gifs/{slug}/{file}":              member,
 }
 
 func path(pattern string) string {

@@ -21,7 +21,9 @@ import (
 type fakeTogether struct {
 	*httptest.Server
 	status int
-	pass   struct {
+	// answered is the body of the last answers to its poll p1.
+	answered string
+	pass     struct {
 		Aud, Sub string
 		Write    bool
 	}
@@ -50,9 +52,16 @@ func newTogether(t *testing.T) *fakeTogether {
 			_, _ = io.WriteString(w, `[{`+trip+`}]`)
 		case path == "/t1" && mine:
 			_, _ = io.WriteString(w, `{`+trip+`,"members":[{"name":"Ana","avatarId":"sub-ana"},{"name":"Zed","avatarId":"sub-zed"}],
-				"next":{"title":"Train","date":"2099-06-11","starts":"07:42"},"hikes":[{`+hike+`}]}`)
+				"next":{"title":"Train","date":"2099-06-11","starts":"07:42"},"hikes":[{`+hike+`}],"polls":[{"id":"p1","question":"When?"}]}`)
 		case path == "/t1/hikes/e1" && mine:
 			_, _ = io.WriteString(w, `{`+hike+`,"trip":{`+trip+`},"outline":[[[5.5,44.8],[5.51,44.81]]]}`)
+		case path == "/t1/polls/p1" && mine:
+			_, _ = io.WriteString(w, `{"id":"p1","question":"When?","trip":{`+trip+`},"dates":true,"closed":false,"chosen":"","waiting":["Zed"],
+				"options":[{"id":"o1","starts":"2099-06-11","ends":"2099-06-13","yes":3,"maybe":1,"no":0,"mine":"maybe"}]}`)
+		case path == "/t1/polls/p1/answers" && mine && r.Method == "PUT" && f.pass.Write:
+			raw, _ := io.ReadAll(r.Body)
+			f.answered = string(raw)
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -121,6 +130,68 @@ func TestJourneyTrips(t *testing.T) {
 	want(t, "no session", before.do("GET", "/api/trips", nil, nil), http.StatusConflict, "kipitid_session_over")
 }
 
+// Ana answers a poll here; what kipitogether says of it is passed on.
+func TestJourneyPolls(t *testing.T) {
+	w, together := connected(t), newTogether(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL, Write: true})
+	w.signIn("sub-ana", "Ana")
+	w.signIn("sub-bo", "Bo")
+	ana, bo := w.from("sub-ana"), w.from("sub-bo")
+	const poll = "/api/trips/t1/polls/p1"
+	yes := map[string]string{"o1": "yes"}
+
+	var trip domain.Trip
+	want(t, "trip", ana.do("GET", "/api/trips/t1", nil, &trip), http.StatusOK)
+	if len(trip.Polls) != 1 || trip.Polls[0].Question != "When?" {
+		t.Errorf("polls %+v", trip.Polls)
+	}
+	var p domain.Poll
+	want(t, "poll", ana.do("GET", poll, nil, &p), http.StatusOK)
+	if p.Question != "When?" || p.Trip.Name != "Vercors" || !p.Dates || !p.CanAnswer || len(p.Waiting) != 1 || len(p.Options) != 1 ||
+		p.Options[0] != (domain.PollOption{ID: "o1", Starts: "2099-06-11", Ends: "2099-06-13", Yes: 3, Maybe: 1, Mine: "maybe"}) {
+		t.Errorf("poll %+v", p)
+	}
+	if together.pass.Write {
+		t.Error("read with a pass to write")
+	}
+	want(t, "answer", ana.do("PUT", poll+"/answers", yes, nil), http.StatusNoContent)
+	if together.answered != `{"o1":"yes"}` || together.pass.Sub != "sub-ana" {
+		t.Errorf("answered %s as %+v", together.answered, together.pass)
+	}
+	want(t, "no answers", ana.do("PUT", poll+"/answers", nil, nil), http.StatusBadRequest)
+	want(t, "none", ana.do("PUT", poll+"/answers", map[string]string{}, nil), http.StatusBadRequest)
+	want(t, "bo's", bo.do("GET", poll, nil, nil), http.StatusNotFound, "not_found")
+	want(t, "bo's answer", bo.do("PUT", poll+"/answers", yes, nil), http.StatusNotFound, "not_found")
+	for status, as := range map[int]struct {
+		status int
+		code   string
+	}{
+		http.StatusConflict:   {http.StatusConflict, "poll_closed"},
+		http.StatusBadRequest: {http.StatusBadRequest, "invalid"},
+		http.StatusBadGateway: {http.StatusServiceUnavailable, "trips_unavailable"},
+	} {
+		together.status = status
+		want(t, as.code, ana.do("PUT", poll+"/answers", yes, nil), as.status, as.code)
+	}
+}
+
+// An admin lets kipitchat only see the trips: a poll shows, to answer over there.
+func TestJourneyPollsToSee(t *testing.T) {
+	w, together := connected(t), newTogether(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL})
+	w.signIn("sub-ana", "Ana")
+	ana := w.from("sub-ana")
+	p := domain.Poll{CanAnswer: true}
+	want(t, "poll", ana.do("GET", "/api/trips/t1/polls/p1", nil, &p), http.StatusOK)
+	if p.CanAnswer {
+		t.Error("says it can be answered here")
+	}
+	want(t, "answer", ana.do("PUT", "/api/trips/t1/polls/p1/answers", map[string]string{"o1": "yes"}, nil), http.StatusForbidden, "trips_read_only")
+	if together.answered != "" {
+		t.Errorf("answered %s", together.answered)
+	}
+}
+
 // Nothing to show: an admin let kipitchat call no kipitogether, or there is no kipitid.
 func TestJourneyNoTrips(t *testing.T) {
 	w := connected(t)
@@ -134,5 +205,7 @@ func TestJourneyNoTrips(t *testing.T) {
 		}
 		want(t, what, c.do("GET", "/api/trips/t1", nil, nil), http.StatusNotFound, "not_found")
 		want(t, what, c.do("GET", "/api/trips/t1/hikes/e1", nil, nil), http.StatusNotFound, "not_found")
+		want(t, what, c.do("GET", "/api/trips/t1/polls/p1", nil, nil), http.StatusNotFound, "not_found")
+		want(t, what, c.do("PUT", "/api/trips/t1/polls/p1/answers", map[string]string{"o1": "yes"}, nil), http.StatusNotFound, "not_found")
 	}
 }

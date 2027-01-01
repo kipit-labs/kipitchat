@@ -10,6 +10,10 @@ var (
 	ErrSignInAgain = Coded(ErrConflict, "kipitid_session_over", "sign in with kipitid again to see your trips here")
 	// ErrTripsAway is kipitogether not answering.
 	ErrTripsAway = Coded(ErrUnavailable, "trips_unavailable", "kipitogether isn't answering: try again shortly")
+	// ErrPollClosed is an answer to a poll that takes none any more.
+	ErrPollClosed = Coded(ErrConflict, "poll_closed", "this poll is closed")
+	// ErrTripsReadOnly is an admin letting this app see the trips, and change nothing of them.
+	ErrTripsReadOnly = Coded(ErrForbidden, "trips_read_only", "answer in kipitogether: this app may only see the trips")
 )
 
 // Asker is who kipitogether is asked as: a person here, and the kipitid session they signed in from ("" for none).
@@ -35,6 +39,8 @@ type Trip struct {
 	Members []TripMember `json:"members"`
 	Next    *TripNext    `json:"next"`
 	Hikes   []HikeName   `json:"hikes"`
+	// Polls are those still open.
+	Polls []PollName `json:"polls"`
 }
 
 // TripMember is someone in a trip: ID and Picture are "" for one with no account here.
@@ -68,10 +74,46 @@ type Hike struct {
 	Outline [][][2]float64 `json:"outline"`
 }
 
+// PollName is a poll of a trip in a list.
+type PollName struct {
+	ID       string `json:"id"`
+	Question string `json:"question"`
+}
+
+// Poll is a poll of a trip, as the person asking sees it. With Dates its options are days; without, its only option is
+// the question, answered yes or no.
+type Poll struct {
+	PollName
+	Trip    TripName     `json:"trip"`
+	Dates   bool         `json:"dates"`
+	Options []PollOption `json:"options"`
+	Closed  bool         `json:"closed"`
+	// Chosen is the option picked when it was closed, "" for none.
+	Chosen string `json:"chosen"`
+	// Waiting are the names of the others who haven't answered it all.
+	Waiting []string `json:"waiting"`
+	// CanAnswer is whether an admin lets this app send answers.
+	CanAnswer bool `json:"can_answer"`
+}
+
+// PollOption is one of a poll's: how many said what, and Mine, the person's own answer, "" for none yet.
+type PollOption struct {
+	ID     string `json:"id"`
+	Starts string `json:"starts"`
+	Ends   string `json:"ends"`
+	Yes    int    `json:"yes"`
+	Maybe  int    `json:"maybe"`
+	No     int    `json:"no"`
+	Mine   string `json:"mine"`
+}
+
 // TripsApp is kipitogether, asked as a person: a trip they aren't in is ErrNotFound.
 type TripsApp interface {
 	// Trips is nil when there is no kipitogether here, or none they may use.
 	Trips(ctx context.Context, as Asker) (*Trips, error)
 	Trip(ctx context.Context, as Asker, id string) (Trip, error)
 	Hike(ctx context.Context, as Asker, trip, id string) (Hike, error)
+	Poll(ctx context.Context, as Asker, trip, id string) (Poll, error)
+	// AnswerPoll gives the person's answers to the options named: "yes", "no", or "maybe" for dates.
+	AnswerPoll(ctx context.Context, as Asker, trip, id string, answers map[string]string) error
 }

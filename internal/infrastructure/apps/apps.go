@@ -3,6 +3,7 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,14 +63,14 @@ func New(c *client.Client, people People, log *slog.Logger) *Apps {
 
 func (a *Apps) Trips(ctx context.Context, as domain.Asker) (*domain.Trips, error) {
 	out := domain.Trips{Trips: []domain.TripName{}}
-	at, err := a.ask(ctx, as, "/trips", &out.Trips)
+	app, err := a.ask(ctx, as, "/trips", nil, &out.Trips)
 	if errors.Is(err, errNone) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	out.URL = at
+	out.URL = app.URL
 	return &out, nil
 }
 
@@ -93,13 +94,17 @@ func (a *Apps) Trip(ctx context.Context, as domain.Asker, id string) (domain.Tri
 			Name     string `json:"name"`
 			AvatarID string `json:"avatarId"`
 		} `json:"members"`
-		Next  *domain.TripNext `json:"next"`
-		Hikes []hikeName       `json:"hikes"`
+		Next  *domain.TripNext  `json:"next"`
+		Hikes []hikeName        `json:"hikes"`
+		Polls []domain.PollName `json:"polls"`
 	}
-	if _, err := a.ask(ctx, as, "/trips/"+url.PathEscape(id), &t); err != nil {
+	if _, err := a.ask(ctx, as, "/trips/"+url.PathEscape(id), nil, &t); err != nil {
 		return domain.Trip{}, found(err)
 	}
-	out := domain.Trip{TripName: t.TripName, Members: []domain.TripMember{}, Next: t.Next, Hikes: []domain.HikeName{}}
+	out := domain.Trip{TripName: t.TripName, Members: []domain.TripMember{}, Next: t.Next, Hikes: []domain.HikeName{}, Polls: t.Polls}
+	if out.Polls == nil { // a kipitogether older than them
+		out.Polls = []domain.PollName{}
+	}
 	for _, m := range t.Members {
 		member := domain.TripMember{Name: m.Name, AvatarID: m.AvatarID}
 		u, err := a.people.User(ctx, m.AvatarID)
@@ -123,10 +128,29 @@ func (a *Apps) Hike(ctx context.Context, as domain.Asker, trip, id string) (doma
 		Trip    domain.TripName `json:"trip"`
 		Outline [][][2]float64  `json:"outline"`
 	}
-	if _, err := a.ask(ctx, as, "/trips/"+url.PathEscape(trip)+"/hikes/"+url.PathEscape(id), &h); err != nil {
+	if _, err := a.ask(ctx, as, "/trips/"+url.PathEscape(trip)+"/hikes/"+url.PathEscape(id), nil, &h); err != nil {
 		return domain.Hike{}, found(err)
 	}
 	return domain.Hike{HikeName: h.here(), Trip: h.Trip, Outline: h.Outline}, nil
+}
+
+func pollPath(trip, id string) string {
+	return "/trips/" + url.PathEscape(trip) + "/polls/" + url.PathEscape(id)
+}
+
+func (a *Apps) Poll(ctx context.Context, as domain.Asker, trip, id string) (domain.Poll, error) {
+	var p domain.Poll // kipitogether writes one as here
+	app, err := a.ask(ctx, as, pollPath(trip, id), nil, &p)
+	if err != nil {
+		return domain.Poll{}, found(err)
+	}
+	p.CanAnswer = app.Write
+	return p, nil
+}
+
+func (a *Apps) AnswerPoll(ctx context.Context, as domain.Asker, trip, id string, answers map[string]string) error {
+	_, err := a.ask(ctx, as, pollPath(trip, id)+"/answers", answers, nil)
+	return found(err)
 }
 
 // found is err for one trip: none to ask about is none at all.
@@ -137,41 +161,54 @@ func found(err error) error {
 	return err
 }
 
-// ask reads what kipitogether answers someone at path, and says its address.
-func (a *Apps) ask(ctx context.Context, as domain.Asker, path string, out any) (string, error) {
-	at, err := a.askIt(ctx, as, path, out)
+// ask reads what kipitogether answers someone at path into out, or puts answers there, and says which app it is.
+func (a *Apps) ask(ctx context.Context, as domain.Asker, path string, answers map[string]string, out any) (client.CallableApp, error) {
+	app, err := a.askIt(ctx, as, path, answers, out)
 	if errors.Is(err, domain.ErrTripsAway) {
 		a.log.Warn("kipitogether isn't answering", "err", err)
 	}
-	return at, err
+	return app, err
 }
 
-func (a *Apps) askIt(ctx context.Context, as domain.Asker, path string, out any) (string, error) {
+func (a *Apps) askIt(ctx context.Context, as domain.Asker, path string, answers map[string]string, out any) (client.CallableApp, error) {
 	ctx, cancel := context.WithTimeout(ctx, askFor)
 	defer cancel()
+	none, write := client.CallableApp{}, answers != nil
 	app, err := a.find(ctx)
 	if err != nil {
-		return "", err
+		return none, err
 	}
-	token, err := a.pass(ctx, app, as)
+	if write && !app.Write {
+		return none, domain.ErrTripsReadOnly
+	}
+	token, err := a.pass(ctx, app, as, write)
 	if err != nil {
-		return "", err
+		return none, err
 	}
-	status, err := a.get(ctx, app.URL+"/api/world/v1"+path, token, out)
+	var status int
+	if at := app.URL + "/api/world/v1" + path; write {
+		status, err = a.put(ctx, at, token, answers)
+	} else {
+		status, err = a.get(ctx, at, token, out)
+	}
 	switch {
 	case err != nil:
-		return "", away("no answer", err)
+		return none, away("no answer", err)
 	case status >= 500:
-		return "", fmt.Errorf("%w: status %d", domain.ErrTripsAway, status)
-	case status == http.StatusOK:
-		return app.URL, nil
+		return none, fmt.Errorf("%w: status %d", domain.ErrTripsAway, status)
+	case status == http.StatusOK, status == http.StatusNoContent:
+		return app, nil
+	case write && status == http.StatusConflict:
+		return none, domain.ErrPollClosed
+	case write && status == http.StatusBadRequest:
+		return none, fmt.Errorf("%w: not an answer to this poll", domain.ErrInvalid)
 	case status != http.StatusNotFound && status != http.StatusUnauthorized: // not in it, or never there yet
 		a.log.Warn("kipitogether refused a pass", "status", status)
 	}
-	return "", errNone
+	return none, errNone
 }
 
-func (a *Apps) pass(ctx context.Context, app client.CallableApp, as domain.Asker) (string, error) {
+func (a *Apps) pass(ctx context.Context, app client.CallableApp, as domain.Asker, write bool) (string, error) {
 	subject, err := a.people.Subject(ctx, as.User)
 	if domain.IsKind(err, domain.ErrNotFound) { // an account made here: it has no trips
 		return "", errNone
@@ -182,7 +219,7 @@ func (a *Apps) pass(ctx context.Context, app client.CallableApp, as domain.Asker
 	if as.SID == "" {
 		return "", domain.ErrSignInAgain
 	}
-	p, err := a.client.Pass(ctx, client.PassRequest{Subject: subject, SID: as.SID, App: app.ID})
+	p, err := a.client.Pass(ctx, client.PassRequest{Subject: subject, SID: as.SID, App: app.ID, Write: write})
 	var refused *client.APIError
 	switch {
 	case err == nil:
@@ -263,6 +300,24 @@ func (a *Apps) get(ctx context.Context, at, token string, out any) (int, error) 
 	if err != nil {
 		return 0, err
 	}
+	return a.send(r, token, out)
+}
+
+// put sends in to a URL, and says its status.
+func (a *Apps) put(ctx context.Context, at, token string, in any) (int, error) {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return 0, err
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPut, at, bytes.NewReader(raw))
+	if err != nil {
+		return 0, err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	return a.send(r, token, nil)
+}
+
+func (a *Apps) send(r *http.Request, token string, out any) (int, error) {
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -271,7 +326,7 @@ func (a *Apps) get(ctx context.Context, at, token string, out any) (int, error) 
 		return 0, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode != http.StatusOK || out == nil {
 		return res.StatusCode, nil
 	}
 	return res.StatusCode, json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(out)

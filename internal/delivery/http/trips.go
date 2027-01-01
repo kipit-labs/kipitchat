@@ -37,4 +37,27 @@ func (a *API) mountTrips(mux *http.ServeMux, app domain.TripsApp) {
 		out, err := app.Hike(r.Context(), asker(r), r.PathValue("trip"), r.PathValue("id"))
 		a.reply(w, http.StatusOK, out, err)
 	})
+	mux.HandleFunc("GET /api/trips/{trip}/polls/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if app == nil {
+			a.fail(w, domain.ErrNotFound)
+			return
+		}
+		out, err := app.Poll(r.Context(), asker(r), r.PathValue("trip"), r.PathValue("id"))
+		a.reply(w, http.StatusOK, out, err)
+	})
+	mux.HandleFunc("PUT /api/trips/{trip}/polls/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
+		if app == nil {
+			a.fail(w, domain.ErrNotFound)
+			return
+		}
+		var in map[string]string
+		if !a.decode(w, r, &in) {
+			return
+		}
+		if len(in) == 0 { // null too
+			a.fail(w, domain.ErrInvalid)
+			return
+		}
+		a.reply(w, http.StatusNoContent, nil, app.AnswerPoll(r.Context(), asker(r), r.PathValue("trip"), r.PathValue("id"), in))
+	})
 }

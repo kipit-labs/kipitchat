@@ -304,13 +304,16 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
 
 ### Trips of kipitogether
 
-- A link to a trip, or to a hike of its plan (`/trips/{id}/plan?hike={event}`), shows as a card under the message. The +
+- A link to a trip, to a hike of its plan (`/trips/{id}/plan?hike={event}`) or to a poll (`/trips/{id}/polls/{poll}`), shows as a card under the message. The +
   menu sends one: a message that is that link and nothing else, shown as its card alone.
 - **A card is asked for as its reader** (`infrastructure/apps`, kipitogether's `/api/world/v1/trips`, with a kipitid pass), and
   never kept in the message nor sent by the socket, unlike a link preview: a channel has people who aren't in the trip.
   They get a 404, and "A private trip". The link's text says "A trip", not its name, so a push or a quote doesn't either.
 - The link must start with the address kipitid gives for kipitogether. The server never opens the link itself.
 - A plan that changed shows once the message is looked at again, a minute later at the earliest: nothing is pushed.
+- **A poll is answered in its card**, with a pass to write asked only then. The answer shows at once, and the counts of an
+  open poll are asked again every 30 seconds while its page is looked at. Who said what, asking and closing stay in
+  kipitogether. When kipitid lets kipitchat only see, the card has no buttons and says to open it.
 - Without kipitogether, or an account there, a link is a link.
 
 ### Shared screens (decided with #70)
