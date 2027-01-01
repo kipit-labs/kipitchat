@@ -16,7 +16,7 @@ import (
 // uploadFor is how long a photo may take to go through, on a phone's connection.
 const uploadFor = 10 * time.Minute
 
-// AddPhoto sends the photo on to kipitdocs as it comes, never held whole here. kipitogether says which space the trip is.
+// AddPhoto sends the photo on to kipitdocs as it comes, never held whole here. kipitrip says which space the trip is.
 func (a *Apps) AddPhoto(ctx context.Context, as domain.Asker, trip string, photo io.Reader) error {
 	var ts []listed
 	if _, err := a.ask(ctx, as, "/trips", nil, &ts); err != nil {

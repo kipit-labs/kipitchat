@@ -9,7 +9,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/usecase/messages"
 )
 
-// mountTrips serves the trips of kipitogether the person is in, for the composer to pick from and for the cards under
+// mountTrips serves the trips of kipitrip the person is in, for the composer to pick from and for the cards under
 // the links to them. Each reader asks for their own: a link to a trip they aren't in is a 404.
 func (a *API) mountTrips(mux *http.ServeMux, app domain.TripsApp) {
 	asker := func(r *http.Request) domain.Asker {

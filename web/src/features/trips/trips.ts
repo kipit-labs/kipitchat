@@ -4,11 +4,11 @@ import { request } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
 import { parse, type Node } from "@/lib/markdown";
 
-/** A trip of kipitogether in a list; starts and ends are its first and last day, both "" without dates. */
+/** A trip of kipitrip in a list; starts and ends are its first and last day, both "" without dates. */
 export type TripName = { id: string; name: string; starts: string; ends: string };
 /** One of the reader's trips; album is whether they may put photos in its album from here. */
 export type ListedTrip = TripName & { album: boolean };
-/** The reader's trips; url is kipitogether's address, which the links to one start with. */
+/** The reader's trips; url is kipitrip's address, which the links to one start with. */
 export type Trips = { url: string; trips: ListedTrip[] };
 /** A hike of a trip's plan; date is "" for an idea. */
 export type HikeName = { id: string; name: string; date: string; distance_m: number; gain_m: number };
@@ -62,7 +62,7 @@ export function useAnswer(id: string, of: string, failed: string) {
   });
 }
 
-/** The reader's trips, null without a kipitogether they may use. Only asked connected to kipitid. */
+/** The reader's trips, null without a kipitrip they may use. Only asked connected to kipitid. */
 export function useTrips() {
   const on = !!useQuery(authQuery).data?.account;
   return useQuery({ queryKey: ["trips"], queryFn: ({ signal }) => request<Trips | null>("/trips", { signal }), staleTime: 5 * 60_000, enabled: on });
@@ -71,13 +71,13 @@ export function useTrips() {
 /** What to show of a trip: one of its hikes or polls, or the whole of it with neither. */
 export type Part = { hike?: string; poll?: string };
 
-/** Where a trip's page is in kipitogether, or its part's. */
+/** Where a trip's page is in kipitrip, or its part's. */
 export const linkTo = (url: string, trip: string, { hike, poll }: Part = {}) => `${url}/trips/${trip}${hike ? `/plan?hike=${hike}` : poll ? `/polls/${poll}` : ""}`;
 
 /** A link to a trip in a message: its page's address, and whether the message is nothing else. */
 export type TripLink = Part & { href: string; trip: string; alone: boolean };
 
-/** The first link of body to a trip of the kipitogether at url. */
+/** The first link of body to a trip of the kipitrip at url. */
 export function tripLink(body: string, url: string | undefined): TripLink | undefined {
   const start = `${url}/trips/`;
   if (!url || !body.includes(start)) return undefined; // nearly every message

@@ -85,7 +85,7 @@ export function MessageItem({
   /** The names mentions are read by, and yours, in lower case: none in a private conversation. */
   names: Set<string>;
   myName: string;
-  /** Kipitogether's address, when the reader has one: a link to a trip there shows its card. */
+  /** Kipitrip's address, when the reader has one: a link to a trip there shows its card. */
   trips?: string;
   actions: Actions;
 }) {

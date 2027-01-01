@@ -1,4 +1,4 @@
-// Package apps asks kipitogether, and kipitdocs for the photos of its trips, server to server, as a person: with a pass
+// Package apps asks kipitrip, and kipitdocs for the photos of its trips, server to server, as a person: with a pass
 // kipitid signs for them and that app (client.Pass), on its /api/world/v1 routes.
 package apps
 
@@ -23,7 +23,9 @@ import (
 )
 
 const (
-	together, docs = "kipitogether", "kipitdocs"
+	kipitrip, docs = "kipitrip", "kipitdocs"
+	// before is what kipitrip says it is up to 0.12.
+	before = "kipitogether"
 	// askFor is how long it has to answer, and tellFor how long an app has to say which it is: one down doesn't take the
 	// others with it.
 	askFor  = 3 * time.Second
@@ -34,7 +36,7 @@ const (
 	maxBody = 1 << 20
 )
 
-// errNone is nothing to show: no kipitogether here, or none the person may use.
+// errNone is nothing to show: no kipitrip here, or none the person may use.
 var errNone = errors.New("no such app for them")
 
 // People tells kipitid's people from those here; ErrNotFound for one without the other.
@@ -64,7 +66,7 @@ func New(c *client.Client, people People, log *slog.Logger) *Apps {
 	return &Apps{client: c, people: people, log: log, http: h, names: map[string]string{}}
 }
 
-// listed is a trip as kipitogether lists it: Space is its id at kipitid, "" for one only kipitogether knows.
+// listed is a trip as kipitrip lists it: Space is its id at kipitid, "" for one only kipitrip knows.
 type listed struct {
 	domain.TripName
 	Space   string `json:"space"`
@@ -92,7 +94,7 @@ func (a *Apps) Trips(ctx context.Context, as domain.Asker) (*domain.Trips, error
 	return &out, nil
 }
 
-// hikeName is a hike as kipitogether writes it.
+// hikeName is a hike as kipitrip writes it.
 type hikeName struct {
 	ID             string  `json:"id"`
 	Name           string  `json:"name"`
@@ -120,7 +122,7 @@ func (a *Apps) Trip(ctx context.Context, as domain.Asker, id string) (domain.Tri
 		return domain.Trip{}, found(err)
 	}
 	out := domain.Trip{TripName: t.TripName, Members: []domain.TripMember{}, Next: t.Next, Hikes: []domain.HikeName{}, Polls: t.Polls}
-	if out.Polls == nil { // a kipitogether older than them
+	if out.Polls == nil { // a kipitrip older than them
 		out.Polls = []domain.PollName{}
 	}
 	for _, m := range t.Members {
@@ -157,7 +159,7 @@ func pollPath(trip, id string) string {
 }
 
 func (a *Apps) Poll(ctx context.Context, as domain.Asker, trip, id string) (domain.Poll, error) {
-	var p domain.Poll // kipitogether writes one as here
+	var p domain.Poll // kipitrip writes one as here
 	app, err := a.ask(ctx, as, pollPath(trip, id), nil, &p)
 	if err != nil {
 		return domain.Poll{}, found(err)
@@ -179,11 +181,11 @@ func found(err error) error {
 	return err
 }
 
-// ask reads what kipitogether answers someone at path into out, or puts answers there, and says which app it is.
+// ask reads what kipitrip answers someone at path into out, or puts answers there, and says which app it is.
 func (a *Apps) ask(ctx context.Context, as domain.Asker, path string, answers map[string]string, out any) (client.CallableApp, error) {
 	app, err := a.askIt(ctx, as, path, answers, out)
 	if errors.Is(err, domain.ErrTripsAway) {
-		a.log.Warn("kipitogether isn't answering", "err", err)
+		a.log.Warn("kipitrip isn't answering", "err", err)
 	}
 	return app, err
 }
@@ -192,7 +194,7 @@ func (a *Apps) askIt(ctx context.Context, as domain.Asker, path string, answers 
 	ctx, cancel := context.WithTimeout(ctx, askFor)
 	defer cancel()
 	none, write := client.CallableApp{}, answers != nil
-	app, err := a.find(ctx, together)
+	app, err := a.find(ctx, kipitrip)
 	if err != nil {
 		return none, err
 	}
@@ -221,7 +223,7 @@ func (a *Apps) askIt(ctx context.Context, as domain.Asker, path string, answers 
 	case write && status == http.StatusBadRequest:
 		return none, fmt.Errorf("%w: not an answer to this poll", domain.ErrInvalid)
 	case status != http.StatusNotFound && status != http.StatusUnauthorized: // not in it, or never there yet
-		a.log.Warn("kipitogether refused a pass", "status", status)
+		a.log.Warn("kipitrip refused a pass", "status", status)
 	}
 	return none, errNone
 }
@@ -306,6 +308,9 @@ func (a *Apps) callable(ctx context.Context) ([]client.CallableApp, error) {
 			}
 			a.mu.Lock()
 			defer a.mu.Unlock()
+			if said.App == before {
+				said.App = kipitrip
+			}
 			a.names[app.URL] = said.App
 		})
 	}
