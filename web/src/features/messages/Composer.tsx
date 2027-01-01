@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, ImagePlus, Paperclip, SendHorizontal, X } from "lucide-react";
+import { FileText, SendHorizontal, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -13,9 +13,9 @@ import { authQuery } from "@/lib/auth";
 import { parse, plain } from "@/lib/markdown";
 import { useOnline } from "@/lib/online";
 
+import { AddMenu } from "./AddMenu";
 import { addMessage, MAX_BODY, messagesApi, messagesKey, nonce, updateMessage, type Message, type Pages } from "./api";
 import { failed, sending, sent, useDraft, write } from "./drafts";
-import { GifPicker } from "./GifPicker";
 import { useSocket } from "./live";
 import { MentionList } from "./MentionList";
 import type { Mentionable } from "./mentions";
@@ -30,7 +30,8 @@ const thresholds = [200, 100, 50, 20, 10, 0];
 /**
  * Where a message is written: Enter sends (a new line with Shift, and always on phones, which have the send button),
  * ↑ in an empty composer edits your last message, Escape stops replying or editing. Replying and editing show above
- * it, with the start of the message and a way to stop. The GIF button, when the server has GIFs, sends one at once, replying if replying.
+ * it, with the start of the message and a way to stop. The + button (AddMenu) has what goes with a message: a GIF or a
+ * trip is sent at once, replying if replying.
  * An @ suggests people (useMentions).
  * A picture or, when the server takes them, a file, picked, pasted or dropped anywhere on the page, shows above it
  * until sent, with the text or alone.
@@ -121,12 +122,12 @@ export function Composer({
       if (input.current?.value === saved.text) onDone(); // else more was typed since
     },
   });
-  // A GIF goes on its own, leaving the draft as it is.
+  // A GIF or a link to a trip goes on its own, leaving the draft as it is.
   const { gifs, max_file: maxFile } = useQuery(authQuery).data ?? {};
-  const sendGif = useMutation({
-    mutationFn: (g: { slug: string; reply_to?: string }) => messagesApi.send(channel, { nonce: nonce(), body: "", gif: g.slug, reply_to: g.reply_to }),
+  const sendNow = useMutation({
+    mutationFn: (m: { body: string; gif?: string; reply_to?: string }) => messagesApi.send(channel, { nonce: nonce(), ...m }),
     retry,
-    meta: { error: t("gifs.sendFailed") },
+    meta: { error: t("messages.sendFailed") },
     onSuccess: (m, { reply_to }) => {
       qc.setQueryData<Pages>(messagesKey(channel), (d) => addMessage(d, m));
       arrived(reply_to);
@@ -134,7 +135,7 @@ export function Composer({
     },
   });
   const busy = editing ? edit.isPending : !!draft.sending;
-  const waits = !useOnline() && (busy || sendGif.isPending);
+  const waits = !useOnline() && (busy || sendNow.isPending);
   // Counted in characters (code points), as the server does, not UTF-16 units.
   const left = MAX_BODY - [...text].length;
   const empty = !text.trim() && !(editing ? editing.picture || editing.file : attached);
@@ -240,6 +241,37 @@ export function Composer({
         {waits && <span className="block pb-1">{t("messages.waits")}</span>}
       </p>
       <div className="flex items-end gap-1 lg:gap-2">
+        {!editing && (
+          <>
+            {/* Only these types, so an iPhone gives its photos (HEIC) as JPEG. */}
+            <input
+              ref={pictures}
+              type="file"
+              accept={TYPES.join()}
+              hidden
+              onChange={(e) => {
+                void choose(e.target.files?.[0]);
+                e.target.value = ""; // the same file again is another choice
+              }}
+            />
+            <input
+              ref={files}
+              type="file"
+              hidden
+              onChange={(e) => {
+                chooseFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <AddMenu
+              disabled={busy || sendNow.isPending}
+              onPicture={() => pictures.current?.click()}
+              onFile={maxFile ? () => files.current?.click() : undefined}
+              onGif={gifs ? (g) => sendNow.mutate({ body: "", gif: g.slug, reply_to: reply?.id }) : undefined}
+              onTrip={(body) => sendNow.mutate({ body, reply_to: reply?.id })}
+            />
+          </>
+        )}
         <Textarea
           ref={input}
           rows={1}
@@ -262,41 +294,6 @@ export function Composer({
             }
           }}
         />
-        {!editing && (
-          <>
-            {/* Only these types, so an iPhone gives its photos (HEIC) as JPEG. */}
-            <input
-              ref={pictures}
-              type="file"
-              accept={TYPES.join()}
-              hidden
-              onChange={(e) => {
-                void choose(e.target.files?.[0]);
-                e.target.value = ""; // the same file again is another choice
-              }}
-            />
-            <Button type="button" size="icon-lg" variant="ghost" aria-label={t("pictures.add")} disabled={busy} onClick={() => pictures.current?.click()}>
-              <ImagePlus />
-            </Button>
-            {!!maxFile && (
-              <>
-                <input
-                  ref={files}
-                  type="file"
-                  hidden
-                  onChange={(e) => {
-                    chooseFile(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-                <Button type="button" size="icon-lg" variant="ghost" aria-label={t("files.add")} disabled={busy} onClick={() => files.current?.click()}>
-                  <Paperclip />
-                </Button>
-              </>
-            )}
-          </>
-        )}
-        {gifs && !editing && <GifPicker onPick={(g) => sendGif.mutate({ slug: g.slug, reply_to: reply?.id })} disabled={sendGif.isPending} />}
         <Button
           type="submit"
           size="icon-lg"

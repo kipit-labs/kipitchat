@@ -20,6 +20,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { focusHeading } from "@kipit-labs/kipitidy/page-focus";
 import { Spinner } from "@kipit-labs/kipitidy/spinner";
 
+import { useTrips } from "@/features/trips/trips";
 import { CallContext } from "@/features/voice/useCall";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
@@ -95,6 +96,7 @@ export function TextChannel({
   const blockedIds = useBlocked();
   const names = useMemo(() => handles(people), [people]);
   const others = useMemo(() => people.filter((p) => p.user_id !== me), [people, me]);
+  const trips = useTrips().data?.url;
   const mine = handle(people.find((p) => p.user_id === me)?.name ?? "").toLowerCase();
   // Folded in a community; a private conversation stays as it was.
   const blocked = (m: Message) => !!m.community_id && blockedIds.has(m.author_id);
@@ -302,6 +304,7 @@ export function TextChannel({
                 everyone={everyone(m.author_id)}
                 names={names}
                 myName={mine}
+                trips={trips}
                 actions={actions}
               />
             </Fragment>

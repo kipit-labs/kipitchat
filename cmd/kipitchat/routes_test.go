@@ -143,13 +143,16 @@ var ownRoutes = map[string]access{
 	"PUT /api/directs/{user}": member,
 	"GET /api/directs/voice":  member,
 	// GIFs: the provider's, through the server, for the signed-in (journey_gifs_test.go).
-	"GET /api/gifs":               member,
-	"GET /api/gifs/{slug}/{file}": member,
+	"GET /api/trips":                   member,
+	"GET /api/trips/{trip}":            member,
+	"GET /api/trips/{trip}/hikes/{id}": member,
+	"GET /api/gifs":                    member,
+	"GET /api/gifs/{slug}/{file}":      member,
 }
 
 func path(pattern string) string {
 	return strings.NewReplacer("{$}", "", "{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZX", "{group}", "admin",
-		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW", "{slug}", "cat-dance", "{file}", "md.webp").Replace(pattern)
+		"{user}", "01JDZ0000000000000000000ZY", "{code}", "NOSUCHCODE", "{msg}", "01JDZ0000000000000000000ZW", "{trip}", "01JDZ0000000000000000000ZV", "{slug}", "cat-dance", "{file}", "md.webp").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes. Connected to kipitid and

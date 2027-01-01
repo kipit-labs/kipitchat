@@ -28,6 +28,7 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/delivery/ws"
 	"github.com/kipit-labs/kipitchat/internal/domain"
 	"github.com/kipit-labs/kipitchat/internal/ids"
+	"github.com/kipit-labs/kipitchat/internal/infrastructure/apps"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/kipitid"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/klipy"
 	"github.com/kipit-labs/kipitchat/internal/infrastructure/linkpreview"
@@ -156,8 +157,7 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	// again for a while instead of asking.
 	var c *kipitidclient.Client
 	ok, err := waitForIssuer(ctx, func(ctx context.Context) (bool, error) {
-		c = kipitidclient.New(kipitidclient.Config{Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
-			AppURL: cfg.AppURL, SecureCookies: cfg.CookieSecure}, nil)
+		c = newKipitid(cfg)
 		return c.IsKipitid(ctx)
 	}, sleep, log)
 	if err != nil {
@@ -173,6 +173,12 @@ func connect(ctx context.Context, cfg config.Config, st *sqlite.Store, log *slog
 	puller.Log = log
 	log.Info("connected to kipitid: its friendships, bans, sign-outs and deletions reach kipitchat")
 	return puller, nil
+}
+
+// newKipitid is a client of kipitid's API; the HTTP API's own signs people in.
+func newKipitid(cfg config.Config) *kipitidclient.Client {
+	return kipitidclient.New(kipitidclient.Config{Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+		AppURL: cfg.AppURL, SecureCookies: cfg.CookieSecure}, nil)
 }
 
 // deviceKeySetting holds the key signing the known-device cookies, hex, made on first start: a restart doesn't forget
@@ -365,6 +371,14 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, sender domai
 		services.Poke = puller.Poke
 		services.FriendsOn, services.Picture = true, puller.Picture
 		services.Theme = puller.Theme
+		people := st.People(cfg.OIDCIssuer)
+		services.Trips = apps.New(newKipitid(cfg), apps.People{Subject: people.Subject, User: func(ctx context.Context, subject string) (domain.User, error) {
+			id, err := people.UserID(ctx, subject)
+			if err != nil {
+				return domain.User{}, err
+			}
+			return st.GetUser(ctx, id)
+		}}, log)
 		services.Social = kipitid.Friends{Friends: puller.Friends(fr), People: st.People(cfg.OIDCIssuer)}
 		go func() {
 			if err := app.sync(ctx); err != nil && ctx.Err() == nil {

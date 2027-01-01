@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 
-import { befriend, expect, openActions, test } from "./fixtures";
+import { add, befriend, expect, openActions, test } from "./fixtures";
 
 const ICON = readFileSync("public/icon-192.png");
 const png = { name: "garden.png", mimeType: "image/png", buffer: ICON };
@@ -25,7 +25,7 @@ const send = (page: Page) => page.getByRole("button", { name: "Send", exact: tru
 
 async function pick(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add a picture" }).click();
+  await add(page, "Add a picture");
   await (await chooser).setFiles(file);
 }
 
@@ -93,7 +93,7 @@ test("people send pictures in a channel", async ({ page, account: _, bo, phone }
   // Its text can go: the picture says enough.
   await openActions(page.getByRole("button", { name: /^Actions on Ana's message/ }));
   await page.getByRole("menuitem", { name: "Edit" }).click();
-  await expect(page.getByRole("button", { name: "Add a picture" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeHidden();
   await composer(page).fill("");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(list.getByRole("button", { name: "In reply to Ana: Picture", exact: true })).toBeVisible();

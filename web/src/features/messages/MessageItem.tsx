@@ -7,6 +7,8 @@ import { Markdown } from "@/lib/Markdown";
 import { mentions, parse, plain } from "@/lib/markdown";
 import { pictureSrc } from "@/lib/picture";
 import { usePersonCard } from "@/features/friends/usePersonCard";
+import { TripCard } from "@/features/trips/TripCard";
+import { tripLink } from "@/features/trips/trips";
 
 import type { Message, Reply } from "./api";
 import { File } from "./File";
@@ -62,6 +64,7 @@ export function MessageItem({
   everyone,
   names,
   myName,
+  trips,
   actions,
 }: {
   m: Message;
@@ -82,6 +85,8 @@ export function MessageItem({
   /** The names mentions are read by, and yours, in lower case: none in a private conversation. */
   names: Set<string>;
   myName: string;
+  /** Kipitogether's address, when the reader has one: a link to a trip there shows its card. */
+  trips?: string;
   actions: Actions;
 }) {
   const { t, i18n } = useTranslation();
@@ -89,6 +94,7 @@ export function MessageItem({
   const named = useMemo(() => mentions(parse(m.body)).map((n) => n.toLowerCase()), [m.body]);
   // As the server counts it: by name, with everyone, or by a reply.
   const you = !!m.community_id && !mine && !blocked && (named.some((n) => (n === "everyone" ? everyone : n === myName)) || m.reply_to?.author_id === me);
+  const trip = useMemo(() => tripLink(m.body, trips), [m.body, trips]);
   const tallies = tally(m, me, blocks);
   const at = new Date(m.created_at);
   const [open, setOpen] = useState(false);
@@ -186,9 +192,10 @@ export function MessageItem({
                   {t("calls.missed")}
                 </span>
               )}
-              {m.gif ? <Gif gif={m.gif} /> : <Markdown text={m.body} everyone={everyone} names={names} person={cards.named} />}
+              {m.gif ? <Gif gif={m.gif} /> : !trip?.alone && <Markdown text={m.body} everyone={everyone} names={names} person={cards.named} />}
               {m.edited_at && <span className="ml-1 text-xs text-muted-foreground">{t("messages.edited")}</span>}
-              {m.preview && <LinkPreview m={m} preview={m.preview} mine={mine} />}
+              {trip && <TripCard link={trip} />}
+              {m.preview && m.preview.url !== trip?.href && <LinkPreview m={m} preview={m.preview} mine={mine} />}
             </div>
             <Reactions tallies={tallies} me={me} mayReact={mayWrite} onReact={(emoji, on) => actions.onReact(m, emoji, on)} />
             {acts && (

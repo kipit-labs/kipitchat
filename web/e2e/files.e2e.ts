@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 
-import { expect, openActions, orchard, test } from "./fixtures";
+import { add, expect, openActions, orchard, test } from "./fixtures";
 
 const NAME = "Plan du potager, été 2026, version définitive relue par tout le monde.html";
 
 async function pick(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add a file" }).click();
+  await add(page, "Add a file");
   await (await chooser).setFiles(file);
 }
 

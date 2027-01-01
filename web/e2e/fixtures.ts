@@ -165,6 +165,12 @@ export async function say(who: Page, channel: string, body: string) {
   expect(res.ok(), "send").toBeTruthy();
 }
 
+/** Picks what from the composer's + menu. */
+export async function add(page: Page, what: string) {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: what }).click();
+}
+
 /** A finger held on what: at its middle, on whatever shows there. Returns what ends it: lifted, or taken for a scroll. */
 export async function hold(what: Locator): Promise<(as?: "pointerup" | "pointercancel") => Promise<void>> {
   await what.scrollIntoViewIfNeeded();

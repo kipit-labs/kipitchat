@@ -55,6 +55,8 @@ type Services struct {
 	Voice *voice.Service
 	// GIFs are the GIF picker's, through the provider: off without one.
 	GIFs *gifs.Service
+	// Trips are the person's in kipitogether: nil when not connected to kipitid.
+	Trips domain.TripsApp
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool
 	// Poke is kipitid's poke, when connected to it: nil otherwise.
@@ -107,6 +109,7 @@ func New(s Services, cfg config.Config, log *slog.Logger) *API {
 	a.mountMessages(mux, s.Messages, s.Hub, s.Push)
 	a.mountPush(mux, s.Push)
 	a.mountGIFs(mux, s.GIFs)
+	a.mountTrips(mux, s.Trips)
 	if s.Social != nil { // the API's own tests run without it
 		a.mountSocial(mux, s)
 	}

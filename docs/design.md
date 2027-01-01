@@ -58,7 +58,7 @@ Two layouts from one app, chosen by width.
   it when it isn't, flashes it and takes the focus there. Pointed at or focused, a message shows a small bar on its first
   line, never taller than the row: three reactions, reply, edit when it is yours, and the menu, which has the rest (one
   stop for Tab, the arrows go along it); the first line leaves it room. On a touch screen nothing shows: holding the
-  message opens the menu, whose "Copy text" stands in for selecting. A GIF button opens the picker. Composer with reply, edit (↑ on desktop), mentions, Enter to send
+  message opens the menu, whose "Copy text" stands in for selecting. A + button has the rest: a picture, a file, a GIF, a trip. Composer with reply, edit (↑ on desktop), mentions, Enter to send
   (Shift+Enter newline on desktop; a send button on phones). What is written, its picture included, waits by channel
   in memory (the last 20 written to) until sent or signed out; a message that didn't go comes back to it,
   one written offline says it goes once you are back. Opening a channel on a desktop puts the focus in the composer,
@@ -189,7 +189,7 @@ Two layouts from one app, chosen by width.
   with `KIPITCHAT_SECRET_KEY` when set).
 
 ### GIFs
-- A GIF button in the composer opens a picker: trending GIFs, or those matching what is typed once typing pauses
+- "Send a GIF" in the composer's + menu opens a picker: trending GIFs, or those matching what is typed once typing pauses
   (300 ms), 24 at a time; arrows go through them, Enter or a tap sends one at once (replying if replying). A message
   shows it at its aspect ratio, 300 px at most. With `prefers-reduced-motion`, GIFs show their first frame, playing
   while hovered or from a tap (the picker's while hovered or focused).
@@ -301,6 +301,17 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
   does. It goes with its message by a trigger, and after 30 days, its picture through `loose_pictures`.
 - **Known costs:** links in private channels and conversations are opened too, so one meant to be opened once may be
   used up; the site sees the server's address and that someone shared the link.
+
+### Trips of kipitogether
+
+- A link to a trip, or to a hike of its plan (`/trips/{id}/plan?hike={event}`), shows as a card under the message. The +
+  menu sends one: a message that is that link and nothing else, shown as its card alone.
+- **A card is asked for as its reader** (`infrastructure/apps`, kipitogether's `/api/world/v1/trips`, with a kipitid pass), and
+  never kept in the message nor sent by the socket, unlike a link preview: a channel has people who aren't in the trip.
+  They get a 404, and "A private trip". The link's text says "A trip", not its name, so a push or a quote doesn't either.
+- The link must start with the address kipitid gives for kipitogether. The server never opens the link itself.
+- A plan that changed shows once the message is looked at again, a minute later at the earliest: nothing is pushed.
+- Without kipitogether, or an account there, a link is a link.
 
 ### Shared screens (decided with #70)
 Someone in a call, in a voice channel or between two friends, shares a screen or a window; the others see that they do

@@ -347,7 +347,9 @@
     "voice_no_answer": "Personne n'a répondu.",
     "invalid_reaction": "Cet emoji ne peut pas servir de réaction.",
     "too_many_reactions": "Ce message a autant de réactions qu'il peut en recevoir.",
-    "invalid_search": "Une recherche fait un mot ou plus, 100 caractères au maximum."
+    "invalid_search": "Une recherche fait un mot ou plus, 100 caractères au maximum.",
+    "kipitid_session_over": "Reconnectez-vous avec kipitid pour voir vos voyages ici.",
+    "trips_unavailable": "kipitogether ne répond pas. Réessayez dans quelques minutes."
   },
   "messages": {
     "list": "Messages de #{{channel}}",
@@ -457,8 +459,34 @@
     "none": "Aucun GIF trouvé",
     "poweredBy": "Fourni par KLIPY",
     "play": "Lire {{title}}",
-    "sendFailed": "Impossible d'envoyer le GIF",
     "unavailable": "GIF indisponible : {{title}}"
+  },
+  "add": {
+    "open": "Ajouter"
+  },
+  "trips": {
+    "add": "Montrer un voyage",
+    "picker": "Montrer un voyage",
+    "yours": "Vos voyages",
+    "none": "Vous n'avez pas encore de voyage dans kipitogether.",
+    "what": "Que voulez-vous montrer ?",
+    "whole": "Tout le voyage",
+    "back": "Retour à vos voyages",
+    "aTrip": "Un voyage",
+    "aHike": "Une randonnée",
+    "card": "Un voyage dans kipitogether",
+    "trip": "Voyage : {{name}}",
+    "hike": "Randonnée : {{name}}",
+    "route": "Itinéraire de {{name}}",
+    "people_one": "{{count}} personne",
+    "people_many": "{{count}} personnes",
+    "people_other": "{{count}} personnes",
+    "next": "Ensuite : {{when}}",
+    "facts": "{{km}} km, {{up}} m de montée",
+    "open": "Ouvrir",
+    "openOf": "Ouvrir {{name}} dans kipitogether",
+    "private": "Un voyage privé",
+    "privateHint": "Seules les personnes qui y participent le voient ici. Pour en faire partie, demandez à l'une d'elles."
   },
   "unreads": {
     "new": "Nouveaux messages",
