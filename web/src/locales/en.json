@@ -343,7 +343,9 @@
     "voice_no_answer": "No one answered.",
     "invalid_reaction": "This emoji can't be used to react.",
     "too_many_reactions": "This message has as many reactions as it can take.",
-    "invalid_search": "A search is one word or more, 100 characters at most."
+    "invalid_search": "A search is one word or more, 100 characters at most.",
+    "kipitid_session_over": "Sign in with kipitid again to see your trips here.",
+    "trips_unavailable": "kipitogether isn't answering. Try again in a few minutes."
   },
   "messages": {
     "list": "Messages in #{{channel}}",
@@ -447,8 +449,33 @@
     "none": "No GIFs found",
     "poweredBy": "Powered by KLIPY",
     "play": "Play {{title}}",
-    "sendFailed": "Couldn't send the GIF",
     "unavailable": "GIF unavailable: {{title}}"
+  },
+  "add": {
+    "open": "Add"
+  },
+  "trips": {
+    "add": "Show a trip",
+    "picker": "Show a trip",
+    "yours": "Your trips",
+    "none": "You have no trips in kipitogether yet.",
+    "what": "What do you want to show?",
+    "whole": "The whole trip",
+    "back": "Back to your trips",
+    "aTrip": "A trip",
+    "aHike": "A hike",
+    "card": "A trip in kipitogether",
+    "trip": "Trip: {{name}}",
+    "hike": "Hike: {{name}}",
+    "route": "Route of {{name}}",
+    "people_one": "{{count}} person",
+    "people_other": "{{count}} people",
+    "next": "Next: {{when}}",
+    "facts": "{{km}} km, {{up}} m up",
+    "open": "Open",
+    "openOf": "Open {{name}} in kipitogether",
+    "private": "A private trip",
+    "privateHint": "Only the people in it can see it here. To join, ask someone who is in it."
   },
   "unreads": {
     "new": "New messages",

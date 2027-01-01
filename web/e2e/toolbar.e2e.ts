@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, hold, openActions, orchard, say, test } from "./fixtures";
+import { add, expect, hold, openActions, orchard, say, test } from "./fixtures";
 
 const list = (page: Page) => page.getByRole("list", { name: "Messages in #general" });
 const message = (page: Page, text: string) => list(page).getByRole("listitem").filter({ has: page.getByText(text, { exact: true }) }).first();
@@ -219,7 +219,7 @@ test.describe("with a finger", () => {
     const { id, general } = await orchard(page, bo);
     await page.goto(`/c/${id}/${general}`);
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Add a picture" }).click();
+    await add(page, "Add a picture");
     await (await chooser).setFiles("public/icon-192.png");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await list(page).getByRole("button", { name: "Picture from Ana" }).click();

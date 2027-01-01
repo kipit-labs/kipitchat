@@ -50,7 +50,7 @@ test("the last message stays in view as the composer grows", async ({ page, acco
 test("the composer's field and buttons line up", async ({ page, account: _, bo }) => {
   await open(page, bo);
   const { y, height } = (await composer(page).boundingBox())!;
-  for (const name of ["Add a picture", "Add a file", "Send a GIF", "Send"]) {
+  for (const name of ["Add", "Send"]) {
     const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
     expect([name, box.y, box.height]).toEqual([name, y, height]);
   }

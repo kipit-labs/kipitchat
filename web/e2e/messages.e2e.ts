@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, openActions, openSettings, PASSWORD, test } from "./fixtures";
+import { add, expect, openActions, openSettings, PASSWORD, test } from "./fixtures";
 
 /** A community of page's with other (as a member) in it, both on its #general; returns its id. */
 async function together(page: Page, other: Page): Promise<string> {
@@ -160,7 +160,7 @@ test("a draft stays until sent or signed out", async ({ page, account, bo, phone
   await say(page, "Tomatoes are ripe", phone);
   const chosen = page.getByRole("img", { name: "Picture to send" });
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add a picture" }).click();
+  await add(page, "Add a picture");
   await (await chooser).setFiles("public/icon-192.png");
   await composer(page).fill("and the basil");
   const edit = async () => {
@@ -319,7 +319,7 @@ test("people send GIFs from the picker", async ({ page, account: _, bo, phone })
   await together(page, bo);
   neverCallsTheProvider(page);
   neverCallsTheProvider(bo);
-  await page.getByRole("button", { name: "Send a GIF" }).click();
+  await add(page, "Send a GIF");
   const picker = page.getByRole("dialog", { name: "GIFs" });
   await expect(picker.getByRole("list", { name: "Trending GIFs" }).getByRole("button")).toHaveCount(3);
   await expect(picker.getByRole("searchbox", { name: "Search KLIPY" })).toBeFocused();
@@ -359,7 +359,7 @@ test("people send GIFs from the picker", async ({ page, account: _, bo, phone })
 // still takes her to it.
 test("the GIFs stay in reach of Tab", async ({ page, account: _, bo }) => {
   await together(page, bo);
-  await page.getByRole("button", { name: "Send a GIF" }).click();
+  await add(page, "Send a GIF");
   const picker = page.getByRole("dialog", { name: "GIFs" });
   const search = picker.getByRole("searchbox", { name: "Search KLIPY" });
   await expect(picker.getByRole("list", { name: "Trending GIFs" }).getByRole("button")).toHaveCount(3);

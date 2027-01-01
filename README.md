@@ -114,7 +114,7 @@ Environment variables, all optional:
 | `KIPITCHAT_OIDC_CLIENT_ID`, `KIPITCHAT_OIDC_CLIENT_SECRET` | none | kipitchat's client at the provider; required with an issuer. Register `<KIPITCHAT_APP_URL>/api/auth/oidc/callback` as its redirect URI, `<KIPITCHAT_APP_URL>/` as its post-logout one and, at kipitid, `<KIPITCHAT_APP_URL>/api/kipitid/poke` as its poke URL. |
 | `KIPITCHAT_VOICE_PORT` | `7881` | The voice port, UDP and TCP on the same number: publish both. `0` picks a free one (tests). |
 | `KIPITCHAT_PUBLIC_IP` | none | The IPv4 address browsers reach the voice port at, announced as the server's only candidate. Needed whenever the server isn't on the browsers' network as it sees itself (a container, a NAT): without it voice only works where the host's own address is reachable. |
-| `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it there is no GIF button. See **GIFs** below. |
+| `KIPITCHAT_GIF_API_KEY` | none | A [KLIPY](https://partner.klipy.com/) app key: turns the GIF picker on. Without it the + menu has no GIFs. See **GIFs** below. |
 | `KIPITCHAT_GIF_API_URL` | `https://api.klipy.com` | Another KLIPY API, for tests: GIF files then come only from its own host. |
 | `KIPITCHAT_MAX_SCREENS` | `4` | How many screens may be shared at once in calls, on the whole server, `100` at most; `0` turns sharing off. |
 | `KIPITCHAT_SCREEN_KBPS` | `2500` | The most a shared screen sends, in kbit/s, from `200` to `20000`: once to the server, then once to each person watching. |
@@ -151,6 +151,11 @@ much to each person watching: 24 of them at 2500 take 60 Mbit/s of upload. Phone
 too: sites see the server's address, never a reader's, but a link meant to be opened once may be used up. It reaches
 public addresses only, on ports 80 and 443, never your network nor its own addresses (`KIPITCHAT_PUBLIC_IP` included),
 and doesn't go through a proxy. The sender can remove a preview; it goes by itself after 30 days.
+
+**Trips** are [kipitogether](https://github.com/kipit-labs/kipitogether)'s: with both connected to the same kipitid, a link to a trip, or to a hike of its plan,
+shows as a card under the message, and **+ → Show a trip** sends one. An admin turns it on in kipitid: *Manage apps* →
+kipitchat → *Use other apps* → kipitogether: *See*. Each reader's card is asked for them, and nothing of it is kept here:
+someone who isn't in the trip sees that it is private, not its name.
 
 **GIFs** come from KLIPY, through the server only: it searches for the picker and streams the GIFs' files, so
 browsers never reach KLIPY and viewers' addresses stay with the instance. It fetches files only from KLIPY's media
@@ -268,6 +273,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
+    apps/                  asks kipitogether for trips, as the person reading
     linkpreview/           reads the pages people link to, from public addresses only
     pictures/              the pictures, without their metadata, and other files, on the local disk or in S3
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
@@ -331,6 +337,9 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/channels/{id}/previews/{msg}` | member | The picture of a message's link preview. The message has `preview`: `{url, site, title, text, picture, picture_id}`, or `null`; it comes after the message, by a `message.preview` frame. |
 | DELETE | `/api/channels/{id}/messages/{msg}/preview` | the author | Removes its link preview, for everyone. |
+| GET | `/api/trips` | session | The reader's trips in kipitogether: `{url, trips: [{id, name, starts, ends}]}`, `null` without one they may use. `409 kipitid_session_over` when they must sign in with kipitid again, `503 trips_unavailable` while it doesn't answer. |
+| GET | `/api/trips/{trip}` | session | One in a few words: `{id, name, starts, ends, members: [{id, name, picture, avatar_id}], next: {title, date, starts}, hikes: [{id, name, date, distance_m, gain_m}]}`; `404` when they aren't in it. |
+| GET | `/api/trips/{trip}/hikes/{id}` | session | A hike of its plan: as in `hikes`, with `trip` and `outline`, its route drawn small. |
 | GET | `/api/gifs` | session | `?q=&page=`: 24 KLIPY GIFs, `[{slug, width, height, title}]`, the trending ones for no `q` (up to 100 characters, pages 1 to 20). 30 a minute per person (`rate_limited`); `gifs_off` without a key. |
 | GET | `/api/gifs/{slug}/{file}` | session | A GIF's file, streamed from KLIPY: `sm.webp`, `sm.jpg` (the picker's, animated and still), `md.webp`, `md.jpg` (a message's). Kept by the browser an hour (`private, max-age=3600`). 600 a minute per person, 32 streaming at once in all (`503 gifs_busy` past them). |
 | GET | `/api/social/connections` | session | Your friends and requests, `{friends, incoming, outgoing}`; this and `friends/{id}` only when connected to kipitid, or since leaving it |
