@@ -1,5 +1,5 @@
-// Package apps asks kipitogether, server to server, as a person: with a pass kipitid signs for them and that app
-// (client.Pass), on its /api/world/v1 routes.
+// Package apps asks kipitogether, and kipitdocs for the photos of its trips, server to server, as a person: with a pass
+// kipitid signs for them and that app (client.Pass), on its /api/world/v1 routes.
 package apps
 
 import (
@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,7 +23,7 @@ import (
 )
 
 const (
-	name = "kipitogether"
+	together, docs = "kipitogether", "kipitdocs"
 	// askFor is how long it has to answer, and tellFor how long an app has to say which it is: one down doesn't take the
 	// others with it.
 	askFor  = 3 * time.Second
@@ -49,8 +51,9 @@ type Apps struct {
 	http   *http.Client
 
 	mu     sync.Mutex
-	app    *client.CallableApp // kipitogether, nil for none
+	apps   []client.CallableApp
 	readAt time.Time
+	names  map[string]string // which app is at a URL, once it said
 }
 
 var _ domain.TripsApp = (*Apps)(nil)
@@ -58,19 +61,34 @@ var _ domain.TripsApp = (*Apps)(nil)
 func New(c *client.Client, people People, log *slog.Logger) *Apps {
 	// Never redirected: a pass is for the address kipitid gave.
 	h := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Apps{client: c, people: people, log: log, http: h}
+	return &Apps{client: c, people: people, log: log, http: h, names: map[string]string{}}
 }
 
+// listed is a trip as kipitogether lists it: Space is its id at kipitid, "" for one only kipitogether knows.
+type listed struct {
+	domain.TripName
+	Space   string `json:"space"`
+	CanEdit bool   `json:"canEdit"`
+}
+
+// album is whether the trip has one the person may add to.
+func (l listed) album() bool { return l.Space != "" && l.CanEdit }
+
 func (a *Apps) Trips(ctx context.Context, as domain.Asker) (*domain.Trips, error) {
-	out := domain.Trips{Trips: []domain.TripName{}}
-	app, err := a.ask(ctx, as, "/trips", nil, &out.Trips)
+	var ts []listed
+	app, err := a.ask(ctx, as, "/trips", nil, &ts)
 	if errors.Is(err, errNone) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	out.URL = app.URL
+	d, err := a.find(ctx, docs)
+	photos := err == nil && d.Write // without it there are no albums, which takes nothing from the trips
+	out := domain.Trips{URL: app.URL, Trips: []domain.ListedTrip{}}
+	for _, t := range ts {
+		out.Trips = append(out.Trips, domain.ListedTrip{TripName: t.TripName, Album: photos && t.album()})
+	}
 	return &out, nil
 }
 
@@ -174,7 +192,7 @@ func (a *Apps) askIt(ctx context.Context, as domain.Asker, path string, answers 
 	ctx, cancel := context.WithTimeout(ctx, askFor)
 	defer cancel()
 	none, write := client.CallableApp{}, answers != nil
-	app, err := a.find(ctx)
+	app, err := a.find(ctx, together)
 	if err != nil {
 		return none, err
 	}
@@ -233,46 +251,49 @@ func (a *Apps) pass(ctx context.Context, app client.CallableApp, as domain.Asker
 	}
 }
 
-// find is kipitogether among the apps kipitid lets this one call: each says which it is, as its client id is the
+// find is the app of that name among those kipitid lets this one call: each says which it is, as its client id is the
 // operator's choice.
-func (a *Apps) find(ctx context.Context) (client.CallableApp, error) {
+func (a *Apps) find(ctx context.Context, name string) (client.CallableApp, error) {
+	apps, err := a.callable(ctx)
 	a.mu.Lock()
-	app, fresh := a.app, time.Since(a.readAt) < appsFor
-	a.mu.Unlock()
-	if !fresh {
-		var err error
-		if app, err = a.look(ctx, app); err != nil {
-			return client.CallableApp{}, err
+	defer a.mu.Unlock()
+	if err != nil {
+		if !slices.Contains(slices.Collect(maps.Values(a.names)), name) {
+			a.log.Info("kipitid didn't say which apps there are", "err", err)
+			err = errNone // never seen here: nothing is missing
 		}
-		a.mu.Lock()
-		a.app, a.readAt = app, time.Now()
-		a.mu.Unlock()
+		return client.CallableApp{}, err
 	}
-	if app == nil {
-		return client.CallableApp{}, errNone
+	for _, app := range apps {
+		if a.names[app.URL] == name {
+			return app, nil
+		}
 	}
-	return *app, nil
+	return client.CallableApp{}, errNone
 }
 
-// look asks kipitid which apps there are, and those which they are; was is kipitogether as last seen, which needn't say
-// it again. nil for none.
-func (a *Apps) look(ctx context.Context, was *client.CallableApp) (*client.CallableApp, error) {
+// callable are the apps this one may call, those new to it asked which they are.
+func (a *Apps) callable(ctx context.Context) ([]client.CallableApp, error) {
+	a.mu.Lock()
+	apps, fresh := a.apps, time.Since(a.readAt) < appsFor
+	a.mu.Unlock()
+	if fresh {
+		return apps, nil
+	}
 	apps, err := a.client.CallableApps(ctx)
 	if refused := (*client.APIError)(nil); errors.As(err, &refused) && refused.Status == http.StatusNotFound {
-		return nil, nil // a kipitid older than passes
+		apps, err = nil, nil // a kipitid older than passes
 	}
 	if err != nil {
-		if was == nil {
-			a.log.Info("kipitid didn't say which apps there are", "err", err)
-			return nil, errNone // never seen here: nothing is missing
-		}
 		return nil, away("kipitid didn't say which apps there are", err)
 	}
-	is := make([]bool, len(apps))
 	var wg sync.WaitGroup
-	for i, app := range apps {
-		if was != nil && app.URL == was.URL {
-			return &app, nil
+	for _, app := range apps {
+		a.mu.Lock()
+		known := a.names[app.URL] != ""
+		a.mu.Unlock()
+		if known {
+			continue
 		}
 		wg.Go(func() {
 			var said struct{ App string }
@@ -281,17 +302,18 @@ func (a *Apps) look(ctx context.Context, was *client.CallableApp) (*client.Calla
 			status, err := a.get(ctx, app.URL+"/api/world/v1/app", "", &said)
 			if err != nil || status != http.StatusOK {
 				a.log.Info("an app didn't say which it is", "app", app.Name, "status", status, "err", err)
+				return
 			}
-			is[i] = said.App == name
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.names[app.URL] = said.App
 		})
 	}
 	wg.Wait()
-	for i, app := range apps {
-		if is[i] {
-			return &app, nil
-		}
-	}
-	return nil, nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.apps, a.readAt = apps, time.Now()
+	return apps, nil
 }
 
 // get reads what is at a URL into out, when it is there, and says its status.

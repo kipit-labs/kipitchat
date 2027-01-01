@@ -6,8 +6,10 @@ import { parse, type Node } from "@/lib/markdown";
 
 /** A trip of kipitogether in a list; starts and ends are its first and last day, both "" without dates. */
 export type TripName = { id: string; name: string; starts: string; ends: string };
+/** One of the reader's trips; album is whether they may put photos in its album from here. */
+export type ListedTrip = TripName & { album: boolean };
 /** The reader's trips; url is kipitogether's address, which the links to one start with. */
-export type Trips = { url: string; trips: TripName[] };
+export type Trips = { url: string; trips: ListedTrip[] };
 /** A hike of a trip's plan; date is "" for an idea. */
 export type HikeName = { id: string; name: string; date: string; distance_m: number; gain_m: number };
 export type Trip = TripName & {
@@ -107,6 +109,12 @@ function first(nodes: Node[], start: string): Extract<Node, { t: "link" }> | und
 export function daysUntil(day: string, now = new Date()) {
   const [y, m, d] = day.split("-").map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+}
+
+/** The trip a photo sent now is most likely of: the one going on, else the closest to today; one without dates comes last. */
+export function closest<T extends TripName>(trips: T[], now = new Date()): T | undefined {
+  const away = (t: T) => (t.starts ? Math.max(daysUntil(t.starts, now), -daysUntil(t.ends || t.starts, now), 0) : Infinity);
+  return trips.reduce<T | undefined>((best, t) => (!best || away(t) < away(best) ? t : best), undefined);
 }
 
 /** A route as an SVG path in a box of w × h, north up: east and west as close as they are at its latitude. */

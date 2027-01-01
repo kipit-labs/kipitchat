@@ -148,6 +148,7 @@ var ownRoutes = map[string]access{
 	"GET /api/trips/{trip}/hikes/{id}":         member,
 	"GET /api/trips/{trip}/polls/{id}":         member,
 	"PUT /api/trips/{trip}/polls/{id}/answers": member,
+	"POST /api/trips/{trip}/photos":            member,
 	"GET /api/gifs":                            member,
 	"GET /api/gifs/{slug}/{file}":              member,
 }

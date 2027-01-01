@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysUntil, draw, linkTo, tripLink } from "./trips";
+import { closest, daysUntil, draw, linkTo, tripLink } from "./trips";
 
 const url = "https://trips.example/app";
 
@@ -33,4 +33,15 @@ it("draws a route north up, in a box its shape", () => {
   expect(r.d).toBe("M0 50L0 0M50 0L100 50");
   expect(Math.round(r.h)).toBe(50);
   expect(draw([])).toBeUndefined();
+});
+
+it("guesses the trip a photo is of", () => {
+  const trip = (id: string, starts = "", ends = starts) => ({ id, name: id, starts, ends });
+  const now = new Date(2027, 5, 12);
+  const trips = [trip("none"), trip("summer", "2027-07-20", "2027-07-30"), trip("now", "2027-06-11", "2027-06-13"), trip("past", "2027-06-01", "2027-06-05")];
+  expect(closest(trips, now)?.id).toBe("now");
+  expect(closest(trips, new Date(2027, 5, 20))?.id).toBe("now"); // just back
+  expect(closest(trips, new Date(2027, 6, 15))?.id).toBe("summer");
+  expect(closest([trips[0]], now)?.id).toBe("none");
+  expect(closest([], now)).toBeUndefined();
 });

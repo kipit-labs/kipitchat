@@ -49,7 +49,7 @@ func newTogether(t *testing.T) *fakeTogether {
 		case path == "" && !mine:
 			_, _ = io.WriteString(w, `[]`)
 		case path == "":
-			_, _ = io.WriteString(w, `[{`+trip+`}]`)
+			_, _ = io.WriteString(w, `[{`+trip+`,"space":"s1","canEdit":true},{"id":"t2","name":"Seen only","space":"s2","canEdit":false},{"id":"t3","name":"Its own","space":"","canEdit":true}]`)
 		case path == "/t1" && mine:
 			_, _ = io.WriteString(w, `{`+trip+`,"members":[{"name":"Ana","avatarId":"sub-ana"},{"name":"Zed","avatarId":"sub-zed"}],
 				"next":{"title":"Train","date":"2099-06-11","starts":"07:42"},"hikes":[{`+hike+`}],"polls":[{"id":"p1","question":"When?"}]}`)
@@ -86,7 +86,7 @@ func TestJourneyTrips(t *testing.T) {
 
 	var list *domain.Trips
 	want(t, "trips", ana.do("GET", "/api/trips", nil, &list), http.StatusOK)
-	if list == nil || list.URL != together.URL || len(list.Trips) != 1 || list.Trips[0].Name != "Vercors" {
+	if list == nil || list.URL != together.URL || len(list.Trips) != 3 || list.Trips[0].Album || list.Trips[0].Name != "Vercors" {
 		t.Fatalf("trips %+v", list)
 	}
 	if p := together.pass; p.Sub != "sub-ana" || p.Aud != "my-trips" || p.Write {
