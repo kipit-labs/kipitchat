@@ -13,7 +13,7 @@ import { useDates } from "./useDates";
 const FACES = 6;
 
 /**
- * A trip, a hike or a poll of kipitogether under the message linking to it, as it is there now. Each reader's is asked for them:
+ * A trip, a hike or a poll of kipitrip under the message linking to it, as it is there now. Each reader's is asked for them:
  * someone who isn't in the trip sees that it is private, and nothing of it.
  */
 export function TripCard({ link }: { link: TripLink }) {

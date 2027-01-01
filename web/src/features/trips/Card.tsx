@@ -30,10 +30,10 @@ export function Without({ error, tall }: { error: Error | null; tall: string }) 
   );
 }
 
-/** A card under a message, from kipitogether. */
+/** A card under a message, from kipitrip. */
 export const Card = ({ label, busy, children }: { label: string; busy?: boolean; children: ReactNode }) => (
   <div role="group" aria-label={label} aria-busy={busy} className="mt-1 mb-0.5 w-100 max-w-full space-y-2 rounded-md border bg-card p-3 whitespace-normal">
-    <p className="text-xs text-muted-foreground">kipitogether</p>
+    <p className="text-xs text-muted-foreground">kipitrip</p>
     {children}
   </div>
 );

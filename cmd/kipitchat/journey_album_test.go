@@ -69,8 +69,8 @@ func post(t *testing.T, c *client, trip string, photo []byte) (int, string) {
 }
 
 func TestJourneyAlbum(t *testing.T) {
-	w, together, docs := connected(t), newTogether(t), newDocs(t)
-	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL})
+	w, trips, docs := connected(t), newKipitrip(t), newDocs(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL})
 	w.k.Allow(kipitid.CallableApp{ID: "my-docs", Name: "Docs", URL: docs.URL, Write: true})
 	w.signIn("sub-ana", "Ana")
 	w.signIn("sub-bo", "Bo")
@@ -120,8 +120,8 @@ func TestJourneyAlbum(t *testing.T) {
 
 // An admin lets kipitchat only see what is in kipitdocs: there is no album to add to.
 func TestJourneyAlbumToSee(t *testing.T) {
-	w, together, docs := connected(t), newTogether(t), newDocs(t)
-	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL})
+	w, trips, docs := connected(t), newKipitrip(t), newDocs(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL})
 	w.k.Allow(kipitid.CallableApp{ID: "my-docs", Name: "Docs", URL: docs.URL})
 	w.signIn("sub-ana", "Ana")
 	ana := w.from("sub-ana")

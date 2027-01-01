@@ -302,23 +302,23 @@ Off unless the hoster sets `KIPITCHAT_LINK_PREVIEWS`: the server opens addresses
 - **Known costs:** links in private channels and conversations are opened too, so one meant to be opened once may be
   used up; the site sees the server's address and that someone shared the link.
 
-### Trips of kipitogether
+### Trips of kipitrip
 
 - A link to a trip, to a hike of its plan (`/trips/{id}/plan?hike={event}`) or to a poll (`/trips/{id}/polls/{poll}`), shows as a card under the message. The +
   menu sends one: a message that is that link and nothing else, shown as its card alone.
-- **A card is asked for as its reader** (`infrastructure/apps`, kipitogether's `/api/world/v1/trips`, with a kipitid pass), and
+- **A card is asked for as its reader** (`infrastructure/apps`, kipitrip's `/api/world/v1/trips`, with a kipitid pass), and
   never kept in the message nor sent by the socket, unlike a link preview: a channel has people who aren't in the trip.
   They get a 404, and "A private trip". The link's text says "A trip", not its name, so a push or a quote doesn't either.
-- The link must start with the address kipitid gives for kipitogether. The server never opens the link itself.
+- The link must start with the address kipitid gives for kipitrip. The server never opens the link itself.
 - A plan that changed shows once the message is looked at again, a minute later at the earliest: nothing is pushed.
 - **A poll is answered in its card**, with a pass to write asked only then. The answer shows at once, and the counts of an
   open poll are asked again every 30 seconds while its page is looked at. Who said what, asking and closing stay in
-  kipitogether. When kipitid lets kipitchat only see, the card has no buttons and says to open it.
+  kipitrip. When kipitid lets kipitchat only see, the card has no buttons and says to open it.
 - **A photo goes in a trip's album only when its box is ticked**, for each photo: the album shows its time and place, which the
   message's copy has lost. It goes after the message, from the file picked, straight to kipitdocs, whose albums they are:
-  passing it through kipitogether would need a pass for a pass. kipitogether says which space the trip is and whether
+  passing it through kipitrip would need a pass for a pass. kipitrip says which space the trip is and whether
   the person may add to it. The message doesn't say it is in an album: others in the channel may not be in the trip.
-- Without kipitogether, or an account there, a link is a link.
+- Without kipitrip, or an account there, a link is a link.
 
 ### Shared screens (decided with #70)
 Someone in a call, in a voice channel or between two friends, shares a screen or a window; the others see that they do

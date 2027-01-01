@@ -55,7 +55,7 @@ type Services struct {
 	Voice *voice.Service
 	// GIFs are the GIF picker's, through the provider: off without one.
 	GIFs *gifs.Service
-	// Trips are the person's in kipitogether: nil when not connected to kipitid.
+	// Trips are the person's in kipitrip: nil when not connected to kipitid.
 	Trips domain.TripsApp
 	// PasskeysOff is whether Accounts has no passkeys (the app URL isn't at a domain name): their routes aren't served.
 	PasskeysOff bool

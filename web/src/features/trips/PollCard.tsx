@@ -7,7 +7,7 @@ import { Card, Open, Without } from "./Card";
 import { pollQuery, useAnswer, type Answer, type Poll, type PollOption, type TripLink } from "./trips";
 import { useDates } from "./useDates";
 
-/** A poll of a trip, answered here as in kipitogether: asking, closing and who said what stay there. */
+/** A poll of a trip, answered here as in kipitrip: asking, closing and who said what stay there. */
 export function PollCard({ link, poll }: { link: TripLink; poll: string }) {
   const { t } = useTranslation();
   const { data, error } = useQuery(pollQuery(link.trip, poll));

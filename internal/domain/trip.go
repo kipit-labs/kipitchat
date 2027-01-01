@@ -5,18 +5,18 @@ import (
 	"io"
 )
 
-// The trips people talk about are kipitogether's: asked for as the reader, never kept here, so a link to one says
+// The trips people talk about are kipitrip's: asked for as the reader, never kept here, so a link to one says
 // nothing to someone who isn't in it.
 var (
 	// ErrSignInAgain is kipitid not vouching for the person any more: the session they signed in here from is over there,
 	// or they didn't sign in with it.
 	ErrSignInAgain = Coded(ErrConflict, "kipitid_session_over", "sign in with kipitid again to see your trips here")
-	// ErrTripsAway is kipitogether not answering.
-	ErrTripsAway = Coded(ErrUnavailable, "trips_unavailable", "kipitogether isn't answering: try again shortly")
+	// ErrTripsAway is kipitrip not answering.
+	ErrTripsAway = Coded(ErrUnavailable, "trips_unavailable", "kipitrip isn't answering: try again shortly")
 	// ErrPollClosed is an answer to a poll that takes none any more.
 	ErrPollClosed = Coded(ErrConflict, "poll_closed", "this poll is closed")
 	// ErrTripsReadOnly is an admin letting this app see the trips, and change nothing of them.
-	ErrTripsReadOnly = Coded(ErrForbidden, "trips_read_only", "answer in kipitogether: this app may only see the trips")
+	ErrTripsReadOnly = Coded(ErrForbidden, "trips_read_only", "answer in kipitrip: this app may only see the trips")
 	// ErrAlbumAway is kipitdocs, which has the trips' photos, not answering.
 	ErrAlbumAway = Coded(ErrUnavailable, "album_unavailable", "kipitdocs isn't answering: try again shortly")
 	// ErrAlbumPhoto is a photo kipitdocs doesn't take.
@@ -28,10 +28,10 @@ var (
 // MaxAlbumPhoto is the most a photo of an album has, kipitdocs's limit.
 const MaxAlbumPhoto = 50 << 20
 
-// Asker is who kipitogether is asked as: a person here, and the kipitid session they signed in from ("" for none).
+// Asker is who kipitrip is asked as: a person here, and the kipitid session they signed in from ("" for none).
 type Asker struct{ User, SID string }
 
-// Trips are someone's. URL is kipitogether's address: what starts with it is a link to one.
+// Trips are someone's. URL is kipitrip's address: what starts with it is a link to one.
 type Trips struct {
 	URL   string       `json:"url"`
 	Trips []ListedTrip `json:"trips"`
@@ -125,9 +125,9 @@ type PollOption struct {
 	Mine   string `json:"mine"`
 }
 
-// TripsApp is kipitogether, asked as a person: a trip they aren't in is ErrNotFound.
+// TripsApp is kipitrip, asked as a person: a trip they aren't in is ErrNotFound.
 type TripsApp interface {
-	// Trips is nil when there is no kipitogether here, or none they may use.
+	// Trips is nil when there is no kipitrip here, or none they may use.
 	Trips(ctx context.Context, as Asker) (*Trips, error)
 	Trip(ctx context.Context, as Asker, id string) (Trip, error)
 	Hike(ctx context.Context, as Asker, trip, id string) (Hike, error)

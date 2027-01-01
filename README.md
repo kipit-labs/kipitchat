@@ -152,10 +152,10 @@ too: sites see the server's address, never a reader's, but a link meant to be op
 public addresses only, on ports 80 and 443, never your network nor its own addresses (`KIPITCHAT_PUBLIC_IP` included),
 and doesn't go through a proxy. The sender can remove a preview; it goes by itself after 30 days.
 
-**Trips** are [kipitogether](https://github.com/kipit-labs/kipitogether)'s: with both connected to the same kipitid, a link to a trip, or to a hike or a poll of it,
+**Trips** are [kipitrip](https://github.com/kipit-labs/kipitrip)'s: with both connected to the same kipitid, a link to a trip, or to a hike or a poll of it,
 shows as a card under the message, a poll to answer right there, and **+ → Show a trip** sends one. An admin turns it on in kipitid: *Manage apps* →
-kipitchat → *Use other apps* → kipitogether: *See and change*, or *See* to leave answering polls to kipitogether. Each reader's card is asked for them, and nothing of it is kept here:
-someone who isn't in the trip sees that it is private, not its name.
+kipitchat → *Use other apps* → kipitrip: *See and change*, or *See* to leave answering polls to kipitrip. Each reader's card is asked for them, and nothing of it is kept here:
+someone who isn't in the trip sees that it is private, not its name. kipitrip was called kipitogether up to 0.12: both work.
 
 A photo sent in a message can go in a trip's album too, when its sender ticks the box: the album gets the file as it was
 picked, with the time and place its camera wrote in it, while the message keeps its smaller copy. Albums are
@@ -277,7 +277,7 @@ internal/
   infrastructure/
     sqlite/                bun models, repositories, goose migrations (WAL, one connection, snapshot before upgrades)
     kipitid/               kipitid's world for the accounts module: links, and the friend actions sent to it
-    apps/                  asks kipitogether for trips, and gives kipitdocs their photos, as the person
+    apps/                  asks kipitrip for trips, and gives kipitdocs their photos, as the person
     linkpreview/           reads the pages people link to, from public addresses only
     pictures/              the pictures, without their metadata, and other files, on the local disk or in S3
     webpush/               the Web Push sender (RFC 8291, VAPID), as kipitfit
@@ -341,7 +341,7 @@ private channel is `404 not_found` for a member not in it. Errors answer `{"erro
 | DELETE | `/api/channels/{id}/messages/{msg}` | the author, admin | Deletes it; replies to it say it was deleted. |
 | GET | `/api/channels/{id}/previews/{msg}` | member | The picture of a message's link preview. The message has `preview`: `{url, site, title, text, picture, picture_id}`, or `null`; it comes after the message, by a `message.preview` frame. |
 | DELETE | `/api/channels/{id}/messages/{msg}/preview` | the author | Removes its link preview, for everyone. |
-| GET | `/api/trips` | session | The reader's trips in kipitogether: `{url, trips: [{id, name, starts, ends, album}]}`, `album` whether they may add photos to it from here, `null` without one they may use. `409 kipitid_session_over` when they must sign in with kipitid again, `503 trips_unavailable` while it doesn't answer. |
+| GET | `/api/trips` | session | The reader's trips in kipitrip: `{url, trips: [{id, name, starts, ends, album}]}`, `album` whether they may add photos to it from here, `null` without one they may use. `409 kipitid_session_over` when they must sign in with kipitid again, `503 trips_unavailable` while it doesn't answer. |
 | GET | `/api/trips/{trip}` | session | One in a few words: `{id, name, starts, ends, members: [{id, name, picture, avatar_id}], next: {title, date, starts}, hikes: [{id, name, date, distance_m, gain_m}], polls: [{id, question}]}`, `polls` those still open; `404` when they aren't in it. |
 | GET | `/api/trips/{trip}/hikes/{id}` | session | A hike of its plan: as in `hikes`, with `trip` and `outline`, its route drawn small. |
 | GET | `/api/trips/{trip}/polls/{id}` | session | A poll of it: `{id, question, trip, dates, options: [{id, starts, ends, yes, maybe, no, mine}], closed, chosen, waiting, can_answer}`; `waiting` are the names of the others who haven't answered it all. |

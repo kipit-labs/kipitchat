@@ -1,6 +1,6 @@
 package main
 
-// The trips of kipitogether, asked of it as the reader: a server here answers as its /api/world/v1 does.
+// The trips of kipitrip, asked of it as the reader: a server here answers as its /api/world/v1 does.
 
 import (
 	"encoding/base64"
@@ -17,10 +17,12 @@ import (
 	"github.com/kipit-labs/kipitchat/internal/domain"
 )
 
-// fakeTogether is kipitogether with one trip, Ana's alone, or answering status.
-type fakeTogether struct {
+// fakeKipitrip is kipitrip with one trip, Ana's alone, or answering status.
+type fakeKipitrip struct {
 	*httptest.Server
 	status int
+	// name is what it says it is: "kipitogether" up to 0.12.
+	name string
 	// answered is the body of the last answers to its poll p1.
 	answered string
 	pass     struct {
@@ -29,11 +31,11 @@ type fakeTogether struct {
 	}
 }
 
-func newTogether(t *testing.T) *fakeTogether {
-	f := &fakeTogether{}
+func newKipitrip(t *testing.T) *fakeKipitrip {
+	f := &fakeKipitrip{name: "kipitrip"}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/world/v1/app" {
-			_, _ = io.WriteString(w, `{"app":"kipitogether"}`)
+			_, _ = io.WriteString(w, `{"app":"`+f.name+`"}`)
 			return
 		}
 		_, claims, _ := strings.Cut(r.Header.Get("Authorization"), ".")
@@ -74,22 +76,35 @@ func (w *world) from(subject string) *client {
 	return w.signInFrom(&clienttest.User{Subject: subject, SID: "sid-" + subject})
 }
 
+// A kipitrip from when it was called kipitogether shows its trips too.
+func TestJourneyTripsOfKipitogether(t *testing.T) {
+	w, trips := connected(t), newKipitrip(t)
+	trips.name = "kipitogether"
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL})
+	w.signIn("sub-ana", "Ana")
+	var list *domain.Trips
+	want(t, "trips", w.from("sub-ana").do("GET", "/api/trips", nil, &list), http.StatusOK)
+	if list == nil || len(list.Trips) != 3 {
+		t.Errorf("trips %+v", list)
+	}
+}
+
 func TestJourneyTrips(t *testing.T) {
-	w, together := connected(t), newTogether(t)
+	w, trips := connected(t), newKipitrip(t)
 	other := httptest.NewServer(http.NotFoundHandler()) // an app that doesn't say which it is
 	t.Cleanup(other.Close)
 	w.k.Allow(kipitid.CallableApp{ID: "docs", Name: "Docs", URL: other.URL})
-	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL})
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL})
 	w.signIn("sub-ana", "Ana")
 	w.signIn("sub-bo", "Bo")
 	ana, bo := w.from("sub-ana"), w.from("sub-bo")
 
 	var list *domain.Trips
 	want(t, "trips", ana.do("GET", "/api/trips", nil, &list), http.StatusOK)
-	if list == nil || list.URL != together.URL || len(list.Trips) != 3 || list.Trips[0].Album || list.Trips[0].Name != "Vercors" {
+	if list == nil || list.URL != trips.URL || len(list.Trips) != 3 || list.Trips[0].Album || list.Trips[0].Name != "Vercors" {
 		t.Fatalf("trips %+v", list)
 	}
-	if p := together.pass; p.Sub != "sub-ana" || p.Aud != "my-trips" || p.Write {
+	if p := trips.pass; p.Sub != "sub-ana" || p.Aud != "my-trips" || p.Write {
 		t.Errorf("asked with %+v", p)
 	}
 	var trip domain.Trip
@@ -109,31 +124,31 @@ func TestJourneyTrips(t *testing.T) {
 
 	// Bo isn't in it: the link tells them nothing.
 	want(t, "bo's trips", bo.do("GET", "/api/trips", nil, &list), http.StatusOK)
-	if list == nil || list.URL != together.URL || len(list.Trips) != 0 {
+	if list == nil || list.URL != trips.URL || len(list.Trips) != 0 {
 		t.Errorf("bo's trips %+v", list)
 	}
 	for _, path := range []string{"/api/trips/t1", "/api/trips/t1/hikes/e1", "/api/trips/..%2Fapp"} {
 		want(t, "bo's "+path, bo.do("GET", path, nil, nil), http.StatusNotFound, "not_found")
 	}
 
-	together.status = http.StatusBadGateway
+	trips.status = http.StatusBadGateway
 	want(t, "away", ana.do("GET", "/api/trips/t1", nil, nil), http.StatusServiceUnavailable, "trips_unavailable")
 	want(t, "away, the list", ana.do("GET", "/api/trips", nil, nil), http.StatusServiceUnavailable, "trips_unavailable")
-	together.status = http.StatusUnauthorized // kipitogether doesn't know them yet
+	trips.status = http.StatusUnauthorized // kipitrip doesn't know them yet
 	list = &domain.Trips{}
 	want(t, "never there", ana.do("GET", "/api/trips", nil, &list), http.StatusOK)
 	if list != nil {
 		t.Errorf("never there: %+v", list)
 	}
-	together.status = 0
+	trips.status = 0
 	before := w.signIn("sub-ana", "Ana") // from no kipitid session it named
 	want(t, "no session", before.do("GET", "/api/trips", nil, nil), http.StatusConflict, "kipitid_session_over")
 }
 
-// Ana answers a poll here; what kipitogether says of it is passed on.
+// Ana answers a poll here; what kipitrip says of it is passed on.
 func TestJourneyPolls(t *testing.T) {
-	w, together := connected(t), newTogether(t)
-	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL, Write: true})
+	w, trips := connected(t), newKipitrip(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL, Write: true})
 	w.signIn("sub-ana", "Ana")
 	w.signIn("sub-bo", "Bo")
 	ana, bo := w.from("sub-ana"), w.from("sub-bo")
@@ -151,12 +166,12 @@ func TestJourneyPolls(t *testing.T) {
 		p.Options[0] != (domain.PollOption{ID: "o1", Starts: "2099-06-11", Ends: "2099-06-13", Yes: 3, Maybe: 1, Mine: "maybe"}) {
 		t.Errorf("poll %+v", p)
 	}
-	if together.pass.Write {
+	if trips.pass.Write {
 		t.Error("read with a pass to write")
 	}
 	want(t, "answer", ana.do("PUT", poll+"/answers", yes, nil), http.StatusNoContent)
-	if together.answered != `{"o1":"yes"}` || together.pass.Sub != "sub-ana" {
-		t.Errorf("answered %s as %+v", together.answered, together.pass)
+	if trips.answered != `{"o1":"yes"}` || trips.pass.Sub != "sub-ana" {
+		t.Errorf("answered %s as %+v", trips.answered, trips.pass)
 	}
 	want(t, "no answers", ana.do("PUT", poll+"/answers", nil, nil), http.StatusBadRequest)
 	want(t, "none", ana.do("PUT", poll+"/answers", map[string]string{}, nil), http.StatusBadRequest)
@@ -170,15 +185,15 @@ func TestJourneyPolls(t *testing.T) {
 		http.StatusBadRequest: {http.StatusBadRequest, "invalid"},
 		http.StatusBadGateway: {http.StatusServiceUnavailable, "trips_unavailable"},
 	} {
-		together.status = status
+		trips.status = status
 		want(t, as.code, ana.do("PUT", poll+"/answers", yes, nil), as.status, as.code)
 	}
 }
 
 // An admin lets kipitchat only see the trips: a poll shows, to answer over there.
 func TestJourneyPollsToSee(t *testing.T) {
-	w, together := connected(t), newTogether(t)
-	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: together.URL})
+	w, trips := connected(t), newKipitrip(t)
+	w.k.Allow(kipitid.CallableApp{ID: "my-trips", Name: "Trips", URL: trips.URL})
 	w.signIn("sub-ana", "Ana")
 	ana := w.from("sub-ana")
 	p := domain.Poll{CanAnswer: true}
@@ -187,17 +202,17 @@ func TestJourneyPollsToSee(t *testing.T) {
 		t.Error("says it can be answered here")
 	}
 	want(t, "answer", ana.do("PUT", "/api/trips/t1/polls/p1/answers", map[string]string{"o1": "yes"}, nil), http.StatusForbidden, "trips_read_only")
-	if together.answered != "" {
-		t.Errorf("answered %s", together.answered)
+	if trips.answered != "" {
+		t.Errorf("answered %s", trips.answered)
 	}
 }
 
-// Nothing to show: an admin let kipitchat call no kipitogether, or there is no kipitid.
+// Nothing to show: an admin let kipitchat call no kipitrip, or there is no kipitid.
 func TestJourneyNoTrips(t *testing.T) {
 	w := connected(t)
 	w.signIn("sub-ana", "Ana")
 	alone := newTestApp(t)
-	for what, c := range map[string]*client{"no kipitogether": w.from("sub-ana"), "no kipitid": alone.setUp(t)} {
+	for what, c := range map[string]*client{"no kipitrip": w.from("sub-ana"), "no kipitid": alone.setUp(t)} {
 		list := &domain.Trips{}
 		want(t, what, c.do("GET", "/api/trips", nil, &list), http.StatusOK)
 		if list != nil {
